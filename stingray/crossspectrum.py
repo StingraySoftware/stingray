@@ -2133,7 +2133,18 @@ class AveragedCrossspectrum(Crossspectrum):
 
         return self.raw_coherence()
 
-    def raw_coherence(self):
+    def _poisson_levels(self, power1_noise=None, power2_noise=None):
+        """White noise level of each sub-band periodogram, or the caller's override.
+
+        Returned in the unnormalized units the coherence estimators work in.
+        """
+        default1, default2 = self._unnormalized_noise_levels()
+        return (
+            default1 if power1_noise is None else power1_noise,
+            default2 if power2_noise is None else power2_noise,
+        )
+
+    def raw_coherence(self, power1_noise=None, power2_noise=None):
         r"""Averaged Raw Coherence function.
 
         Coherence is a Fourier frequency dependent measure of the linear correlation
@@ -2156,6 +2167,20 @@ class AveragedCrossspectrum(Crossspectrum):
             cross spectrum and the power spectra estimates have been obtained by averaging over
             at least 50 intervals. A warning will be raised if this is not the case
 
+        Other Parameters
+        ----------------
+        power1_noise, power2_noise : float or `np.ndarray`, default None
+            Poisson noise level of each sub-band periodogram, in the **unnormalized**
+            units of ``unnorm_power``, which is what ``norm="none"`` produces. If None,
+            the flat level of pure counting statistics is used (or, for Gaussian light
+            curves, the one given by the error bars), which is the right answer only
+            when nothing else contributes. Pass an
+            array, one value per Fourier frequency, when the noise level is not flat --
+            dead time is the usual reason, and
+            :mod:`stingray.deadtime.crosstalk` describes the alternative of building a
+            matrix that needs no noise level at all. To convert a Leahy-normalized
+            level ``N(f)``, multiply by ``nphots / 2``.
+
         Returns
         -------
         (coh, uncertainty) : tuple of np.ndarray
@@ -2175,11 +2200,13 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        P1noise, P2noise = self._unnormalized_noise_levels()
+        P1noise, P2noise = self._poisson_levels(power1_noise, power2_noise)
 
         return raw_coherence(c, p1, p2, P1noise, P2noise, self.m, return_uncertainty=True)
 
-    def intrinsic_coherence(self, adjust_bias=None, return_interval=False):
+    def intrinsic_coherence(
+        self, adjust_bias=None, return_interval=False, power1_noise=None, power2_noise=None
+    ):
         r"""Averaged intrinsic coherence, with its uncertainty.
 
         The intrinsic coherence (Vaughan and Nowak, 1997 [#]_) is the fraction of the
@@ -2218,6 +2245,22 @@ class AveragedCrossspectrum(Crossspectrum):
             If True, return the ends of the 1-sigma interval instead of a symmetric
             uncertainty.
 
+        Other Parameters
+        ----------------
+        power1_noise, power2_noise : float or `np.ndarray`, default None
+            Poisson noise level of each sub-band periodogram, in the **unnormalized**
+            units of ``unnorm_power``, which is what ``norm="none"`` produces. If None,
+            the flat level of pure counting statistics is used (or, for Gaussian light
+            curves, the one given by the error bars), which is the right answer only
+            when nothing else contributes. This is
+            the quantity the intrinsic coherence subtracts, so getting it wrong biases
+            the result directly: with dead time the level is neither flat nor equal to 2
+            in Leahy units, and it is frequency dependent. Pass an array, one value per
+            Fourier frequency, in that case, or see
+            :mod:`stingray.deadtime.crosstalk` for the alternative of building a matrix
+            that needs no noise level at all. To convert a Leahy-normalized level
+            ``N(f)``, multiply by ``nphots / 2``.
+
         Returns
         -------
         (coh, uncertainty) : tuple of np.ndarray
@@ -2239,7 +2282,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        P1noise, P2noise = self._unnormalized_noise_levels()
+        P1noise, P2noise = self._poisson_levels(power1_noise, power2_noise)
 
         kwargs = {} if adjust_bias is None else {"adjust_bias": adjust_bias}
         return intrinsic_coherence(
