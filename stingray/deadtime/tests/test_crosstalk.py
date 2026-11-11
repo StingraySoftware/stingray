@@ -338,6 +338,86 @@ def test_unmixing_recovers_a_lag_through_dead_time_at_an_unequal_split():
     assert measured_phase("none") > 1.1 * phase
 
 
+def _partly_coherent_rate_curves(rng, length, dt, rate, coherence, phase, rms, hwhm):
+    """Rate curves of two bands with a known intrinsic coherence at every frequency.
+
+    Both bands share a zero-centred Lorentzian shape. The hard band is the soft signal,
+    phase-shifted, plus an independent realization:
+    ``h = sqrt(coherence) x exp(-i phase) + sqrt(1 - coherence) y``.
+    """
+    n = int(round(length / dt))
+    freq = np.fft.rfftfreq(n, dt)[1:]
+    shape = 1 / (1 + (freq / hwhm) ** 2)
+
+    def amplitudes():
+        return (rng.normal(size=freq.size) + 1j * rng.normal(size=freq.size)) * np.sqrt(shape / 2)
+
+    soft, other = amplitudes(), amplitudes()
+    hard = np.sqrt(coherence) * soft * np.exp(-1j * phase) + np.sqrt(1 - coherence) * other
+
+    curves = []
+    for amp in (soft, hard):
+        lc = np.fft.irfft(np.r_[0, amp], n=n)
+        curves.append(np.clip(1 + lc / lc.std() * rms, 0, None) * rate / 2)
+    return np.arange(n) * dt, curves
+
+
+def _module_from_rate_curves(rng, t, dt, curves, dead_time):
+    """One module observing two bands with the given rates, through dead time.
+
+    Returns the two bands as event lists and the fraction of events that survived.
+    """
+    times, labels = [], []
+    for label, curve in enumerate(curves):
+        counts = rng.poisson(curve * dt)
+        times.append(np.repeat(t, counts) + rng.uniform(0, dt, counts.sum()))
+        labels.append(np.full(counts.sum(), label))
+    merged, label = np.concatenate(times), np.concatenate(labels)
+    order = np.argsort(merged)
+    merged, label = merged[order], label[order]
+    kept = np.isin(merged, filter_for_deadtime(merged, dead_time))
+
+    gti = [[0, t[-1] + dt]]
+    return (
+        EventList(merged[kept & (label == 0)], gti=gti),
+        EventList(merged[kept & (label == 1)], gti=gti),
+        kept.mean(),
+    )
+
+
+def test_unmixing_recovers_a_partial_coherence_through_dead_time():
+    """The whole chain on a coherence of 0.5, the case a coherence of 1 cannot test.
+
+    Dead time pulls the measured coherence well below 0.5 even with the Poisson level
+    removed by crossing the modules; unmixing restores it to within a few percent.
+    """
+    length, dt, rate, dead_time, coherence = 2048.0, 1 / 256, 60.0, 2.5e-3, 0.5
+    rng = np.random.default_rng(0)
+    t, curves = _partly_coherent_rate_curves(
+        rng, length, dt, rate, coherence, phase=0.3, rms=0.6, hwhm=5.0
+    )
+    soft_a, hard_a, live_a = _module_from_rate_curves(rng, t, dt, curves, dead_time)
+    soft_b, hard_b, live_b = _module_from_rate_curves(rng, t, dt, curves, dead_time)
+
+    matrix = cross_module_cross_spectral_matrix(
+        soft_a, hard_a, soft_b, hard_b, segment_size=8.0, dt=dt
+    )
+    # Average over the band first: per Fourier bin the ratio is meaningless
+    band = (matrix.freq > 0.5) & (matrix.freq < 10)
+    entries = [matrix.power1[band].mean(), matrix.power2[band].mean()]
+    entries.append(matrix.cross_power[band].mean())
+
+    mixed = coherence_from_cross_spectral_matrix(*entries)
+    unmixed = coherence_from_cross_spectral_matrix(
+        *unmix_cross_spectral_matrix(
+            *entries, 0.5 * (live_a + live_b), matrix.band_fraction, norm=matrix.norm
+        )
+    )
+
+    assert mixed < 0.45
+    assert unmixed == pytest.approx(coherence, abs=0.05)
+
+
 def _module_with_segments(
     rng, length, dt, segment_size, rate_curve, band_fraction, phase, frequency, amplitude, dead_time
 ):
