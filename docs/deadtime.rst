@@ -94,7 +94,9 @@ t_d` exactly, the Leahy-normalized mixing matrix is symmetric,
 
    M_{ij} = \delta_{ij} - a \sqrt{p_i p_j} ,
 
-and its off-diagonal entry is exactly the cross-talk term quoted above.
+and its off-diagonal entry is exactly the cross-talk term quoted above. This assumes
+that the two bands hold all the events that cause dead time; see `Events outside the
+two bands`_ for the general case.
 :func:`stingray.deadtime.crosstalk.unmix_cross_spectral_matrix` applies the
 inverse, and
 :func:`stingray.deadtime.crosstalk.coherence_from_cross_spectral_matrix` turns the
@@ -301,3 +303,51 @@ provided, and the error on a *measured* :math:`f_\mathrm{live}` is not propagate
 :func:`stingray.deadtime.fad.FAD` is complementary rather than an alternative. FAD
 corrects the per-band white-noise *levels* under a variable source, but it does not
 touch the phase; the unmixing corrects the matrix. The two compose.
+
+Events outside the two bands
+============================
+
+The matrices above assume that the two bands hold *all* the events that cause dead
+time. Real data never do: events at other energies, from other parts of the detector,
+and events screened out by the pipeline (bad grades, hot pixels) all cause dead time
+too. The live time follows the total rate, so each band is mixed with all of them, and
+the :math:`2 \times 2` matrix with the band fractions rescaled to add up to one is
+wrong by tens of percent on the lag.
+
+The fix needs only one more light curve. Inverting the linearised dead-time equation
+for any number of bands gives, in count units,
+
+.. math::
+
+   u_i = X_i + w\,W(f)\,p_i\,X_\mathrm{tot},
+   \qquad w = \frac{1 - f_\mathrm{live}}{f_\mathrm{live}},
+
+where :math:`X_\mathrm{tot}` is the Fourier amplitude of the light curve of *all*
+the events, :math:`p_i` the fraction of them in band :math:`i`, and :math:`W(f)` the
+response used above (1 at low frequencies). Each band is corrected on its own, from
+its amplitude and that of the total. With two bands that hold all the events, this
+is the matrix inverse above.
+
+For NuSTAR the total is the unfiltered event file, which holds every event recorded
+by the detector, whatever its energy, position or grade. Pass it as ``total``::
+
+    from stingray.deadtime.crosstalk import unmix_band_amplitude
+
+    amp_a = module_fourier_amplitudes(soft_a, hard_a, segment_size, dt=dt,
+                                      total=unfiltered_a)
+    u_a = [
+        unmix_band_amplitude(x, amp_a.total_amplitude, f_live_a, p,
+                             dead_time=dead_time, freq=amp_a.freq[:, None])
+        for x, p in ((amp_a.amplitude1, amp_a.band_fraction),
+                     (amp_a.amplitude2, amp_a.band_fraction2))
+    ]
+
+and the same for detector B; then cross the results, or pass them to
+:func:`stingray.deadtime.crosstalk.cross_module_lag_errors`, as before.
+
+If only part of the events is available -- a cleaned event file, say -- pass the
+fraction of all the events it holds as ``total_fraction``, and multiply the band
+fractions by it. The variability of the missing events then has to be assumed:
+``missing="steady"`` if their incident rate is constant (dead time still imprints the
+source variability on their *detected* rate, and the formula accounts for it), or
+``missing="like_source"`` if they vary like the rest. The two bracket the answer.
