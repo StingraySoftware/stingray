@@ -70,6 +70,7 @@ Zhang et al. 1995, ApJ 449, 930; Bachetti et al. 2015, ApJ 800, 109;
 Vaughan & Nowak 1997, ApJ 474, L43.
 """
 
+import itertools
 from collections import namedtuple
 
 import numpy as np
@@ -89,6 +90,7 @@ __all__ = [
     "deadtime_mixing_matrix",
     "unmix_cross_spectral_matrix",
     "unmix_amplitudes",
+    "unmix_band_amplitude",
     "coherence_from_cross_spectral_matrix",
     "cross_module_cross_spectral_matrix",
     "dynamical_cross_module_cross_spectral_matrix",
@@ -133,7 +135,17 @@ time : `np.ndarray` or None
 
 FourierAmplitudes = namedtuple(
     "FourierAmplitudes",
-    ["freq", "amplitude1", "amplitude2", "band_fraction", "norm", "time"],
+    [
+        "freq",
+        "amplitude1",
+        "amplitude2",
+        "band_fraction",
+        "norm",
+        "time",
+        "band_fraction2",
+        "total_amplitude",
+    ],
+    defaults=(None, None),
 )
 FourierAmplitudes.__doc__ = """Normalised Fourier amplitudes of two energy bands of one detector.
 
@@ -145,11 +157,18 @@ amplitude1, amplitude2 : `np.ndarray`
     Complex amplitudes of the two bands, shape ``(frequency, segment)``, scaled so that
     ``conj(amplitude) * other_amplitude`` is a cross spectrum in ``norm``.
 band_fraction : `np.ndarray`
-    Fraction of this detector's counts in band 1, one value per segment.
+    Fraction of the total counts in band 1, one value per segment. Without a total
+    light curve, the total is band 1 + band 2.
 norm : str
     Normalisation the amplitudes are scaled to.
 time : `np.ndarray`
     Mid-time of each segment.
+band_fraction2 : `np.ndarray`
+    Fraction of the total counts in band 2. It adds up to one with ``band_fraction``
+    only when the two bands are the whole total.
+total_amplitude : `np.ndarray` or None
+    Amplitude of the total light curve, normalised by its own counts, or `None` if no
+    total was given.
 """
 
 LagErrors = namedtuple(
@@ -475,6 +494,113 @@ def unmix_amplitudes(
     return unmixed1, unmixed2
 
 
+def unmix_band_amplitude(
+    amplitude,
+    total_amplitude,
+    f_live,
+    band_fraction,
+    total_fraction=1.0,
+    missing="steady",
+    norm="leahy",
+    dead_time=None,
+    freq=None,
+    bin_time=None,
+):
+    r"""Undo the dead-time mixing of one energy band, using the total light curve.
+
+    Every event causes dead time, so a band is mixed with *all* the events the detector
+    records, not only with another band of interest. Inverting the linearised dead-time
+    equation for any number of bands leaves, in count units,
+
+    .. math::
+
+        u_i = X_i + K\,p_i\,X_{\rm tot}, \qquad K = w\,W(f),
+        \qquad w = \frac{1 - f_{\rm live}}{f_{\rm live}},
+
+    where :math:`X_{\rm tot}` is the amplitude of the light curve of all the events that
+    produce dead time and :math:`p_i` the fraction of them in band :math:`i`. Each band
+    is corrected on its own, so this works for any number of bands, and with
+    :math:`X_{\rm tot} = X_1 + X_2` it is :func:`unmix_amplitudes`. :math:`W(f)` is 1
+    without ``dead_time``.
+
+    The best total is the light curve of *every* event, e.g. NuSTAR's unfiltered event
+    file: then ``total_fraction = 1`` and no assumption is needed. If the total misses a
+    fraction :math:`1 - p_T` of the events (rejected events, shield vetoes), their
+    variability has to be assumed:
+
+    * ``missing="steady"``: their incident rate is constant. Dead time still imprints
+      the source variability on their *detected* rate, which gives
+      :math:`K = wW / (1 + wW (1 - p_T))`.
+    * ``missing="like_source"``: they vary like the total, :math:`K = wW / p_T`.
+
+    Both reduce to :math:`K = wW` at :math:`p_T = 1`.
+
+    Parameters
+    ----------
+    amplitude : `np.ndarray`
+        Complex Fourier amplitude of the band, in the normalisation ``norm``.
+    total_amplitude : `np.ndarray`
+        Complex Fourier amplitude of the total light curve, normalised by its own counts,
+        e.g. ``total_amplitude`` from :func:`module_fourier_amplitudes`.
+    f_live : float or `np.ndarray`
+        Live time fraction, from *all* the events, broadcast against the amplitudes.
+    band_fraction : float or `np.ndarray`
+        Fraction :math:`p_i` of all the dead-time-producing events that fall in the band.
+        With an incomplete total, this is the fraction of the total times
+        ``total_fraction``.
+
+    Other Parameters
+    ----------------
+    total_fraction : float or `np.ndarray`, default 1
+        Fraction :math:`p_T` of all the dead-time-producing events that the total holds.
+    missing : {'steady', 'like_source'}, default 'steady'
+        How the events missing from the total vary. Irrelevant if ``total_fraction`` is 1.
+    norm : {'leahy', 'frac', 'none'}, default 'leahy'
+        Normalisation of both amplitudes.
+    dead_time, freq, bin_time : float or `np.ndarray`, default None
+        As in :func:`deadtime_mixing_matrix`.
+
+    Returns
+    -------
+    amplitude : `np.ndarray`
+        The unmixed amplitude, complex, in the units of the input.
+
+    Examples
+    --------
+    With the total equal to the sum of two bands, this is the two-band unmixing.
+
+    >>> x1, x2, n1, n2 = 1.0 + 1j, 2.0, 30.0, 70.0
+    >>> total = (x1 * np.sqrt(n1) + x2 * np.sqrt(n2)) / np.sqrt(n1 + n2)
+    >>> u1 = unmix_band_amplitude(x1, total, 0.5, 0.3)
+    >>> bool(np.isclose(u1, unmix_amplitudes(x1, x2, 0.5, 0.3)[0]))
+    True
+    """
+    if norm not in VALID_NORMS:
+        raise ValueError(f"norm must be one of {VALID_NORMS}, not {norm!r}.")
+    if missing not in ("steady", "like_source"):
+        raise ValueError(f"missing must be 'steady' or 'like_source', not {missing!r}.")
+    if dead_time is None and bin_time is not None:
+        raise ValueError("bin_time is only used with dead_time; pass both.")
+    if dead_time is not None and freq is None:
+        raise ValueError("The frequency-dependent correction needs freq as well as dead_time.")
+
+    f_live = np.asanyarray(f_live, dtype=float)
+    w = (1.0 - f_live) / f_live
+    if dead_time is not None:
+        w = w * deadtime_response(freq, dead_time, bin_time=bin_time)
+    p = np.asanyarray(band_fraction, dtype=float)
+    p_total = np.asanyarray(total_fraction, dtype=float)
+    if missing == "steady":
+        k = w / (1.0 + w * (1.0 - p_total))
+    else:
+        k = w / p_total
+
+    # p_i X_tot in counts, converted to the units of the band: Leahy divides each light
+    # curve by the square root of its counts, fractional rms by its counts.
+    units = {"none": p, "leahy": np.sqrt(p * p_total), "frac": p_total}[norm]
+    return np.asanyarray(amplitude) + k * units * np.asanyarray(total_amplitude)
+
+
 def _amplitude_scale(counts, n_bin, dt, norm):
     """Factor that turns a segment's raw FFT into amplitudes whose cross products
     are stingray's per-segment cross spectrum in ``norm``."""
@@ -485,14 +611,17 @@ def _amplitude_scale(counts, n_bin, dt, norm):
     return 1.0
 
 
-def module_fourier_amplitudes(band1, band2, segment_size, dt=None, norm="leahy", gti=None):
+def module_fourier_amplitudes(
+    band1, band2, segment_size, dt=None, norm="leahy", gti=None, total=None
+):
     r"""Normalised Fourier amplitudes of two energy bands of one detector, per segment.
 
     The building block of :func:`dynamical_cross_module_cross_spectral_matrix`: with
     ``A`` and ``B`` the output for two detectors, ``conj(A.amplitude1) * B.amplitude1``
     is its ``power1`` and the average of ``conj(A.amplitude1) * B.amplitude2`` and
     ``conj(B.amplitude1) * A.amplitude2`` its ``cross_power``. Pass the amplitudes
-    through :func:`unmix_amplitudes` first to get the unmixed matrix instead.
+    through :func:`unmix_amplitudes` first to get the unmixed matrix instead, or,
+    with ``total``, each band through :func:`unmix_band_amplitude`.
 
     Each segment is normalised by its own counts, as in the per-segment matrix builder
     with ``use_common_mean=False``.
@@ -512,8 +641,15 @@ def module_fourier_amplitudes(band1, band2, segment_size, dt=None, norm="leahy",
     norm : {'leahy', 'frac', 'none'}, default 'leahy'
         Normalisation of the amplitudes.
     gti : `np.ndarray`, default None
-        Good time intervals. Defaults to the intersection of those of the two bands.
-        Use the same for both detectors, or the segments will not line up.
+        Good time intervals. Defaults to the intersection of those of the two bands
+        (and of ``total``). Use the same for both detectors, or the segments will not
+        line up.
+    total : `stingray.EventList` or `stingray.Lightcurve`, default None
+        All the events of this detector that cause dead time, of which the two bands
+        are a part: ideally the unfiltered events, whatever their energy, position or
+        grade. If given, the band fractions refer to it and its amplitude is returned
+        as ``total_amplitude``, as :func:`unmix_band_amplitude` needs. If None, the
+        total is band 1 + band 2.
 
     Returns
     -------
@@ -523,6 +659,8 @@ def module_fourier_amplitudes(band1, band2, segment_size, dt=None, norm="leahy",
         raise ValueError(f"norm must be one of {VALID_NORMS}, not {norm!r}.")
     if gti is None:
         gti = cross_two_gtis(band1.gti, band2.gti)
+        if total is not None:
+            gti = cross_two_gtis(gti, total.gti)
     binned = hasattr(band1, "counts")
     if binned:
         dt = band1.dt
@@ -539,25 +677,41 @@ def module_fourier_amplitudes(band1, band2, segment_size, dt=None, norm="leahy",
 
     fgt0 = positive_fft_bins(n_bin)
     start_times = time_intervals_from_gtis(gti, segment_size)[0]
-    amplitudes1, amplitudes2, fractions, times = [], [], [], []
-    for start, counts1, counts2 in zip(start_times, _iterable(band1), _iterable(band2)):
+    totals = _iterable(total) if total is not None else itertools.repeat(None)
+    amplitudes1, amplitudes2, amplitudes_total = [], [], []
+    fractions1, fractions2, times = [], [], []
+    for start, counts1, counts2, counts_total in zip(
+        start_times, _iterable(band1), _iterable(band2), totals
+    ):
         if counts1 is None or counts2 is None:
             continue
         n1, n2 = counts1.sum(), counts2.sum()
         if n1 == 0 or n2 == 0:
             continue
+        if total is None:
+            n_total = n1 + n2
+        else:
+            if counts_total is None:
+                continue
+            n_total = counts_total.sum()
+            amplitudes_total.append(
+                fft(counts_total)[fgt0] * _amplitude_scale(n_total, n_bin, dt, norm)
+            )
         amplitudes1.append(fft(counts1)[fgt0] * _amplitude_scale(n1, n_bin, dt, norm))
         amplitudes2.append(fft(counts2)[fgt0] * _amplitude_scale(n2, n_bin, dt, norm))
-        fractions.append(n1 / (n1 + n2))
+        fractions1.append(n1 / n_total)
+        fractions2.append(n2 / n_total)
         times.append(start + segment_size / 2)
 
     return FourierAmplitudes(
         freq=fftfreq(n_bin, dt)[fgt0],
         amplitude1=np.transpose(amplitudes1),
         amplitude2=np.transpose(amplitudes2),
-        band_fraction=np.asarray(fractions),
+        band_fraction=np.asarray(fractions1),
         norm=norm,
         time=np.asarray(times),
+        band_fraction2=np.asarray(fractions2),
+        total_amplitude=np.transpose(amplitudes_total) if total is not None else None,
     )
 
 
