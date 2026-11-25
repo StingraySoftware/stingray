@@ -393,3 +393,37 @@ fractions by it. The variability of the missing events then has to be assumed:
 ``missing="steady"`` if their incident rate is constant (dead time still imprints the
 source variability on their *detected* rate, and the formula accounts for it), or
 ``missing="like_source"`` if they vary like the rest. The two bracket the answer.
+
+Measuring the live fraction
+===========================
+
+Every formula on this page needs :math:`f_\mathrm{live}`, the fraction of each segment
+in which the detector could record an event. For NuSTAR there are three ways to get it,
+and on real data they differ by a few percent:
+
+* **From the count rate**: :math:`f_\mathrm{live} = 1 - r\,\bar t_\mathrm{d}`, with
+  :math:`r` the rate of the unfiltered events in the segment and :math:`\bar t_\mathrm{d}`
+  the mean dead time per event. The latter can be measured from the events themselves, as
+  the interval to the next event minus the live time before it (the ``PRIOR`` column):
+  2.60--2.74 ms in the observations we checked, slightly more than the nominal 2.5 ms.
+* **From the** ``PRIOR`` **column**, summing the live time in each segment. It is lower,
+  by up to 0.03, because it also counts the dead time after the events rejected on board
+  (mostly shield vetoes, 3--7% of the events), which are *not* in the unfiltered file. To
+  use it, pass the fraction of the dead-time-producing events that the unfiltered file
+  holds as ``total_fraction``, with ``missing="steady"``.
+* **From the onboard live-time counter** (housekeeping file, or ``LIVETIME`` in the event
+  headers). It is higher, by up to 0.04, because the counter treats the shield vetoes as
+  having a much shorter dead time than detected events. It should not be used with the
+  total of the unfiltered file.
+
+In eight simultaneous NuSTAR and NICER observations of MAXI J1820+070 and Cyg X-1, with
+:math:`f_\mathrm{live}` from 0.27 to 0.60, the first two give the same corrected
+fractional rms within 0.01 and all three the same corrected lags within 0.001 rad, a
+tenth of the statistical uncertainty. The corrected lags agree with those of NICER,
+whose dead time is negligible, while the uncorrected ones exceed them by up to a factor
+of 7 at :math:`f_\mathrm{live} \approx 0.3`.
+
+For timing of red noise, use only NuSTAR science mode 01. In mode 06 the attitude comes
+from the star trackers on the spacecraft bus; it is less accurate and can imprint
+spurious variability on the light curve. Mode 06 also leaves many good-time gaps
+shorter than a second, which are harmless if the segments are much longer (32 s here).
