@@ -6,7 +6,7 @@ from stingray.gti import cross_gtis, append_gtis, load_gtis, get_btis, join_gtis
 from stingray.gti import check_separate, create_gti_mask, check_gtis, merge_gtis
 from stingray.gti import create_gti_from_condition, gti_border_bins
 from stingray.gti import time_intervals_from_gtis, bin_intervals_from_gtis
-from stingray.gti import create_gti_mask_complete, join_equal_gti_boundaries
+from stingray.gti import create_gti_mask_complete, create_gti_mask_jit, join_equal_gti_boundaries
 from stingray.gti import split_gtis_at_indices, split_gtis_by_exposure
 from stingray import StingrayError
 
@@ -194,6 +194,76 @@ class TestGTI(object):
         mask, new_gtis = create_gti_mask(arr, gti, return_new_gtis=True, safe_interval=[1, 1])
         assert np.allclose(mask, mask_c)
         assert np.allclose(new_gtis, new_gtis_c)
+
+    def test_gti_mask_skips_empty_gtis(self):
+        arr = np.array([5.0, 45.0, 46.0])
+        gti = np.array([[0.0, 10.0], [20.0, 30.0], [40.0, 50.0]])
+        mask = create_gti_mask(arr, gti, dt=0.0)
+        mask_c = create_gti_mask_complete(arr, gti, dt=0.0)
+        assert np.array_equal(mask, [True, True, True])
+        assert np.array_equal(mask, mask_c)
+
+    def test_gti_mask_jit_skips_empty_and_short_gtis(self):
+        arr = np.array([5.0, 20.5, 35.0, 55.0])
+        gti = np.array([[0.0, 10.0], [12.0, 15.0], [20.0, 21.0], [30.0, 50.0], [60.0, 80.0]])
+        mask = np.zeros(len(arr), dtype=bool)
+        gti_mask = np.zeros(len(gti), dtype=bool)
+        mask, gti_mask = create_gti_mask_jit(arr, gti, mask, gti_mask, min_length=5.0)
+        assert np.array_equal(mask, [True, False, True, False])
+        assert np.array_equal(gti_mask, [True, False, False, True, True])
+
+    def test_gti_mask_minlen_with_dt(self):
+        arr = np.array([1.0, 2.0, 3.0, 12.0])
+        gti = np.array([[0.0, 10.0], [11.0, 11.5]])
+        mask, new_gtis = create_gti_mask(arr, gti, min_length=1.0, dt=0.5, return_new_gtis=True)
+        assert np.array_equal(mask, [True, True, True, False])
+        assert np.allclose(new_gtis, [[0.0, 10.0]])
+
+        dt_arr = np.array([0.5, 0.5, 0.5, 0.5])
+        mask_iter, new_gtis_iter = create_gti_mask(
+            arr, gti, min_length=1.0, dt=dt_arr, return_new_gtis=True
+        )
+        assert np.array_equal(mask_iter, [True, True, True, False])
+        assert np.allclose(new_gtis_iter, [[0.0, 10.0]])
+
+    def test_gti_mask_safe_interval_and_minlen_parity(self):
+        arr = np.array([1.5, 2.0])
+        gti = np.array([[0.0, 3.5]])
+        with pytest.warns(UserWarning, match="No GTIs longer than min_length"):
+            mask, new_gtis = create_gti_mask(
+                arr, gti, safe_interval=1.0, min_length=2.0, return_new_gtis=True
+            )
+        mask_c, new_gtis_c = create_gti_mask_complete(
+            arr, gti, safe_interval=1.0, min_length=2.0, return_new_gtis=True
+        )
+        assert np.array_equal(mask, [False, False])
+        assert new_gtis.shape == (0, 2)
+        assert np.array_equal(mask, mask_c)
+        assert new_gtis_c.shape == (0, 2)
+
+    def test_gti_mask_return_new_gtis_trailing_and_unsorted(self):
+        arr = np.array([0.5, 1.5])
+        gti = np.array([[0.0, 4.0], [10.0, 20.0]])
+        mask, new_gtis = create_gti_mask(arr, gti, dt=0.0, return_new_gtis=True)
+        mask_c, new_gtis_c = create_gti_mask_complete(arr, gti, dt=0.0, return_new_gtis=True)
+        assert np.array_equal(mask, mask_c)
+        assert np.allclose(new_gtis, new_gtis_c)
+
+        unsorted = np.array([45.0, 5.0])
+        gti_u = np.array([[0.0, 10.0], [40.0, 50.0]])
+        mask_u = create_gti_mask(unsorted, gti_u, dt=0.0)
+        mask_uc = create_gti_mask_complete(unsorted, gti_u, dt=0.0)
+        assert np.array_equal(mask_u, [True, True])
+        assert np.array_equal(mask_u, mask_uc)
+
+    def test_gti_mask_no_numba_fallback(self, monkeypatch):
+        import stingray.gti as gti_mod
+
+        monkeypatch.setattr(gti_mod, "HAS_NUMBA", False)
+        arr = np.array([5.0, 45.0, 46.0])
+        gti = np.array([[0.0, 10.0], [20.0, 30.0], [40.0, 50.0]])
+        mask = gti_mod.create_gti_mask(arr, gti, dt=0.0)
+        assert np.array_equal(mask, [True, True, True])
 
     def test_gti_from_condition1(self):
         t = np.array([0, 1, 2, 3, 4, 5, 6])
