@@ -1,0 +1,1 @@
+Fix silent data loss across empty or short GTIs, ``np.max`` crash with ``min_length > 0`` and ``dt``, ``safe_interval``/``min_length`` parity, ``return_new_gtis`` completeness, and unsorted time handling in ``create_gti_mask`` and ``create_gti_mask_jit``.
