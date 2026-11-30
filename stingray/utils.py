@@ -1117,7 +1117,7 @@ def get_random_state(random_state=None):
     -------
     random_state : mtrand.RandomState object
     """
-    if not random_state:
+    if random_state is None:
         random_state = np.random.mtrand._rand
     else:
         if is_int(random_state):
