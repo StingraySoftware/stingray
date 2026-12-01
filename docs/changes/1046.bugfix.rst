@@ -1,2 +1,3 @@
 Files written by ``write`` store times as double-precision offsets from a reference time (``mean_time``), so that files written on machines with extended precision can be read on any machine, with no loss of precision for observations up to ~3 days.
 ``write`` no longer fails when the file name ends with a folder separator in its last 7 characters, and no longer leaves probe files in the current folder.
+An extended-precision ``mjdref`` is saved exactly, as decimal text; no other value is saved in extended precision (real or complex), so that, e.g., Lomb-Scargle spectra written on x86 can also be read on Apple Silicon.

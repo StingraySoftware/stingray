@@ -1682,6 +1682,38 @@ class TestTimesInFiles:
             assert not (dtype.kind == "f" and dtype.itemsize > 8)
 
     @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_mjdref_round_trips_exactly(self, fmt, tmp_path):
+        """An extended-precision MJDREF is saved exactly: in float64 it would shift all times by ~0.3 us."""
+        from stingray.events import EventList
+
+        mjdref = np.longdouble("55197.000766018518518519")
+        ev = EventList(self.time, gti=self.gti, mjdref=mjdref)
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        assert back.mjdref == mjdref
+        assert np.asarray(back.mjdref).dtype == np.longdouble
+
+    @pytest.mark.skipif("not _HAS_H5PY")
+    def test_no_long_double_in_files_without_times(self, tmp_path):
+        """Objects with no times (e.g. Lomb-Scargle spectra) also save no long double, complex included."""
+        obj = DummyStingrayObj(np.arange(5, dtype=np.longdouble) / 3)
+        obj.cplx = (np.arange(5) * (1 + 1j)).astype(np.clongdouble) / 3
+        obj.scalar = np.longdouble(1) / 3
+        obj.ld_list = [np.longdouble(1) / 3, np.longdouble(2) / 3]
+        fname = str(tmp_path / "obj.hdf5")
+        obj.write(fname, fmt="hdf5")
+        raw = Table.read(fname)
+        values = (
+            [raw[c] for c in raw.colnames] + list(raw.meta.values()) + list(raw.meta["ld_list"])
+        )
+        for value in values:
+            dtype = np.asarray(value).dtype
+            assert dtype.itemsize <= {"f": 8, "c": 16}.get(dtype.kind, np.inf)
+        back = DummyStingrayObj.read(fname, fmt="hdf5")
+        assert np.allclose(back.guefus, obj.guefus, rtol=1e-15)
+        assert np.allclose(back.cplx, obj.cplx, rtol=1e-15)
+
+    @pytest.mark.skipif("not _HAS_YAML")
     def test_files_without_mean_time_are_still_read(self, tmp_path):
         """Files written before ``mean_time`` existed, with absolute times, still read."""
         from stingray.events import EventList

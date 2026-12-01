@@ -84,18 +84,30 @@ TIME_LIKE_ATTRS = ("time", "gti", "tstart", "bin_lo", "bin_hi")
 
 
 def _is_extended(value) -> bool:
-    """Whether ``value`` is a float with more precision than float64."""
+    """Whether ``value`` is a float, or complex, with more precision than double."""
     dtype = np.asarray(value).dtype
-    return dtype.kind == "f" and dtype.itemsize > 8
+    return (dtype.kind == "f" and dtype.itemsize > 8) or (dtype.kind == "c" and dtype.itemsize > 16)
+
+
+def _reduce_to_double(value):
+    """Reduce extended-precision values to double precision, also inside lists and dicts."""
+    if isinstance(value, dict):
+        return {key: _reduce_to_double(val) for key, val in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_reduce_to_double(val) for val in value)
+    if not _is_extended(value):
+        return value
+    reduced = np.asarray(value).astype(np.complex128 if np.iscomplexobj(value) else np.float64)
+    return reduced if reduced.ndim else reduced[()].item()
 
 
 def _times_to_offsets(ts: Table) -> Table:
-    """Store times as float64 offsets from ``mean_time``, and no long double at all.
+    """Store times as float64 offsets from ``mean_time``.
 
     ``mean_time`` is the midpoint of the times, rounded to the second, when some of
     them are in extended precision; 0 otherwise (float64 times are then stored as they
     are). Offsets are exact for spans up to ~3 days of times ~1e9 s; beyond that the
-    error is ~1e-16 times the span. Other long doubles are reduced to float64.
+    error is ~1e-16 times the span.
     """
 
     def _get(attr):
@@ -125,14 +137,6 @@ def _times_to_offsets(ts: Table) -> Table:
         else:
             ts.meta[attr] = offset if offset.ndim else float(offset)
 
-    for col in ts.colnames:
-        if _is_extended(ts[col]):
-            ts[col] = np.asarray(ts[col]).astype(np.float64)
-    for key, value in ts.meta.items():
-        if _is_extended(value):
-            value = np.asarray(value).astype(np.float64)
-            ts.meta[key] = value if value.ndim else float(value)
-
     ts.meta["mean_time"] = np.format_float_positional(ref, unique=True, trim="-")
     ts.meta["mean_time_attrs"] = ",".join(attrs)
     return ts
@@ -150,6 +154,32 @@ def _offsets_to_times(ts: Table) -> Table:
         elif ts.meta.get(attr) is not None:
             value = ref + np.asarray(ts.meta[attr], dtype=np.longdouble)
             ts.meta[attr] = value if value.ndim else value[()]
+    return ts
+
+
+def _to_portable_table(ts: Table) -> Table:
+    """Prepare a table for writing, so that any machine can read the file.
+
+    Times become float64 offsets from ``mean_time`` (see ``_times_to_offsets``); an
+    extended-precision ``mjdref`` is stored exactly, as decimal text; every other
+    extended-precision value is reduced to double precision.
+    """
+    ts = _times_to_offsets(ts)
+    if _is_extended(ts.meta.get("mjdref")) and np.ndim(ts.meta["mjdref"]) == 0:
+        ts.meta["mjdref"] = np.format_float_positional(ts.meta["mjdref"], unique=True)
+    for col in ts.colnames:
+        if _is_extended(ts[col]):
+            ts[col] = _reduce_to_double(np.asarray(ts[col]))
+    for key, value in ts.meta.items():
+        ts.meta[key] = _reduce_to_double(value)
+    return ts
+
+
+def _from_portable_table(ts: Table) -> Table:
+    """Undo ``_to_portable_table`` on a table read from a file."""
+    ts = _offsets_to_times(ts)
+    if isinstance(ts.meta.get("mjdref"), str):
+        ts.meta["mjdref"] = np.longdouble(ts.meta["mjdref"])
     return ts
 
 
@@ -736,7 +766,9 @@ class StingrayObject(object):
 
         from astropy.table import Table
 
-        ts = _offsets_to_times(convert_table_attrs_to_lowercase(Table.read(filename, format=fmt)))
+        ts = _from_portable_table(
+            convert_table_attrs_to_lowercase(Table.read(filename, format=fmt))
+        )
 
         # For specific formats, and in any case when the format is not
         # specified, make sure that complex values are treated correctly.
@@ -795,7 +827,9 @@ class StingrayObject(object):
             saved, so that the file can be read on any machine, including those that
             have no long double (e.g. Apple Silicon). Offsets are exact for
             observations up to ~3 days long; beyond that, the rounding error is about
-            1e-16 times the observation length (~1 ns after a year).
+            1e-16 times the observation length (~1 ns after a year). An
+            extended-precision ``mjdref`` is stored exactly, as decimal text. Any other
+            extended-precision value is reduced to double precision.
 
         Parameters
         ----------
@@ -822,7 +856,7 @@ class StingrayObject(object):
 
         # Times become float64 offsets from ``mean_time``, so that any machine can
         # read the file, with or without long double support
-        ts = _times_to_offsets(self.to_astropy_table())
+        ts = _to_portable_table(self.to_astropy_table())
 
         if fmt is None or "ascii" in fmt:
             for col in ts.colnames:
