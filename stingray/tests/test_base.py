@@ -6,7 +6,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
-from stingray.io import FITSTimeseriesReader
+from stingray.io import FITSTimeseriesReader, _is_extended
 
 _HAS_XARRAY = importlib.util.find_spec("xarray") is not None
 _HAS_PANDAS = importlib.util.find_spec("pandas") is not None
@@ -1649,7 +1649,8 @@ class TestTimesInFiles:
 
         ev = EventList(self.time, gti=self.gti, mjdref=55197.00076601852)
         back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
-        assert back.time.dtype == np.longdouble
+        # Extended precision where the machine has it; never a long double without it
+        assert back.time.dtype.type is (np.longdouble if _is_extended(ev.time) else np.float64)
         assert np.array_equal(back.time, ev.time)
         if fmt != "fits":  # FITS headers cannot hold the GTI array: it is lost
             assert np.array_equal(back.gti, ev.gti)
@@ -1723,6 +1724,20 @@ class TestTimesInFiles:
         back = EventList.read(fname, fmt="ascii.ecsv")
         assert np.allclose(back.time, self.time.astype(float), rtol=0, atol=1e-6)
         assert np.allclose(back.gti, self.gti.astype(float), rtol=0, atol=1e-6)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_double_precision_times_stay_double(self, fmt, tmp_path):
+        """Float64 times come back as float64, not as long double (which some C code rejects)."""
+        from stingray.events import EventList
+
+        ev = EventList(self.time.astype(float), gti=self.gti.astype(float))
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        assert back.time.dtype.type is np.float64
+        assert np.array_equal(back.time, ev.time)
+        # The arrays can be modified, as any others (e.g. to shift times)
+        back.time -= 1
+        back.gti -= 1
 
 
 @pytest.mark.skipif("not _HAS_H5PY")

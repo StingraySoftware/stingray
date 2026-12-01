@@ -136,11 +136,23 @@ def _offsets_to_times(ts):
         return ts
     ref = np.longdouble(str(ts.meta.pop("mean_time")))
     attrs = str(ts.meta.pop("mean_time_attrs", ",".join(TIME_LIKE_ATTRS)))
+    # Without extended precision, np.longdouble is a distinct type with float64's
+    # precision, which some compiled code (e.g. in SciPy) rejects
+    dtype = np.longdouble if _is_extended(ref) else np.float64
+    ref = ref.astype(dtype)
+
+    def add_ref(stored):
+        if ref == 0:
+            # Times stored in double precision stay so. Copy them anyway: arrays
+            # read from the metadata are read-only
+            return np.array(stored)
+        return ref + np.asarray(stored, dtype=dtype)
+
     for attr in filter(None, attrs.split(",")):
         if attr in ts.colnames:
-            ts[attr] = ref + np.asarray(ts[attr], dtype=np.longdouble)
+            ts[attr] = add_ref(ts[attr])
         elif ts.meta.get(attr) is not None:
-            value = ref + np.asarray(ts.meta[attr], dtype=np.longdouble)
+            value = add_ref(ts.meta[attr])
             ts.meta[attr] = value if value.ndim else value[()]
     return ts
 
