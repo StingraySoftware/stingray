@@ -1691,3 +1691,16 @@ class TestTimesInFiles:
         back = EventList.read(fname, fmt="ascii.ecsv")
         assert np.allclose(back.time, self.time.astype(float), rtol=0, atol=1e-6)
         assert np.allclose(back.gti, self.gti.astype(float), rtol=0, atol=1e-6)
+
+
+@pytest.mark.skipif("not _HAS_H5PY")
+def test_write_to_subdirectory_leaves_no_probe_files(tmp_path, monkeypatch):
+    """Writing to a path in another folder works, and leaves no probe file in the current one."""
+    from stingray.events import EventList
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "out").mkdir()
+    # The old probe name, from the last 7 characters, was "probe.bu.bu./e.hdf5"
+    EventList([1.0, 2.0, 3.0]).write("out/e.hdf5", fmt="hdf5")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["e.hdf5"]

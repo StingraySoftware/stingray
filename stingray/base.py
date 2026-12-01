@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from collections import OrderedDict
 
+import os
 import pickle
+import tempfile
 import warnings
 import copy
 
@@ -813,9 +815,10 @@ class StingrayObject(object):
         elif fmt.lower() == "ascii":
             fmt = "ascii.ecsv"
 
-        probe_file = "probe.bu.bu." + filename[-7:]
-
-        CAN_SERIALIZE_META = _can_serialize_meta(probe_file, fmt)
+        # Probe in a temporary folder, keeping the extension (used to guess the format)
+        with tempfile.TemporaryDirectory() as probe_dir:
+            probe_file = os.path.join(probe_dir, "probe" + os.path.splitext(filename)[1])
+            CAN_SERIALIZE_META = _can_serialize_meta(probe_file, fmt)
 
         # Times become float64 offsets from ``mean_time``, so that any machine can
         # read the file, with or without long double support
