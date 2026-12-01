@@ -1,0 +1,1 @@
+Files written by ``write`` store times as double-precision offsets from a reference time (``mean_time``), so that files written on machines with extended precision can be read on any machine, with no loss of precision for observations up to ~3 days.

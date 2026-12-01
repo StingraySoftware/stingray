@@ -1611,3 +1611,83 @@ class TestAnalyzeChunks(object):
 
         assert np.allclose(results_as, results_ag)
         assert np.allclose(results_as, [6, 4])
+
+
+_TIME_FORMATS = ["ascii.ecsv", "fits"] + (["hdf5"] if _HAS_H5PY else [])
+
+
+def _write_and_read(obj, fname, fmt):
+    import warnings
+
+    with warnings.catch_warnings():
+        # FITS and ECSV warn that they cannot serialize all the metadata
+        warnings.simplefilter("ignore", UserWarning)
+        obj.write(str(fname), fmt=fmt)
+        return type(obj).read(str(fname), fmt=fmt)
+
+
+class TestTimesInFiles:
+    """Files store times as float64 offsets from one reference time, ``mean_time``."""
+
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(42)
+        t0 = np.longdouble(3e8)
+        # One day of events, using all the bits of a long double where there is one
+        cls.time = np.sort(
+            t0
+            + rng.uniform(0, 86400, 1000).astype(np.longdouble)
+            + rng.uniform(0, 100, 1000).astype(np.longdouble) * np.spacing(t0)
+        )
+        cls.gti = np.asarray([[cls.time[0] - 1, cls.time[-1] + 1]])
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_event_times_round_trip_exactly(self, fmt, tmp_path):
+        """Event times (and GTIs, where the format keeps them) come back bit for bit."""
+        from stingray.events import EventList
+
+        ev = EventList(self.time, gti=self.gti, mjdref=55197.00076601852)
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        assert back.time.dtype == np.longdouble
+        assert np.array_equal(back.time, ev.time)
+        if fmt != "fits":  # FITS headers cannot hold the GTI array: it is lost
+            assert np.array_equal(back.gti, ev.gti)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_lightcurve_times_round_trip_exactly(self, fmt, tmp_path):
+        """A light curve's times and ``tstart`` come back bit for bit; ``tseg`` is not shifted."""
+        from stingray.events import EventList
+
+        lc = EventList(self.time, gti=self.gti).to_lc(100)
+        back = _write_and_read(lc, tmp_path / f"lc.{fmt.split('.')[-1]}", fmt)
+        assert np.array_equal(back.time, lc.time)
+        assert back.tstart == lc.tstart
+        assert np.isclose(back.tseg, lc.tseg, rtol=1e-15)
+
+    @pytest.mark.skipif("not _HAS_H5PY")
+    def test_file_holds_float64_offsets_only(self, tmp_path):
+        """The file has no long double anywhere, so that any machine can read it."""
+        from stingray.events import EventList
+
+        lc = EventList(self.time, gti=self.gti).to_lc(100)
+        fname = str(tmp_path / "lc.hdf5")
+        lc.write(fname, fmt="hdf5")
+        raw = Table.read(fname)  # plain astropy, no Stingray
+        ref = np.longdouble(raw.meta["mean_time"])
+        assert np.array_equal(ref + np.asarray(raw["time"], dtype=np.longdouble), lc.time)
+        for value in [raw[c] for c in raw.colnames] + list(raw.meta.values()):
+            dtype = np.asarray(value).dtype
+            assert not (dtype.kind == "f" and dtype.itemsize > 8)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    def test_files_without_mean_time_are_still_read(self, tmp_path):
+        """Files written before ``mean_time`` existed, with absolute times, still read."""
+        from stingray.events import EventList
+
+        fname = str(tmp_path / "old.ecsv")
+        Table({"time": self.time.astype(float)}, meta={"gti": self.gti.astype(float)}).write(fname)
+        back = EventList.read(fname, fmt="ascii.ecsv")
+        assert np.allclose(back.time, self.time.astype(float), rtol=0, atol=1e-6)
+        assert np.allclose(back.gti, self.gti.astype(float), rtol=0, atol=1e-6)
