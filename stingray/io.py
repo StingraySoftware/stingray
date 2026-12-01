@@ -52,6 +52,7 @@ DEFAULT_FORMAT = "hdf5" if _H5PY_INSTALLED else "pickle"
 __all__ = [
     "EventReadOutput",
     "FITSTimeseriesReader",
+    "from_portable_table",
     "lcurve_from_fits",
     "load_events_and_gtis",
     "pi_to_energy",
@@ -59,9 +60,158 @@ __all__ = [
     "run_flx2xsp",
     "save_as_xspec",
     "savefig",
+    "to_portable_table",
 ]
 
 logger = setup_logger()
+
+
+# Attributes holding absolute times. Files store them as float64 offsets from
+# one reference time, ``mean_time``, written as decimal text in the metadata.
+TIME_LIKE_ATTRS = ("time", "gti", "tstart", "bin_lo", "bin_hi")
+
+
+def _is_extended(value) -> bool:
+    """Whether ``value`` is a float, or complex, with more precision than double."""
+    dtype = np.asarray(value).dtype
+    return (dtype.kind == "f" and dtype.itemsize > 8) or (dtype.kind == "c" and dtype.itemsize > 16)
+
+
+def _reduce_to_double(value):
+    """Reduce extended-precision values to double precision, also inside lists and dicts."""
+    if isinstance(value, dict):
+        return {key: _reduce_to_double(val) for key, val in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_reduce_to_double(val) for val in value)
+    if not _is_extended(value):
+        return value
+    reduced = np.asarray(value).astype(np.complex128 if np.iscomplexobj(value) else np.float64)
+    return reduced if reduced.ndim else reduced[()].item()
+
+
+def _times_to_offsets(ts):
+    """Store times as float64 offsets from ``mean_time``.
+
+    ``mean_time`` is the midpoint of the times, rounded to the second, when some of
+    them are in extended precision; 0 otherwise (float64 times are then stored as they
+    are). Offsets are exact for spans up to ~3 days of times ~1e9 s; beyond that the
+    error is ~1e-16 times the span.
+    """
+
+    def _get(attr):
+        return ts[attr] if attr in ts.colnames else ts.meta[attr]
+
+    attrs = [
+        attr
+        for attr in TIME_LIKE_ATTRS
+        if (attr in ts.colnames or ts.meta.get(attr) is not None)
+        and np.asarray(_get(attr)).dtype.kind == "f"
+        and np.size(_get(attr)) > 0
+    ]
+    if not attrs:
+        return ts
+
+    values = [np.asarray(_get(attr)) for attr in attrs]
+    ref = np.longdouble(0)
+    if any(_is_extended(v) for v in values):
+        tmin = min(v.min() for v in values)
+        tmax = max(v.max() for v in values)
+        ref = np.round((np.longdouble(tmin) + np.longdouble(tmax)) / 2)
+
+    for attr, value in zip(attrs, values):
+        offset = (np.asarray(value, dtype=np.longdouble) - ref).astype(np.float64)
+        if attr in ts.colnames:
+            ts[attr] = offset
+        else:
+            ts.meta[attr] = offset if offset.ndim else float(offset)
+
+    ts.meta["mean_time"] = np.format_float_positional(ref, unique=True, trim="-")
+    ts.meta["mean_time_attrs"] = ",".join(attrs)
+    return ts
+
+
+def _offsets_to_times(ts):
+    """Add ``mean_time`` back to the offsets written by ``_times_to_offsets``."""
+    if "mean_time" not in ts.meta:
+        return ts
+    ref = np.longdouble(str(ts.meta.pop("mean_time")))
+    attrs = str(ts.meta.pop("mean_time_attrs", ",".join(TIME_LIKE_ATTRS)))
+    for attr in filter(None, attrs.split(",")):
+        if attr in ts.colnames:
+            ts[attr] = ref + np.asarray(ts[attr], dtype=np.longdouble)
+        elif ts.meta.get(attr) is not None:
+            value = ref + np.asarray(ts.meta[attr], dtype=np.longdouble)
+            ts.meta[attr] = value if value.ndim else value[()]
+    return ts
+
+
+def to_portable_table(ts):
+    """Prepare a table for writing, so that any machine can read the file.
+
+    Times (``time``, ``gti``, ``tstart``, ``bin_lo``, ``bin_hi``) become double-precision
+    offsets from a reference time, stored as decimal text in the ``mean_time``
+    metadata keyword: the midpoint of the times, rounded to the second, or 0 if all
+    times are already in double precision. An extended-precision ``mjdref`` is stored exactly, as decimal
+    text. Every other extended-precision ("long double") value is reduced to double
+    precision. :func:`from_portable_table` undoes this.
+
+    Offsets are exact for observations up to ~3 days long; beyond that, the rounding
+    error is about 1e-16 times the observation length (~1 ns after a year).
+
+    Parameters
+    ----------
+    ts : :class:`astropy.table.Table`
+        The table, e.g. from ``to_astropy_table``. It is modified in place.
+
+    Returns
+    -------
+    ts : :class:`astropy.table.Table`
+        The same table, ready to be written to a file
+
+    Examples
+    --------
+    >>> from astropy.table import Table
+    >>> time = np.longdouble(3e8) + np.arange(3) / 3
+    >>> ts = to_portable_table(Table({"time": time}, meta={"gti": [[time[0], time[-1]]]}))
+    >>> ts["time"].dtype
+    dtype('float64')
+    >>> back = from_portable_table(ts)
+    >>> np.array_equal(back["time"], time)
+    True
+    >>> "mean_time" in back.meta
+    False
+    """
+    ts = _times_to_offsets(ts)
+    if _is_extended(ts.meta.get("mjdref")) and np.ndim(ts.meta["mjdref"]) == 0:
+        ts.meta["mjdref"] = np.format_float_positional(ts.meta["mjdref"], unique=True)
+    for col in ts.colnames:
+        if _is_extended(ts[col]):
+            ts[col] = _reduce_to_double(np.asarray(ts[col]))
+    for key, value in ts.meta.items():
+        ts.meta[key] = _reduce_to_double(value)
+    return ts
+
+
+def from_portable_table(ts):
+    """Undo :func:`to_portable_table` on a table read from a file.
+
+    Files without ``mean_time`` (e.g. written before it was introduced) are
+    returned unchanged.
+
+    Parameters
+    ----------
+    ts : :class:`astropy.table.Table`
+        The table read from the file. It is modified in place.
+
+    Returns
+    -------
+    ts : :class:`astropy.table.Table`
+        The same table, with times in extended precision where available
+    """
+    ts = _offsets_to_times(ts)
+    if isinstance(ts.meta.get("mjdref"), str):
+        ts.meta["mjdref"] = np.longdouble(ts.meta["mjdref"])
+    return ts
 
 
 def read_rmf(rmf_file):

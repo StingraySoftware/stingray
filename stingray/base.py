@@ -16,7 +16,7 @@ from astropy.time import Time, TimeDelta
 from astropy.units import Quantity
 from stingray.loggingconfig import setup_logger
 
-from .io import _can_serialize_meta
+from .io import _can_serialize_meta, from_portable_table, to_portable_table
 from .utils import (
     sqsum,
     assign_value_if_none,
@@ -76,111 +76,6 @@ def convert_table_attrs_to_lowercase(table: Table) -> Table:
         new_table.meta[key.lower()] = table.meta[key]
 
     return new_table
-
-
-# Attributes holding absolute times. Files store them as float64 offsets from
-# one reference time, ``mean_time``, written as decimal text in the metadata.
-TIME_LIKE_ATTRS = ("time", "gti", "tstart", "bin_lo", "bin_hi")
-
-
-def _is_extended(value) -> bool:
-    """Whether ``value`` is a float, or complex, with more precision than double."""
-    dtype = np.asarray(value).dtype
-    return (dtype.kind == "f" and dtype.itemsize > 8) or (dtype.kind == "c" and dtype.itemsize > 16)
-
-
-def _reduce_to_double(value):
-    """Reduce extended-precision values to double precision, also inside lists and dicts."""
-    if isinstance(value, dict):
-        return {key: _reduce_to_double(val) for key, val in value.items()}
-    if isinstance(value, (list, tuple)):
-        return type(value)(_reduce_to_double(val) for val in value)
-    if not _is_extended(value):
-        return value
-    reduced = np.asarray(value).astype(np.complex128 if np.iscomplexobj(value) else np.float64)
-    return reduced if reduced.ndim else reduced[()].item()
-
-
-def _times_to_offsets(ts: Table) -> Table:
-    """Store times as float64 offsets from ``mean_time``.
-
-    ``mean_time`` is the midpoint of the times, rounded to the second, when some of
-    them are in extended precision; 0 otherwise (float64 times are then stored as they
-    are). Offsets are exact for spans up to ~3 days of times ~1e9 s; beyond that the
-    error is ~1e-16 times the span.
-    """
-
-    def _get(attr):
-        return ts[attr] if attr in ts.colnames else ts.meta[attr]
-
-    attrs = [
-        attr
-        for attr in TIME_LIKE_ATTRS
-        if (attr in ts.colnames or ts.meta.get(attr) is not None)
-        and np.asarray(_get(attr)).dtype.kind == "f"
-        and np.size(_get(attr)) > 0
-    ]
-    if not attrs:
-        return ts
-
-    values = [np.asarray(_get(attr)) for attr in attrs]
-    ref = np.longdouble(0)
-    if any(_is_extended(v) for v in values):
-        tmin = min(v.min() for v in values)
-        tmax = max(v.max() for v in values)
-        ref = np.round((np.longdouble(tmin) + np.longdouble(tmax)) / 2)
-
-    for attr, value in zip(attrs, values):
-        offset = (np.asarray(value, dtype=np.longdouble) - ref).astype(np.float64)
-        if attr in ts.colnames:
-            ts[attr] = offset
-        else:
-            ts.meta[attr] = offset if offset.ndim else float(offset)
-
-    ts.meta["mean_time"] = np.format_float_positional(ref, unique=True, trim="-")
-    ts.meta["mean_time_attrs"] = ",".join(attrs)
-    return ts
-
-
-def _offsets_to_times(ts: Table) -> Table:
-    """Add ``mean_time`` back to the offsets written by ``_times_to_offsets``."""
-    if "mean_time" not in ts.meta:
-        return ts
-    ref = np.longdouble(str(ts.meta.pop("mean_time")))
-    attrs = str(ts.meta.pop("mean_time_attrs", ",".join(TIME_LIKE_ATTRS)))
-    for attr in filter(None, attrs.split(",")):
-        if attr in ts.colnames:
-            ts[attr] = ref + np.asarray(ts[attr], dtype=np.longdouble)
-        elif ts.meta.get(attr) is not None:
-            value = ref + np.asarray(ts.meta[attr], dtype=np.longdouble)
-            ts.meta[attr] = value if value.ndim else value[()]
-    return ts
-
-
-def _to_portable_table(ts: Table) -> Table:
-    """Prepare a table for writing, so that any machine can read the file.
-
-    Times become float64 offsets from ``mean_time`` (see ``_times_to_offsets``); an
-    extended-precision ``mjdref`` is stored exactly, as decimal text; every other
-    extended-precision value is reduced to double precision.
-    """
-    ts = _times_to_offsets(ts)
-    if _is_extended(ts.meta.get("mjdref")) and np.ndim(ts.meta["mjdref"]) == 0:
-        ts.meta["mjdref"] = np.format_float_positional(ts.meta["mjdref"], unique=True)
-    for col in ts.colnames:
-        if _is_extended(ts[col]):
-            ts[col] = _reduce_to_double(np.asarray(ts[col]))
-    for key, value in ts.meta.items():
-        ts.meta[key] = _reduce_to_double(value)
-    return ts
-
-
-def _from_portable_table(ts: Table) -> Table:
-    """Undo ``_to_portable_table`` on a table read from a file."""
-    ts = _offsets_to_times(ts)
-    if isinstance(ts.meta.get("mjdref"), str):
-        ts.meta["mjdref"] = np.longdouble(ts.meta["mjdref"])
-    return ts
 
 
 class StingrayObject(object):
@@ -766,9 +661,7 @@ class StingrayObject(object):
 
         from astropy.table import Table
 
-        ts = _from_portable_table(
-            convert_table_attrs_to_lowercase(Table.read(filename, format=fmt))
-        )
+        ts = from_portable_table(convert_table_attrs_to_lowercase(Table.read(filename, format=fmt)))
 
         # For specific formats, and in any case when the format is not
         # specified, make sure that complex values are treated correctly.
@@ -856,7 +749,7 @@ class StingrayObject(object):
 
         # Times become float64 offsets from ``mean_time``, so that any machine can
         # read the file, with or without long double support
-        ts = _to_portable_table(self.to_astropy_table())
+        ts = to_portable_table(self.to_astropy_table())
 
         if fmt is None or "ascii" in fmt:
             for col in ts.colnames:
