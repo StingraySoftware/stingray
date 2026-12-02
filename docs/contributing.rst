@@ -106,7 +106,7 @@ to see what you’ve done, and why you did it:
    1. One commit per logical change.
    2. Run tests to make sure that changes don’t break existing code.
    3. Code should have appropriate docstring.
-   4. Format code appropriately, use ``black`` as described below.
+   4. Format code appropriately, using ``pre-commit`` as described below.
    5. Update appropriate documentation if necessary and test it on
       sphinx.
    6. Write tests that cover all code changes.
@@ -188,9 +188,11 @@ Coding Style and Conventions
 - **Formatting Style:** The new Python 3 formatting style should be
   used, i.e., f-strings ``f"{variable_name}"`` or
   ``"{0}".format(variable_name}`` should be used instead of
-  ``"%s" % (variable_name)``. Additionally, the project enforces
-  code formatting and style checks through the **pre-commit** tool,
-  ensuring consistency and adherence to style guidelines across contributions.
+  ``"%s" % (variable_name)``.
+
+- **Linter and Code Formatter:** Code style and formatting are checked
+  with `ruff <https://docs.astral.sh/ruff/>`__, run through the
+  **pre-commit** tool. The same check runs in CI as ``tox -e codestyle``.
 
 - To set up pre-commit locally for the Stingray project, follow these steps:
 
@@ -206,27 +208,7 @@ Coding Style and Conventions
 
         $ pre-commit run --all-files
 
-     This will run the pre-commit tools on all files in the Stingray git repository. The tools may automatically modify some files, while in other cases, they will report issues that require manual correction. If pre-commit makes changes to any files, those changes will appear as new modifications, which need to be staged before committing.
-
-
-
-
--  **Linter/Style Guide Checker:** Our testing infrastructure currently
-   enforces a subset of the PEP8 style guide. You can check locally
-   whether your changes have followed these by running
-   `flake8 <https://pypi.org/project/flake8/>`__ with the following
-   command:
-
-   ``flake8 astropy --count --select=E101,W191,W291,W292,W293,W391,E111,E112,E113,E30,E502,E722,E901,E902,E999,F822,F823``
-
--  **Code Formatters:** We follow Astropy, enforcing this style guide
-   using the black code formatter, see `The Black Code
-   Style <https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html>`__
-   for details. Please run
-
-   ``black stingray``
-
-   before each commit
+     Do this before each commit. The tools may automatically modify some files, while in other cases, they will report issues that require manual correction. If pre-commit makes changes to any files, those changes will appear as new modifications, which need to be staged before committing. New files must be added with ``git add`` first, or pre-commit ignores them.
 
 -  **Imports:**
 
