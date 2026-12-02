@@ -1,0 +1,1 @@
+Added a policy for contributors using AI tools, and an ``AGENTS.md`` file with the same rules for AI coding agents.

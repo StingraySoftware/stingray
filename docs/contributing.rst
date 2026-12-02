@@ -47,6 +47,8 @@ documentation writers. There are a few guidelines that we need all
 contributors to follow so that we can have a chance of keeping on top of
 things.
 
+If you use AI tools to write code, also read :doc:`ai_policy`.
+
 Contribution Guidelines
 -----------------------
 

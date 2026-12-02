@@ -20,6 +20,10 @@ combined, unrelenting efforts of coders, testers, reviewers, and documentation
 writers. There are a few guidelines that we need all contributors to follow so
 that we can have a chance of keeping on top of things.
 
+If you use AI tools to write code, also read our
+[AI policy](https://docs.stingray.science/en/latest/ai_policy.html)
+(instructions for the AI agents themselves are in [AGENTS.md](AGENTS.md)).
+
 ## Contribution Guidelines
 
 ---
