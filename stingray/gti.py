@@ -1406,12 +1406,6 @@ def gti_border_bins(gtis, time, dt=None, epsilon=0.001):
         The tolerance, in fraction of ``dt``, for the comparisons at the
         borders.
 
-    fraction_step : float
-        If the step is not a full ``segment_size`` but less (e.g. a moving
-        window), this indicates the ratio between step step and
-        ``segment_size`` (e.g. ``0.5`` means that the window shifts by half
-        ``segment_size``).
-
     Returns
     -------
     spectrum_start_bins : array-like

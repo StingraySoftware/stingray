@@ -732,10 +732,6 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, floats; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
-
     use_pi : bool, default ``False``
         Use channel instead of energy
 
