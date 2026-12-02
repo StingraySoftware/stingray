@@ -6,7 +6,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
-from stingray.io import FITSTimeseriesReader
+from stingray.io import FITSTimeseriesReader, _is_extended
 
 _HAS_XARRAY = importlib.util.find_spec("xarray") is not None
 _HAS_PANDAS = importlib.util.find_spec("pandas") is not None
@@ -1611,3 +1611,143 @@ class TestAnalyzeChunks(object):
 
         assert np.allclose(results_as, results_ag)
         assert np.allclose(results_as, [6, 4])
+
+
+_TIME_FORMATS = ["ascii.ecsv", "fits"] + (["hdf5"] if _HAS_H5PY else [])
+
+
+def _write_and_read(obj, fname, fmt):
+    import warnings
+
+    with warnings.catch_warnings():
+        # FITS and ECSV warn that they cannot serialize all the metadata
+        warnings.simplefilter("ignore", UserWarning)
+        obj.write(str(fname), fmt=fmt)
+        return type(obj).read(str(fname), fmt=fmt)
+
+
+class TestTimesInFiles:
+    """Files store times as float64 offsets from one reference time, ``mean_time``."""
+
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(42)
+        t0 = np.longdouble(3e8)
+        # One day of events, using all the bits of a long double where there is one
+        cls.time = np.sort(
+            t0
+            + rng.uniform(0, 86400, 1000).astype(np.longdouble)
+            + rng.uniform(0, 100, 1000).astype(np.longdouble) * np.spacing(t0)
+        )
+        cls.gti = np.asarray([[cls.time[0] - 1, cls.time[-1] + 1]])
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_event_times_round_trip_exactly(self, fmt, tmp_path):
+        """Event times (and GTIs, where the format keeps them) come back bit for bit."""
+        from stingray.events import EventList
+
+        ev = EventList(self.time, gti=self.gti, mjdref=55197.00076601852)
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        # Extended precision where the machine has it; never a long double without it
+        assert back.time.dtype.type is (np.longdouble if _is_extended(ev.time) else np.float64)
+        assert np.array_equal(back.time, ev.time)
+        if fmt != "fits":  # FITS headers cannot hold the GTI array: it is lost
+            assert np.array_equal(back.gti, ev.gti)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_lightcurve_times_round_trip_exactly(self, fmt, tmp_path):
+        """A light curve's times and ``tstart`` come back bit for bit; ``tseg`` is not shifted."""
+        from stingray.events import EventList
+
+        lc = EventList(self.time, gti=self.gti).to_lc(100)
+        back = _write_and_read(lc, tmp_path / f"lc.{fmt.split('.')[-1]}", fmt)
+        assert np.array_equal(back.time, lc.time)
+        assert back.tstart == lc.tstart
+        assert np.isclose(back.tseg, lc.tseg, rtol=1e-15)
+
+    @pytest.mark.skipif("not _HAS_H5PY")
+    def test_file_holds_float64_offsets_only(self, tmp_path):
+        """The file has no long double anywhere, so that any machine can read it."""
+        from stingray.events import EventList
+
+        lc = EventList(self.time, gti=self.gti).to_lc(100)
+        fname = str(tmp_path / "lc.hdf5")
+        lc.write(fname, fmt="hdf5")
+        raw = Table.read(fname)  # plain astropy, no Stingray
+        ref = np.longdouble(raw.meta["mean_time"])
+        assert np.array_equal(ref + np.asarray(raw["time"], dtype=np.longdouble), lc.time)
+        for value in [raw[c] for c in raw.colnames] + list(raw.meta.values()):
+            dtype = np.asarray(value).dtype
+            assert not (dtype.kind == "f" and dtype.itemsize > 8)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_mjdref_round_trips_exactly(self, fmt, tmp_path):
+        """An extended-precision MJDREF is saved exactly: in float64 it would shift all times by ~0.3 us."""
+        from stingray.events import EventList
+
+        mjdref = np.longdouble("55197.000766018518518519")
+        ev = EventList(self.time, gti=self.gti, mjdref=mjdref)
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        assert back.mjdref == mjdref
+        assert np.asarray(back.mjdref).dtype == np.longdouble
+
+    @pytest.mark.skipif("not _HAS_H5PY")
+    def test_no_long_double_in_files_without_times(self, tmp_path):
+        """Objects with no times (e.g. Lomb-Scargle spectra) also save no long double, complex included."""
+        obj = DummyStingrayObj(np.arange(5, dtype=np.longdouble) / 3)
+        obj.cplx = (np.arange(5) * (1 + 1j)).astype(np.clongdouble) / 3
+        obj.scalar = np.longdouble(1) / 3
+        obj.ld_list = [np.longdouble(1) / 3, np.longdouble(2) / 3]
+        fname = str(tmp_path / "obj.hdf5")
+        obj.write(fname, fmt="hdf5")
+        raw = Table.read(fname)
+        values = (
+            [raw[c] for c in raw.colnames] + list(raw.meta.values()) + list(raw.meta["ld_list"])
+        )
+        for value in values:
+            dtype = np.asarray(value).dtype
+            assert dtype.itemsize <= {"f": 8, "c": 16}.get(dtype.kind, np.inf)
+        back = DummyStingrayObj.read(fname, fmt="hdf5")
+        assert np.allclose(back.guefus, obj.guefus, rtol=1e-15)
+        assert np.allclose(back.cplx, obj.cplx, rtol=1e-15)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    def test_files_without_mean_time_are_still_read(self, tmp_path):
+        """Files written before ``mean_time`` existed, with absolute times, still read."""
+        from stingray.events import EventList
+
+        fname = str(tmp_path / "old.ecsv")
+        Table({"time": self.time.astype(float)}, meta={"gti": self.gti.astype(float)}).write(fname)
+        back = EventList.read(fname, fmt="ascii.ecsv")
+        assert np.allclose(back.time, self.time.astype(float), rtol=0, atol=1e-6)
+        assert np.allclose(back.gti, self.gti.astype(float), rtol=0, atol=1e-6)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    @pytest.mark.parametrize("fmt", _TIME_FORMATS)
+    def test_double_precision_times_stay_double(self, fmt, tmp_path):
+        """Float64 times come back as float64, not as long double (which some C code rejects)."""
+        from stingray.events import EventList
+
+        ev = EventList(self.time.astype(float), gti=self.gti.astype(float))
+        back = _write_and_read(ev, tmp_path / f"ev.{fmt.split('.')[-1]}", fmt)
+        assert back.time.dtype.type is np.float64
+        assert np.array_equal(back.time, ev.time)
+        # The arrays can be modified, as any others (e.g. to shift times)
+        back.time -= 1
+        back.gti -= 1
+
+
+@pytest.mark.skipif("not _HAS_H5PY")
+def test_write_to_subdirectory_leaves_no_probe_files(tmp_path, monkeypatch):
+    """Writing to a path in another folder works, and leaves no probe file in the current one."""
+    from stingray.events import EventList
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "out").mkdir()
+    # The old probe name, from the last 7 characters, was "probe.bu.bu./e.hdf5"
+    EventList([1.0, 2.0, 3.0]).write("out/e.hdf5", fmt="hdf5")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["e.hdf5"]
