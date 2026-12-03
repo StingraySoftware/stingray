@@ -342,6 +342,7 @@ Additional information
 
    history
    contributing
+   ai_policy
    citing
    acknowledgements
 
