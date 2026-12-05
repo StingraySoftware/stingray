@@ -1105,8 +1105,10 @@ class StingrayObject(object):
         """
 
         if isinstance(index, (int, np.integer)):
-            start = index
-            stop = index + 1
+            if not -len(self) <= index < len(self):
+                raise IndexError(f"Index {index} is out of bounds for size {len(self)}")
+            start = index % len(self)
+            stop = start + 1
             step = 1
         elif isinstance(index, slice):
             start = assign_value_if_none(index.start, 0)
