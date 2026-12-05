@@ -712,8 +712,12 @@ class PSDPosterior(Posterior):
 
     Parameters
     ----------
-    ps : {:class:`stingray.Powerspectrum` | :class:`stingray.AveragedPowerspectrum`} instance
-        the :class:`stingray.Powerspectrum` object containing the data
+    freq : iterable
+        Array with frequencies
+
+    power : iterable
+        Array with (averaged/singular) powers corresponding to the
+        frequencies in ``freq``
 
     model : instance of any subclass of ``astropy.modeling.FittableModel``
         The model for the power spectrum.

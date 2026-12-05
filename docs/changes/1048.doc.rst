@@ -1,0 +1,20 @@
+Docstrings across ``stingray`` no longer name parameters the functions do not accept, so a
+name copied out of the rendered documentation can now actually be passed. Twenty-four
+entries were affected, listed in full in `#1042
+<https://github.com/StingraySoftware/stingray/issues/1042>`__. Most were copied from a
+neighbouring function -- ``Crossspectrum.shift_and_add`` and
+``Powerspectrum.shift_and_add`` documented ``fourier.shift_and_add``'s ``freqs`` and
+``power_list``, ``lsft_fast`` and ``lsft_slow`` documented a ``fullspec`` switch they do
+not have -- and four were stale or misspelled names, such as ``get_random_state``
+documenting ``seed`` for ``random_state``.
+
+Three were corrected rather than removed, because the description was right and only the
+name was wrong: ``Powerspectrum.from_lightcurve``'s ``events`` is ``lc``,
+``hist2d_numba_seq``'s ``shape`` is ``bins``, and ``normalize_leahy_poisson``'s
+``variance`` and ``n_bin`` become the ``n_ph`` the function really takes and had never
+documented. ``PSDPosterior`` likewise now documents the ``freq`` and ``power`` it is
+constructed from instead of a ``ps`` object it has not accepted.
+
+``pulse.accelsearch.interbin_fft`` was missing the underline beneath its ``Returns``
+header, which left numpydoc reading ``new_freqs`` and ``new_fft`` as parameters of a
+function that takes ``(freq, fft)``.
