@@ -24,7 +24,6 @@ from stingray.gti import (
     join_gtis,
 )
 from stingray.utils import (
-    assign_value_if_none,
     baseline_als,
     poisson_symmetrical_errors,
     simon,
@@ -745,9 +744,7 @@ class Lightcurve(StingrayTimeseries):
         if isinstance(index, (int, np.integer)):
             return self.counts[index]
         elif isinstance(index, slice):
-            start = assign_value_if_none(index.start, 0)
-            stop = assign_value_if_none(index.stop, len(self.counts))
-            step = assign_value_if_none(index.step, 1)
+            start, stop, step = index.indices(len(self.counts))
 
             new_counts = self.counts[start:stop:step]
             new_time = self.time[start:stop:step]
