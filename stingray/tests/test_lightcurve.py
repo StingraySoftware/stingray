@@ -734,6 +734,13 @@ class TestLightcurve(object):
         assert np.allclose(lc[:].counts_err, np.array([0.2, 0.4, 0.6, 0.8]))
         assert lc[:].err_dist == lc.err_dist
 
+    def test_slicing_out_of_range(self):
+        """Slice bounds beyond the light curve are clipped, as in numpy."""
+        lc = Lightcurve(self.times, self.counts, dt=self.dt, gti=self.gti)
+        assert np.allclose(lc[2:100].counts, [6, 8])
+        assert np.allclose(lc[2:100].gti, [[2.5, 4.5]])
+        assert np.allclose(lc[-100:2].counts, [2, 4])
+
     def test_index(self):
         lc = Lightcurve(self.times, self.counts)
 
