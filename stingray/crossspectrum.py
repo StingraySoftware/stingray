@@ -741,7 +741,7 @@ class Crossspectrum(StingrayObject):
         """
 
         binfreq, binpower, binpower_err, nsamples = rebin_data_log(
-            self.freq, self.power, f, y_err=self.power_err, dx=self.df
+            self.freq, self.power, f, yerr=self.power_err, dx=self.df
         )
 
         new_spec = copy.copy(self)
@@ -757,7 +757,7 @@ class Crossspectrum(StingrayObject):
             if hasattr(self, "unnorm_power_err") and self.unnorm_power_err is not None:
                 unnorm_power_err = self.unnorm_power_err
             _, binpower_unnorm, binpower_err_unnorm, _ = rebin_data_log(
-                self.freq, self.unnorm_power, f, dx=self.df, y_err=unnorm_power_err
+                self.freq, self.unnorm_power, f, dx=self.df, yerr=unnorm_power_err
             )
 
             new_spec.unnorm_power = binpower_unnorm
