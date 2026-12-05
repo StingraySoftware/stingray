@@ -1,0 +1,1 @@
+Updated the minimum Python version stated in the contributing guide to 3.12, matching the package requirements.
