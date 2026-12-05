@@ -1667,7 +1667,7 @@ class Crossspectrum(StingrayObject):
         return
 
     def deadtime_correct(
-        self, dead_time, rate, background_rate=0, limit_k=200, n_approx=None, paralyzable=False
+        self, dead_time, rate, background_rate=0, limit_k=None, n_approx=None, paralyzable=False
     ):
         """
         Correct the power spectrum for dead time effects.
@@ -1692,11 +1692,12 @@ class Crossspectrum(StingrayObject):
             If True, the dead time correction is done assuming a paralyzable
             dead time. If False, the correction is done assuming a non-paralyzable
             (more common) dead time.
-        limit_k : int, default 200
+        limit_k : int, default None
             Limit to this value the number of terms in the inner loops of
-            calculations. Check the plots returned by the
-            :func:`~stingray.deadtime.model.check_B` and
-            :func:`~stingray.deadtime.model.check_A` functions to test that this number is adequate.
+            calculations. If None, it is derived from the live time fraction implied by
+            ``rate`` -- see `stingray.deadtime.model.non_paralyzable_dead_time_model`.
+            Check the plots returned by the `check_B` and `check_A` functions to test
+            that the number is adequate.
         n_approx : int, default None
             Number of bins to calculate the model power spectrum. If None, it will use the size of
             the input frequency array. Relatively simple models (e.g., low count rates compared to
@@ -2059,7 +2060,20 @@ class AveragedCrossspectrum(Crossspectrum):
 
         return self.raw_coherence()
 
-    def raw_coherence(self):
+    def _poisson_levels(self, power1_noise=None, power2_noise=None):
+        """Poisson noise level of each sub-band periodogram, or the caller's override.
+
+        Returned in the unnormalized units the coherence estimators work in.
+        """
+        if power1_noise is None:
+            meanrate1 = self.nphots1 / self.n / self.dt
+            power1_noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
+        if power2_noise is None:
+            meanrate2 = self.nphots2 / self.n / self.dt
+            power2_noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        return power1_noise, power2_noise
+
+    def raw_coherence(self, power1_noise=None, power2_noise=None):
         r"""Averaged Raw Coherence function.
 
         Coherence is a Fourier frequency dependent measure of the linear correlation
@@ -2082,6 +2096,19 @@ class AveragedCrossspectrum(Crossspectrum):
             cross spectrum and the power spectra estimates have been obtained by averaging over
             at least 50 intervals. A warning will be raised if this is not the case
 
+        Other Parameters
+        ----------------
+        power1_noise, power2_noise : float or `np.ndarray`, default None
+            Poisson noise level of each sub-band periodogram, in the **unnormalized**
+            units of ``unnorm_power``, which is what ``norm="none"`` produces. If None,
+            the flat Poisson level of pure counting statistics is used, which is the
+            right answer only when nothing but counting statistics contributes. Pass an
+            array, one value per Fourier frequency, when the noise level is not flat --
+            dead time is the usual reason, and
+            :mod:`stingray.deadtime.crosstalk` describes the alternative of building a
+            matrix that needs no noise level at all. To convert a Leahy-normalized
+            level ``N(f)``, multiply by ``nphots / 2``.
+
         Returns
         -------
         (coh, uncertainty) : tuple of np.ndarray
@@ -2101,15 +2128,13 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._poisson_levels(power1_noise, power2_noise)
 
         return raw_coherence(c, p1, p2, P1noise, P2noise, self.m, return_uncertainty=True)
 
-    def intrinsic_coherence(self, adjust_bias=None, return_interval=False):
+    def intrinsic_coherence(
+        self, adjust_bias=None, return_interval=False, power1_noise=None, power2_noise=None
+    ):
         r"""Averaged intrinsic coherence, with its uncertainty.
 
         The intrinsic coherence (Vaughan and Nowak, 1997 [#]_) is the fraction of the
@@ -2148,6 +2173,21 @@ class AveragedCrossspectrum(Crossspectrum):
             If True, return the ends of the 1-sigma interval instead of a symmetric
             uncertainty.
 
+        Other Parameters
+        ----------------
+        power1_noise, power2_noise : float or `np.ndarray`, default None
+            Poisson noise level of each sub-band periodogram, in the **unnormalized**
+            units of ``unnorm_power``, which is what ``norm="none"`` produces. If None,
+            the flat Poisson level of pure counting statistics is used, which is the
+            right answer only when nothing but counting statistics contributes. This is
+            the quantity the intrinsic coherence subtracts, so getting it wrong biases
+            the result directly: with dead time the level is neither flat nor equal to 2
+            in Leahy units, and it is frequency dependent. Pass an array, one value per
+            Fourier frequency, in that case, or see
+            :mod:`stingray.deadtime.crosstalk` for the alternative of building a matrix
+            that needs no noise level at all. To convert a Leahy-normalized level
+            ``N(f)``, multiply by ``nphots / 2``.
+
         Returns
         -------
         (coh, uncertainty) : tuple of np.ndarray
@@ -2169,11 +2209,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._poisson_levels(power1_noise, power2_noise)
 
         kwargs = {} if adjust_bias is None else {"adjust_bias": adjust_bias}
         return intrinsic_coherence(
@@ -2276,6 +2312,9 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         ``compute_rms`` returns the fractional rms of each segment relative to its
         own mean count rate.
 
+    silent: bool, default False
+        Do not show the progress bar while the segments are being transformed.
+
     Attributes
     ----------
     segment_size: float
@@ -2330,12 +2369,14 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         gti=None,
         sample_time=None,
         use_common_mean=True,
+        silent=False,
     ):
         self.segment_size = segment_size
         self.sample_time = sample_time
         self.gti = gti
         self.norm = norm
         self.use_common_mean = use_common_mean
+        self.silent = silent
         self.nphots_all = None
 
         if segment_size is None and data1 is None and data2 is None:
@@ -2382,6 +2423,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             norm=self.norm,
             gti=self.gti,
             use_common_mean=self.use_common_mean,
+            silent=self.silent,
             save_all=True,
         )
         self.dyn_ps = np.array(avg.cs_all).T
