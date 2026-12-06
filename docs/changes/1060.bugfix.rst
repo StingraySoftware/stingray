@@ -1,0 +1,1 @@
+``fold_events`` no longer raises an ``IndexError`` when given a single event.
