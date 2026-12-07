@@ -109,6 +109,10 @@ class Powerspectrum(Crossspectrum):
     nphots: float
         The total number of photons in the light curve.
 
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
+
     """
 
     type = "powerspectrum"
@@ -829,6 +833,7 @@ class Powerspectrum(Crossspectrum):
         self.m = 1
         self.n = None
         self.k = 1
+        self.ft_method = "fft"
         return
 
 
@@ -924,6 +929,10 @@ class AveragedPowerspectrum(AveragedCrossspectrum, Powerspectrum):
 
     cs_all: list of :class:`~stingray.Powerspectrum` objects
         The list of all periodograms used to calculate the average periodogram.
+
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
     """
 
     type = "powerspectrum"

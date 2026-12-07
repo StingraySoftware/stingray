@@ -1672,6 +1672,32 @@ class TestPowerspectrumNufft(object):
         assert np.allclose(spec_nufft.freq, spec_fft.freq)
         assert not np.allclose(spec_nufft.power, spec_fft.power)
 
+    @pytest.mark.skipif("not HAS_FINUFFT")
+    @pytest.mark.parametrize("entry_point", entry_points)
+    def test_spectrum_records_nufft(self, entry_point):
+        """The spectrum records that it was calculated with the NUFFT, so that
+        later steps (e.g. ``deadtime_correct``) know the events were not binned.
+        Only "nufft" is tested here, since "fft" is the default (see below)."""
+        spec = self._spectrum(entry_point, "nufft", self.random_times)
+        assert spec.ft_method == "nufft"
+
+    def test_light_curve_and_empty_spectra_record_fft(self):
+        assert Powerspectrum(self.lc).ft_method == "fft"
+        assert Powerspectrum().ft_method == "fft"
+
+    @pytest.mark.skipif("not HAS_FINUFFT")
+    def test_deadtime_correct_refuses_nufft(self):
+        """The Zhang et al. (2015) dead time model assumes events binned in bins
+        of width dt, so for a spectrum calculated with ft_method="nufft" its
+        correction would be wrong. One entry point is enough: they all record
+        ft_method (see test_spectrum_records_nufft)."""
+        events = EventList(self.random_times, gti=self.gti)
+        spec = AveragedPowerspectrum(
+            events, self.segment_size, dt=self.dt, silent=True, ft_method="nufft"
+        )
+        with pytest.raises(NotImplementedError, match="ft_method='nufft'"):
+            spec.deadtime_correct(dead_time=2.5e-3, rate=100)
+
     @pytest.mark.parametrize("entry_point", entry_points)
     def test_unknown_ft_method_fails(self, entry_point):
         """A misspelt ``ft_method`` raises, instead of falling back to the FFT."""

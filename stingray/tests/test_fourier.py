@@ -663,7 +663,7 @@ class TestAvgPdsNufft(object):
             return_subcs=True,
             ft_method="nufft",
         )
-        compare_tables(out_fft, out_nufft, rtol=1e-6)
+        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
 
     def test_avg_pds_nufft_drops_events_after_last_bin(self):
         # A generator of its own, so as not to change the draws from self.rng
@@ -860,7 +860,7 @@ class TestAvgCsNufft(object):
             return_auxil=True,
             return_subcs=True,
         )
-        compare_tables(out_fft, out_nufft, rtol=1e-6)
+        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
 
     @pytest.mark.parametrize("segment_size", [5.0, 4.999])
     @pytest.mark.parametrize("norm", ["frac", "abs", "none", "leahy"])
@@ -870,7 +870,7 @@ class TestAvgCsNufft(object):
             segment_size, norm=norm, silent=True, use_common_mean=True
         )
         assert "variance1" not in out_fft.meta
-        compare_tables(out_fft, out_nufft, rtol=1e-6)
+        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
 
     @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
     @pytest.mark.parametrize("segment_size", [5.0, 5.01])
@@ -881,7 +881,7 @@ class TestAvgCsNufft(object):
         )
         assert out_nufft.meta["n"] == np.rint(segment_size / self.dt)
         assert np.any(out_nufft["freq"] < 0)
-        compare_tables(out_fft, out_nufft, rtol=1e-6)
+        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
 
     def test_avg_cs_nufft_skips_same_segments(self):
         # 6 segments in the first GTI and 4 in the second; the one where channel
@@ -924,6 +924,19 @@ class TestAvgCsNufft(object):
         assert out.meta["nphots1"] == out_fft.meta["nphots1"] == in1.size
         assert out.meta["nphots2"] == out_fft.meta["nphots2"] == in2.size
         assert np.allclose(out["power"], out_kept["power"])
+
+    @pytest.mark.parametrize("ft_method", ["fft", "nufft"])
+    @pytest.mark.parametrize("silent", [True, False])
+    def test_avg_cs_and_pds_record_ft_method(self, ft_method, silent):
+        """The result tables record how they were calculated. ``silent=True``
+        takes the quick route through ``avg_cs_from_iterables_quick``, and
+        ``silent=False`` the one through ``avg_cs_from_iterables``."""
+        times = np.sort(self.rng.uniform(0, 10, 2000))
+        gti = np.asanyarray([[0, 10.0]])
+        kw = dict(silent=silent, ft_method=ft_method)
+        out_cs = avg_cs_from_timeseries(times, times, gti, 1.0, self.dt, **kw)
+        out_pds = avg_pds_from_timeseries(times, gti, 1.0, self.dt, **kw)
+        assert out_cs.meta["ft_method"] == out_pds.meta["ft_method"] == ft_method
 
     def test_avg_cs_nufft_poisson_level(self):
         # Independent Poisson channels: the Leahy-normalized auxiliary PDSs have a

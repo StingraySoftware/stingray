@@ -344,6 +344,10 @@ class Crossspectrum(StingrayObject):
     nphots2: float
         The total number of photons in light curve 2
 
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
+
     """
 
     main_array_attr = "freq"
@@ -1585,6 +1589,7 @@ class Crossspectrum(StingrayObject):
         self.n = None
         self.fullspec = None
         self.k = 1
+        self.ft_method = "fft"
         return
 
     def deadtime_correct(
@@ -1628,12 +1633,27 @@ class Crossspectrum(StingrayObject):
         -------
         spectrum: :class:`~stingray.Crossspectrum` or derivative.
             The dead-time corrected spectrum.
+
+        Raises
+        ------
+        NotImplementedError
+            If the dead time is paralyzable, or if the spectrum was calculated
+            with ``ft_method="nufft"``
         """
         # I put it here to avoid circular imports
         from stingray.deadtime import non_paralyzable_dead_time_model
 
         if paralyzable:
             raise NotImplementedError("Paralyzable dead time correction is not implemented yet.")
+
+        # The Zhang et al. (2015) model assumes events binned in bins of width dt,
+        # which is not the case for the NUFFT. getattr, for spectra pickled before
+        # ft_method was recorded, which were all calculated with the FFT
+        if getattr(self, "ft_method", "fft") == "nufft":
+            raise NotImplementedError(
+                "The dead time correction is not implemented yet for spectra calculated "
+                "with ft_method='nufft': the Zhang et al. (2015) model assumes binned events."
+            )
 
         model = non_paralyzable_dead_time_model(
             self.freq,
@@ -1849,6 +1869,10 @@ class AveragedCrossspectrum(Crossspectrum):
 
     gti: [[gti0_0, gti0_1], [gti1_0, gti1_1], ...]
         Good Time intervals.
+
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
     """
 
     type = "crossspectrum"

@@ -2299,7 +2299,7 @@ def avg_pds_from_iterable(
     """
     ft_iterable = _get_ft_iterable(flux_iterable, dt, ft_method=ft_method, n_bin=n_bin)
 
-    return _avg_pds_from_ft_iterable(
+    results = _avg_pds_from_ft_iterable(
         ft_iterable,
         dt,
         norm=norm,
@@ -2307,6 +2307,11 @@ def avg_pds_from_iterable(
         silent=silent,
         return_subcs=return_subcs,
     )
+    # Recorded so that later steps (e.g. the dead time correction) know whether
+    # the events were binned
+    if results is not None:
+        results.meta["ft_method"] = ft_method
+    return results
 
 
 def _get_ft_iterable(segment_iterable, dt, ft_method="fft", n_bin=None):
@@ -2676,7 +2681,10 @@ def avg_cs_from_iterables_quick(
     ft_iterable1 = _get_ft_iterable(flux_iterable1, dt, ft_method=ft_method, n_bin=n_bin)
     ft_iterable2 = _get_ft_iterable(flux_iterable2, dt, ft_method=ft_method, n_bin=n_bin)
 
-    return _avg_cs_from_ft_iterables_quick(ft_iterable1, ft_iterable2, dt, norm=norm)
+    results = _avg_cs_from_ft_iterables_quick(ft_iterable1, ft_iterable2, dt, norm=norm)
+    if results is not None:
+        results.meta["ft_method"] = ft_method
+    return results
 
 
 def _avg_cs_from_ft_iterables_quick(ft_iterable1, ft_iterable2, dt, norm="frac"):
@@ -2903,7 +2911,7 @@ def avg_cs_from_iterables(
     ft_iterable1 = _get_ft_iterable(flux_iterable1, dt, ft_method=ft_method, n_bin=n_bin)
     ft_iterable2 = _get_ft_iterable(flux_iterable2, dt, ft_method=ft_method, n_bin=n_bin)
 
-    return _avg_cs_from_ft_iterables(
+    results = _avg_cs_from_ft_iterables(
         ft_iterable1,
         ft_iterable2,
         dt,
@@ -2915,6 +2923,9 @@ def avg_cs_from_iterables(
         return_auxil=return_auxil,
         return_subcs=return_subcs,
     )
+    if results is not None:
+        results.meta["ft_method"] = ft_method
+    return results
 
 
 def _avg_cs_from_ft_iterables(
