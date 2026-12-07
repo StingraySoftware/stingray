@@ -249,8 +249,6 @@ def plot_power_colors(
 
     Other Parameters
     ----------------
-    center : (float, float)
-        The center coordinates of the plot. Default is (4.51920, 0.453724).
     plot_spans : bool
         Whether to plot the spans. Default is False.
     configuration: bool

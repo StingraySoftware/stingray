@@ -759,7 +759,7 @@ class GPResult:
             The index of the parameter to be plotted (for multi component parameters).
             For multivariate parameters, the index of the specific parameter to be plotted.
 
-        key: jax.random.PRNGKey, default ``random.PRNGKey(1234)``
+        rkey: jax.random.PRNGKey, default ``random.PRNGKey(1234)``
             Random key for the weighted sampling
 
         axis : list, tuple, string, default ``None``
@@ -856,7 +856,7 @@ class GPResult:
             The index of the second parameter to be plotted (for multi component parameters).
             For multivariate parameters, the index of the specific parameter to be plotted.
 
-        key: jax.random.PRNGKey, default ``random.PRNGKey(1234)``
+        rkey: jax.random.PRNGKey, default ``random.PRNGKey(1234)``
             Random key for the shuffling the weights
 
         axis : list, tuple, string, default ``None``

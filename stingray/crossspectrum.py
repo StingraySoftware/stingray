@@ -2492,12 +2492,6 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         Parameters
         ----------
-        freqs : np.array
-            Array of frequencies, the same for all powers. Must be sorted and on a uniform
-            grid.
-        power_list : list of np.array
-            List of power spectra. Each power spectrum must have the same length
-            as the frequency array.
         f0_list : list of float
             List of central frequencies
 
