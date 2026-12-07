@@ -142,3 +142,29 @@ def test_trace_states_labels_follow_ref_angle():
         assert np.isclose(x, center[0] + 1.4 * np.cos(angle))
         assert np.isclose(y, center[1] + 1.4 * np.sin(angle))
     plt.close(fig)
+
+
+def test_power_color_exclude_does_not_mutate_input():
+    """Check that power_color does not mutate the input power array when excluding frequencies."""
+    from stingray.power_colors import power_color
+
+    frequency = np.linspace(0.004, 16.0, 200)
+    power = frequency.copy()
+    power_orig = power.copy()
+
+    power_color(frequency, power, freqs_to_exclude=[1.0, 2.0])
+
+    assert np.array_equal(power, power_orig)
+
+
+@pytest.mark.parametrize("exclude_range", [[10.0, 20.0], [0.0, 0.02], [20.0, 25.0]])
+def test_power_color_exclude_at_frequency_boundaries(exclude_range):
+    """Check that freqs_to_exclude reaching or exceeding frequency bounds does not raise IndexError."""
+    from stingray.power_colors import power_color
+
+    frequency = np.linspace(0.004, 16.0, 200)
+    power = np.ones_like(frequency)
+
+    pc0, pc0_err, pc1, pc1_err = power_color(frequency, power, freqs_to_exclude=exclude_range)
+
+    assert np.all(np.isfinite([pc0, pc0_err, pc1, pc1_err]))
