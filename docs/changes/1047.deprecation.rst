@@ -1,0 +1,1 @@
+Uniformize the keywords of ``stingray.utils.rebin_data_log`` with those of ``rebin_data``
