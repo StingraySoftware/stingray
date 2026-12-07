@@ -304,12 +304,12 @@ def x_2_function(x, *args):
 
 def get_mean_phase_difference(cs, model):
     """
-    Return the mean phase difference between the first and second harmonics.
+    Return the reference band's mean phase difference between harmonics.
 
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance.
+        A Crossspectrum instance with the reference band in ``lc2``.
 
     model : astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -325,7 +325,7 @@ def get_mean_phase_difference(cs, model):
     stddev:
         Standard deviation on the mean.
     """
-    counts = cs.lc1.counts  # counts in CoI lightcurve
+    counts = cs.lc2.counts  # counts in the reference-band lightcurve
     dt = cs.lc2.dt  # dt
     n_seg = cs.m  # number of segments
 
@@ -352,7 +352,7 @@ def get_phase_lag(cs, model):
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance.
+        A Crossspectrum instance with the reference band in ``lc2``.
 
     model: astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
