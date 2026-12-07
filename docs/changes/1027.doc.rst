@@ -1,0 +1,1 @@
+Added a section to the documentation on when to use ``ft_method="nufft"`` for event data.
