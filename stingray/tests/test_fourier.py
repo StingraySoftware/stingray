@@ -666,20 +666,33 @@ class TestAvgPdsNufft(object):
         compare_tables(out_fft, out_nufft, rtol=1e-6)
 
     def test_avg_pds_nufft_drops_events_after_last_bin(self):
-        """With ``segment_size=None``, the segment is ``n_bin * dt`` long, up to
-        one bin shorter than the GTIs. Events after its end must be dropped: the
-        NUFFT is periodic in the segment length, so they would otherwise wrap
-        round to the start of the segment."""
         # A generator of its own, so as not to change the draws from self.rng
         rng = np.random.default_rng(20261120)
         # 30.004 s is 3000.4 bins of 0.01 s: n_bin is 3000, and the segment ends at 30 s
         gti = np.asanyarray([[0.0, 30.004]])
         times = np.sort(np.concatenate([rng.uniform(0, 30, 9000), [30.001, 30.002, 30.003]]))
+
         kw = dict(norm="none", silent=True, ft_method="nufft")
         out = avg_pds_from_timeseries(times, gti, None, self.dt, **kw)
         out_kept = avg_pds_from_timeseries(times[times < 30], gti, None, self.dt, **kw)
+
         assert out.meta["n"] == 3000
         assert out.meta["nphots"] == out_kept.meta["nphots"] == 9000
+        assert np.allclose(out["power"], out_kept["power"])
+
+    def test_avg_pds_nufft_drops_events_outside_gti(self):
+        # A generator of its own, so as not to change the draws from self.rng
+        rng = np.random.default_rng(1)
+        gti = np.asanyarray([[0.0, 100.0]])
+        times = np.sort(rng.uniform(-50, 150, 40000))
+        inside = times[(times >= 0) & (times < 100)]
+
+        kw = dict(norm="leahy", silent=True)
+        out_fft = avg_pds_from_timeseries(times, gti, None, self.dt, ft_method="fft", **kw)
+        out = avg_pds_from_timeseries(times, gti, None, self.dt, ft_method="nufft", **kw)
+        out_kept = avg_pds_from_timeseries(inside, gti, None, self.dt, ft_method="nufft", **kw)
+
+        assert out.meta["nphots"] == out_fft.meta["nphots"] == inside.size
         assert np.allclose(out["power"], out_kept["power"])
 
     def test_avg_pds_nufft_poisson_level(self):
@@ -696,6 +709,70 @@ class TestAvgPdsNufft(object):
         )
         err = 2 / np.sqrt(out.meta["m"] * len(out))
         assert np.isclose(out["power"].mean(), 2, atol=5 * err)
+
+    # The two tests below observe a source whose count rate is proportional to
+    # 1 + a sin(2 pi f t) with dt = 0.01 s (giving Nyquist frequency 50 Hz).
+    # Its fractional rms is a / sqrt(2).
+    T = 10.0
+    a = 0.5
+
+    def _sinusoid_events(self, f, seed):
+        """About 2e5 Poisson events, with a rate proportional to 1 + a sin(2 pi f t)."""
+        rng = np.random.default_rng(seed)
+        times = rng.uniform(0, self.T, 300000)
+        # Keep each event with a probability proportional to the rate at its time
+        rate = 1 + self.a * np.sin(2 * np.pi * f * times)
+        keep = rng.uniform(0, 1 + self.a, times.size) < rate
+        return np.sort(times[keep])
+
+    def _rms2_at(self, times, f, ft_method):
+        """Fractional rms squared of the signal in the frequency bin at ``f``."""
+        out = avg_pds_from_timeseries(
+            times,
+            np.asanyarray([[0, self.T]]),
+            None,
+            self.dt,
+            norm="frac",
+            silent=True,
+            ft_method=ft_method,
+        )
+        power = out["power"][np.argmin(np.abs(out["freq"] - f))]
+        # In the frac normalization, power times the bin width df = 1 / T is the
+        # rms squared, on top of the Poisson noise level 2 / mean rate
+        noise = poisson_level("frac", meanrate=out.meta["nphots"] / self.T)
+        return (power - noise) / self.T
+
+    def test_avg_pds_nufft_recovers_rms(self):
+        """Binning averages the signal over each bin of width dt,
+        which multiplies the amplitude of a sinusoid at frequency f by sinc(f dt).
+        The NUFFT does not bin the events, so it recovers the full rms."""
+        f = 40.0  # 0.8 times Nyquist. f T = 400 is an integer: all the signal is in one bin
+        times = self._sinusoid_events(f, seed=20261207)
+        true_rms = self.a / np.sqrt(2)
+
+        # NUFFT: the full rms
+        assert np.isclose(np.sqrt(self._rms2_at(times, f, "nufft")), true_rms, rtol=0.05)
+        # FFT: the rms reduced by sinc(f dt) = sinc(0.4) = 0.76 (np.sinc(x) is sin(pi x) / (pi x))
+        expected_fft = np.sinc(f * self.dt) * true_rms
+        assert np.isclose(np.sqrt(self._rms2_at(times, f, "fft")), expected_fft, rtol=0.05)
+
+    def test_avg_pds_nufft_does_not_alias(self):
+        """A sinusoid above the Nyquist frequency is aliased by binning:
+        it appears at its mirror below Nyquist, 1 / dt - f.
+        The NUFFT does not bin the events, so it computes only the frequencies up to Nyquist,
+        where there is no signal."""
+        f = 60.0  # 1.2 times Nyquist
+        f_alias = 1 / self.dt - f  # 40 Hz
+        times = self._sinusoid_events(f, seed=20261207)
+        true_rms = self.a / np.sqrt(2)
+
+        # NUFFT: no signal at the alias frequency (within 1% of the signal's rms squared;
+        # the Poisson scatter of rms squared is about 2 / n_events = 1e-5)
+        assert np.abs(self._rms2_at(times, f_alias, "nufft")) < 0.01 * true_rms**2
+        # FFT: the signal appears at the alias frequency, reduced by binning, as in
+        # the test above, by sinc(f dt) = sinc(0.6) = 0.50
+        expected_fft = np.sinc(f * self.dt) * true_rms
+        assert np.isclose(np.sqrt(self._rms2_at(times, f_alias, "fft")), expected_fft, rtol=0.05)
 
     def test_avg_pds_nufft_light_curve_fails(self):
         bin_times = np.arange(0, 10, self.dt) + self.dt / 2
@@ -813,10 +890,6 @@ class TestAvgCsNufft(object):
         assert out_fft.meta["m"] == out_nufft.meta["m"] == 9
 
     def test_avg_cs_nufft_drops_events_after_last_bin(self):
-        """With ``segment_size=None``, the segment is ``n_bin * dt`` long, up to
-        one bin shorter than the GTIs. Events after its end must be dropped: the
-        NUFFT is periodic in the segment length, so they would otherwise wrap
-        round to the start of the segment."""
         # A generator of its own, so as not to change the draws from self.rng
         rng = np.random.default_rng(20261121)
         # 30.004 s is 3000.4 bins of 0.01 s: n_bin is 3000, and the segment ends at 30 s
@@ -824,6 +897,7 @@ class TestAvgCsNufft(object):
         late = [30.001, 30.002, 30.003]
         times1 = np.sort(np.concatenate([rng.uniform(0, 30, 9000), late]))
         times2 = np.sort(np.concatenate([rng.uniform(0, 30, 6000), late]))
+
         kw = dict(norm="none", silent=True, ft_method="nufft")
         out = avg_cs_from_timeseries(times1, times2, gti, None, self.dt, **kw)
         out_kept = avg_cs_from_timeseries(
@@ -832,6 +906,23 @@ class TestAvgCsNufft(object):
         assert out.meta["n"] == 3000
         assert out.meta["nphots1"] == out_kept.meta["nphots1"] == 9000
         assert out.meta["nphots2"] == out_kept.meta["nphots2"] == 6000
+        assert np.allclose(out["power"], out_kept["power"])
+
+    def test_avg_cs_nufft_drops_events_outside_gti(self):
+        # A generator of its own, so as not to change the draws from self.rng
+        rng = np.random.default_rng(1)
+        gti = np.asanyarray([[0.0, 100.0]])
+        times1 = np.sort(rng.uniform(-50, 150, 40000))
+        times2 = np.sort(rng.uniform(-50, 150, 30000))
+        in1 = times1[(times1 >= 0) & (times1 < 100)]
+        in2 = times2[(times2 >= 0) & (times2 < 100)]
+
+        kw = dict(norm="leahy", silent=True)
+        out_fft = avg_cs_from_timeseries(times1, times2, gti, None, self.dt, ft_method="fft", **kw)
+        out = avg_cs_from_timeseries(times1, times2, gti, None, self.dt, ft_method="nufft", **kw)
+        out_kept = avg_cs_from_timeseries(in1, in2, gti, None, self.dt, ft_method="nufft", **kw)
+        assert out.meta["nphots1"] == out_fft.meta["nphots1"] == in1.size
+        assert out.meta["nphots2"] == out_fft.meta["nphots2"] == in2.size
         assert np.allclose(out["power"], out_kept["power"])
 
     def test_avg_cs_nufft_poisson_level(self):

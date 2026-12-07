@@ -2310,17 +2310,17 @@ def avg_pds_from_iterable(
 
 
 def _get_ft_iterable(segment_iterable, dt, ft_method="fft", n_bin=None):
-    """Choose how to Fourier-transform each segment, depending on ``ft_method``.
+    """Select the Fourier-transform approach for each segment, based on ``ft_method``.
 
     Parameters
     ----------
     segment_iterable : `iterable`
-        Iterable providing the segments: binned light curves (or tuples of
-        fluxes and errors) if ``ft_method`` is ``"fft"``, arrays of event times
-        relative to the start of each segment if ``ft_method`` is ``"nufft"``
+        Iterable providing the segments:
+        if ``ft_method = "fft"`` then binned light curves (or tuples of fluxes and errors),
+        if ``ft_method = "nufft"`` then arrays of event times relative to the start of each segment
     dt : float
-        Time resolution of the light curves. For unbinned events, this only
-        sets the Nyquist frequency.
+        Time resolution of the light curves.
+        For unbinned events, this only sets the Nyquist frequency.
 
     Other Parameters
     ----------------
@@ -2351,14 +2351,16 @@ def _get_ft_iterable(segment_iterable, dt, ft_method="fft", n_bin=None):
                 "ft_method='nufft' requires finufft. Install it with `pip install finufft`"
             )
         if n_bin is None:
-            raise ValueError("ft_method='nufft' requires n_bin, the number of bins per segment")
+            raise ValueError(
+                "ft_method='nufft' requires n_bin, the number of bins per segment, to be specified"
+            )
         return _ft_iterable_from_events(segment_iterable, n_bin, n_bin * dt)
 
     return _ft_iterable_from_fluxes(segment_iterable)
 
 
 def _ft_iterable_from_fluxes(flux_iterable):
-    """Fourier-transform an iterable of binned light curve segments.
+    """Fourier-transform an iterable of binned light curve segments (with FFT).
 
     Parameters
     ----------
@@ -2397,20 +2399,7 @@ def _ft_iterable_from_fluxes(flux_iterable):
 
 
 def _ft_iterable_from_events(events_iterable, n_bin, segment_size, eps=1e-9):
-    r"""Fourier-transform an iterable of unbinned event segments with a NUFFT.
-
-    For the event times :math:`t_j` of each segment, uses the type-1 non-uniform
-    FFT from ``finufft`` to calculate
-
-    .. math::
-        F_k = \sum_j \exp\left(-2\pi i k t_j / T\right)
-
-    at the same frequencies, and in the same order, as ``fft`` would on a light
-    curve with ``n_bin`` bins spanning a segment of length :math:`T`. The result
-    differs from the FFT of the binned light curve only because the event times
-    are not rounded to the bin edges: the signal power is not suppressed by
-    :math:`{\rm sinc}^2(\pi \nu\,dt)`, and power above the Nyquist frequency is
-    not aliased.
+    """Fourier-transform an iterable of unbinned event segments (with NUFFT).
 
     Parameters
     ----------
@@ -2514,13 +2503,13 @@ def _avg_pds_from_ft_iterable(
         if ft_segment is None:
             continue
 
-        # n_ph will only be used by the Leahy normalization, so only if
-        # the input light curve is in units of counts/bin
-        ft, n_ph, n_bin, variance = ft_segment
+        # n_ph will only be used by the Leahy normalization,
+        # so only if the input light curve is in units of counts/bin
+        ft, n_ph, n_bin, variance = ft_segment  # always unpacked in the same way
         unnorm_power = (ft * ft.conj()).real
 
-        # Accumulate the sum of means and variances, to get the final mean and
-        # variance the end
+        # To get the final mean and variance the end,
+        # accumulate the sum of means and variances
         sum_of_photons += n_ph
 
         if variance is not None:
@@ -3232,8 +3221,7 @@ def avg_pds_from_timeseries(
     ft_method="fft",
 ):
     """
-    Calculate the average periodogram from a list of event times or a light
-    curve.
+    Calculate the average periodogram from a list of event times or a light curve.
 
     If the input is a light curve, the time array needs to be uniformly sampled
     inside GTIs (it can have gaps outside), and the fluxes need to be passed
@@ -3249,9 +3237,9 @@ def avg_pds_from_timeseries(
     segment_size : float
         Length of segments. If ``None``, the full light curve is used.
     dt : float
-        Time resolution of the light curves used to produce periodograms. If
-        ``ft_method`` is ``"nufft"``, the events are not binned, and ``dt`` only
-        sets the Nyquist frequency.
+        Time resolution of the light curves used to produce periodograms.
+        If ``ft_method="nufft"``, the events are not binned,
+        and ``dt`` only sets the Nyquist frequency.
 
     Other Parameters
     ----------------
@@ -3298,16 +3286,20 @@ def avg_pds_from_timeseries(
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif fluxes is not None:
-        n_bin = fluxes.size     # this is the already binned case
+        n_bin = fluxes.size  # this is the already binned case
     else:
+        # segment_size is None, fluxes is None; times are read as event times
+        # now the gti is used as the observation length,
+        # dt is read as the 1 / Nyquist freq, i.e. the frequency sampling for output
+        # n_bin is derived from the segment size / dt (rounded as appropriate)
         _, n_bin = fix_segment_size_to_integer_samples(gti.max() - gti.min(), dt)
 
     if ft_method == "nufft":
         if segment_size is None:
-            # The NUFFT is periodic in the segment length n_bin * dt, which can be
-            # up to one bin shorter than the GTIs. Drop the events after its end,
-            # which would otherwise wrap round to the start of the segment
-            times = times[times < gti[0, 0] + n_bin * dt]
+            # The NUFFT is periodic in segment_size = n_bin * dt, where n_bin set above;
+            # this may be one bin shorter than the GTIs.
+            # Keep only the events within the segment; events outside otherwise wrap around
+            times = times[(gti[0, 0] <= times) & (times < gti[0, 0] + n_bin * dt)]
         segment_iterable = get_event_iterable_from_segments(times, gti, segment_size)
     else:
         segment_iterable = get_flux_iterable_from_segments(
@@ -4243,11 +4235,13 @@ def avg_cs_from_timeseries(
 
     if ft_method == "nufft":
         if segment_size is None:
-            # The NUFFT is periodic in the segment length n_bin * dt, which can be
-            # up to one bin shorter than the GTIs. Drop the events after its end,
-            # which would otherwise wrap round to the start of the segment
-            end = gti[0, 0] + n_bin * dt
-            times1, times2 = times1[times1 < end], times2[times2 < end]
+            # The NUFFT is periodic in segment_size = n_bin * dt, where n_bin set above;
+            # this may be one bin shorter than the GTIs.
+            # Keep only the events within the segment; events outside otherwise wrap around
+            start = gti[0, 0]
+            end = start + n_bin * dt
+            times1 = times1[(start <= times1) & (times1 < end)]
+            times2 = times2[(start <= times2) & (times2 < end)]
         segment_iterable1 = get_event_iterable_from_segments(times1, gti, segment_size)
         segment_iterable2 = get_event_iterable_from_segments(times2, gti, segment_size)
     else:
