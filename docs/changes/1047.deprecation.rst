@@ -1,8 +1,1 @@
-``stingray.utils.rebin_data_log`` now takes its uncertainties as ``yerr``, the spelling
-``rebin_data`` has always used. The two functions sit in the same module and binned the
-same quantity under two different keyword names, so the name a caller learned from one
-did not work on the other. ``y_err`` is still accepted and raises a
-``DeprecationWarning``; it is used only when ``yerr`` was not given, so passing both
-keeps the ``yerr`` value rather than silently preferring the deprecated one. Callers
-that pass the uncertainties positionally are unaffected, as the parameter keeps its
-place in the signature.
+Uniformize the keywords of ``stingray.utils.rebin_data_log`` with those of ``rebin_data``
