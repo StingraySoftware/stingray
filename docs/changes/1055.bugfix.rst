@@ -1,0 +1,1 @@
+``Lightcurve`` slicing now clips slice bounds that fall outside the light curve, as NumPy does, instead of raising ``IndexError``.

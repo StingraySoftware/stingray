@@ -20,6 +20,10 @@ combined, unrelenting efforts of coders, testers, reviewers, and documentation
 writers. There are a few guidelines that we need all contributors to follow so
 that we can have a chance of keeping on top of things.
 
+If you use AI tools to write code, also read our
+[AI policy](https://docs.stingray.science/en/latest/ai_policy.html)
+(instructions for the AI agents themselves are in [AGENTS.md](AGENTS.md)).
+
 ## Contribution Guidelines
 
 ---
@@ -28,7 +32,7 @@ Contributions from everyone, experienced and inexperienced, are welcome! If
 you don't know where to start, look at the
 [Open Issues](https://github.com/StingraySoftware/stingray/issues) and/or get
 involved in our [Slack channel](https://join.slack.com/t/stingraysoftware/shared_invite/zt-49kv4kba-mD1Y~s~rlrOOmvqM7mZugQ).
-This code is written in Python 3.8+, but in general we will follow the Astropy/
+This code is written in Python 3.12+, but in general we will follow the Astropy/
 Numpy minimum Python versions. Tests run at each commit during Pull Requests,
 so it is easy to single out points in the code that break this compatibility.
 
@@ -59,7 +63,7 @@ you’ve done, and why you did it:
     1. One commit per logical change.
     2. Run tests to make sure that changes don't break existing code.
     3. Code should have appropriate docstring.
-    4. Format code appropriately, use `black` as described below.
+    4. Format code appropriately, using `pre-commit` as described below.
     5. Update appropriate documentation if necessary and test it on sphinx.
     6. Write tests that cover all code changes.
     7. If modifications require more than one commit, break changes into smaller commits.
@@ -76,7 +80,7 @@ Code Reviews are super-useful: another contributor can review the code, which me
 
 ### Compatibility and Dependencies
 
-- **Compatibility:** All code must be compatible with **Python 3.8** **or later**, and with the **latest two major releases of Astropy**.
+- **Compatibility:** All code must be compatible with **Python 3.12** **or later**, and with the **latest two major releases of Astropy**.
 - **Dependency Management:**
     - The core package and affiliated packages should be importable with no dependencies other than the [Python Standard Library](https://docs.python.org/3/library/index.html), [astropy](https://docs.astropy.org/en/stable/)>=4.0, [numpy](https://numpy.org/doc/stable/)>=1.17.0, [scipy](https://docs.scipy.org/doc/scipy/)>=1.1, [matplotlib](https://matplotlib.org/contents.html)>=3.0
     - Additional dependencies are allowed for sub-modules or in function calls, but they must be noted in the package documentation and should only affect the relevant component. In functions and methods, the optional dependency should use a normal `import` statement, which will raise an `ImportError` if the dependency is not available.
@@ -92,15 +96,15 @@ Code Reviews are super-useful: another contributor can review the code, which me
     - Classes start with an upper-case letter and use CamelCase eg. `MyNewClass`.
     - Inline comments should start with two spaces and a single #.
 - **Formatting Style:**  The new Python 3 formatting style should be used, i.e. f-strings `f"{variable_name}"`  or  `"{0}".format(variable_name}`should be used instead of `"%s" % (variable_name)`.
-- **Linter/Style Guide Checker:** Our testing infrastructure currently enforces a subset of the PEP8 style guide. You can check locally whether your changes have followed these by running [flake8](https://pypi.org/project/flake8/) with the following command:
+- **Linter and Code Formatter:** Code style and formatting are checked with [ruff](https://docs.astral.sh/ruff/), run through the [pre-commit](https://pre-commit.com/) tool. Install it once with
 
-    `flake8 astropy --count --select=E101,W191,W291,W292,W293,W391,E111,E112,E113,E30,E502,E722,E901,E902,E999,F822,F823`
+    `pip install pre-commit`
 
-- **Code Formatters:** We follow Astropy, enforcing this style guide using the black code formatter, see [The Black Code Style](https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html) for details. Please run
+    and run
 
-    `black stingray`
+    `pre-commit run --all-files`
 
-    before each commit
+    before each commit. It may modify some files (stage those changes before committing) or report problems to fix by hand. New files must be added with `git add` first, or pre-commit ignores them. The same check runs in CI as `tox -e codestyle`.
 
 - **Imports:**
     - Absolute imports are to be used in general. The exception to this is relative imports of the form `from . import modulename`, this convention makes it clearer what code is from the current sub-module as opposed to from another. It is best to use when referring to files within the same sub-module.

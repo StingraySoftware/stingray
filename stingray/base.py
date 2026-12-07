@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from collections import OrderedDict
 
+import os
 import pickle
+import tempfile
 import warnings
 import copy
 
@@ -14,7 +16,7 @@ from astropy.time import Time, TimeDelta
 from astropy.units import Quantity
 from stingray.loggingconfig import setup_logger
 
-from .io import _can_save_longdouble, _can_serialize_meta
+from .io import _can_serialize_meta, from_portable_table, to_portable_table
 from .utils import (
     sqsum,
     assign_value_if_none,
@@ -659,7 +661,7 @@ class StingrayObject(object):
 
         from astropy.table import Table
 
-        ts = convert_table_attrs_to_lowercase(Table.read(filename, format=fmt))
+        ts = from_portable_table(convert_table_attrs_to_lowercase(Table.read(filename, format=fmt)))
 
         # For specific formats, and in any case when the format is not
         # specified, make sure that complex values are treated correctly.
@@ -709,6 +711,19 @@ class StingrayObject(object):
             values will be stored as two columns of real numbers, whose names
             are of the format <variablename>.real and <variablename>.imag
 
+        ..note::
+
+            Times (``time``, ``gti``, ``tstart``, ``bin_lo``, ``bin_hi``) are saved as
+            double-precision offsets from a reference time, stored as decimal text in
+            the ``mean_time`` metadata keyword, similar to ``TIMEZERO`` in FITS files.
+            :meth:`read` adds it back. No extended-precision ("long double") number is
+            saved, so that the file can be read on any machine, including those that
+            have no long double (e.g. Apple Silicon). Offsets are exact for
+            observations up to ~3 days long; beyond that, the rounding error is about
+            1e-16 times the observation length (~1 ns after a year). An
+            extended-precision ``mjdref`` is stored exactly, as decimal text. Any other
+            extended-precision value is reduced to double precision.
+
         Parameters
         ----------
         filename: str
@@ -727,14 +742,14 @@ class StingrayObject(object):
         elif fmt.lower() == "ascii":
             fmt = "ascii.ecsv"
 
-        probe_file = "probe.bu.bu." + filename[-7:]
+        # Probe in a temporary folder, keeping the extension (used to guess the format)
+        with tempfile.TemporaryDirectory() as probe_dir:
+            probe_file = os.path.join(probe_dir, "probe" + os.path.splitext(filename)[1])
+            CAN_SERIALIZE_META = _can_serialize_meta(probe_file, fmt)
 
-        CAN_SAVE_LONGD = _can_save_longdouble(probe_file, fmt)
-        CAN_SERIALIZE_META = _can_serialize_meta(probe_file, fmt)
-
-        to_be_saved = self
-
-        ts = to_be_saved.to_astropy_table(no_longdouble=not CAN_SAVE_LONGD)
+        # Times become float64 offsets from ``mean_time``, so that any machine can
+        # read the file, with or without long double support
+        ts = to_portable_table(self.to_astropy_table())
 
         if fmt is None or "ascii" in fmt:
             for col in ts.colnames:
@@ -1090,8 +1105,10 @@ class StingrayObject(object):
         """
 
         if isinstance(index, (int, np.integer)):
-            start = index
-            stop = index + 1
+            if not -len(self) <= index < len(self):
+                raise IndexError(f"Index {index} is out of bounds for size {len(self)}")
+            start = index % len(self)
+            stop = start + 1
             step = 1
         elif isinstance(index, slice):
             start = assign_value_if_none(index.start, 0)
@@ -1443,11 +1460,16 @@ class StingrayTimeseries(StingrayObject):
                 continue
 
             new_gti = np.array([gti[i]])
-            mask = create_gti_mask(self.time, new_gti)
+            dt = self.dt if not isinstance(self.dt, Iterable) else None
+            mask = create_gti_mask(self.time, new_gti, dt=dt)
 
             # Note: GTIs are consistent with default in this case!
             new_ts = self.apply_mask(mask)
             new_ts.gti = new_gti
+            if hasattr(new_ts, "tstart") and new_ts.tstart is not None:
+                new_ts.tstart = new_gti[0, 0]
+            if hasattr(new_ts, "tseg") and new_ts.tseg is not None:
+                new_ts.tseg = new_gti[-1, 1] - new_gti[0, 0]
 
             list_of_tss.append(new_ts)
 

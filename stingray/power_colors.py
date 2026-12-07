@@ -249,8 +249,6 @@ def plot_power_colors(
 
     Other Parameters
     ----------------
-    center : (float, float)
-        The center coordinates of the plot. Default is (4.51920, 0.453724).
     plot_spans : bool
         Whether to plot the spans. Default is False.
     configuration: bool
@@ -370,7 +368,7 @@ def power_color(
         raise ValueError("freq_edges must have 5 elements")
 
     frequency = np.asanyarray(frequency)
-    power = np.asanyarray(power)
+    power = np.array(power, dtype=float, copy=True)
 
     if df is None:
         df = np.median(np.diff(frequency))
@@ -399,7 +397,9 @@ def power_color(
             raise ValueError("freqs_to_exclude must be of format [[f0, f1], [f2, f3], ...]")
         for f0, f1 in freqs_to_exclude:
             frequency_mask = (input_frequency_low_edges > f0) & (input_frequency_high_edges < f1)
-            idx0, idx1 = np.searchsorted(frequency, [f0, f1])
+            if not np.any(frequency_mask):
+                continue
+            idx0, idx1 = np.clip(np.searchsorted(frequency, [f0, f1]), 0, len(frequency) - 1)
             power[frequency_mask] = np.mean([power[idx0], power[idx1]])
 
     var00, var00_err = integrate_power_in_frequency_range(

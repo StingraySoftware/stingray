@@ -136,23 +136,39 @@ class TestRebinDataLog(object):
         cls.f = 0.1
 
     def test_rebin_data_log_runs(self):
-        _, _, _, _ = utils.rebin_data_log(self.x, self.y, self.f, y_err=self.y_err, dx=self.dx)
+        _, _, _, _ = utils.rebin_data_log(self.x, self.y, self.f, yerr=self.y_err, dx=self.dx)
+
+    def test_deprecated_y_err_warns_and_is_used(self):
+        expected = utils.rebin_data_log(self.x, self.y, self.f, yerr=self.y_err, dx=self.dx)
+        with pytest.warns(DeprecationWarning, match="``y_err`` argument"):
+            got = utils.rebin_data_log(self.x, self.y, self.f, y_err=self.y_err, dx=self.dx)
+        for new, old in zip(expected, got):
+            assert np.allclose(new, old)
+
+    def test_explicit_yerr_wins_over_deprecated_y_err(self):
+        expected = utils.rebin_data_log(self.x, self.y, self.f, yerr=self.y_err, dx=self.dx)
+        with pytest.warns(DeprecationWarning, match="``y_err`` argument"):
+            got = utils.rebin_data_log(
+                self.x, self.y, self.f, yerr=self.y_err, y_err=self.y_err * 10, dx=self.dx
+            )
+        for new, old in zip(expected, got):
+            assert np.allclose(new, old)
 
     def test_method_fails_if_x_and_y_of_unequal_length(self):
         with pytest.raises(ValueError):
             _, _, _, _ = utils.rebin_data_log(
-                self.x[1:], self.y, self.f, y_err=self.y_err, dx=self.dx
+                self.x[1:], self.y, self.f, yerr=self.y_err, dx=self.dx
             )
 
     def test_method_fails_if_y_and_yerr_of_unequal_length(self):
         with pytest.raises(ValueError):
             _, _, _, _ = utils.rebin_data_log(
-                self.x, self.y, self.f, y_err=self.y_err[1:], dx=self.dx
+                self.x, self.y, self.f, yerr=self.y_err[1:], dx=self.dx
             )
 
     def test_all_outputs_have_the_same_dimension_except_binx(self):
         binx, biny, binyerr, nsamples = utils.rebin_data_log(
-            self.x, self.y, self.f, y_err=self.y_err, dx=self.dx
+            self.x, self.y, self.f, yerr=self.y_err, dx=self.dx
         )
 
         # binx describes the bin _edges_ rather than midpoints, so has one
@@ -166,7 +182,7 @@ class TestRebinDataLog(object):
             self.x,
             self.y,
             self.f,
-            y_err=self.y_err,
+            yerr=self.y_err,
             dx=self.dx,
         )
 
@@ -193,9 +209,9 @@ class TestRebinDataLog(object):
             real_binned[i] = self.true_values[i] + self.true_values[i] * 1j
 
         _, _, binyerr_real, _ = utils.rebin_data_log(
-            self.x, y.real, self.f, y_err=yerr.real, dx=self.dx
+            self.x, y.real, self.f, yerr=yerr.real, dx=self.dx
         )
-        _, biny, binyerr, _ = utils.rebin_data_log(self.x, y, self.f, y_err=yerr, dx=self.dx)
+        _, biny, binyerr, _ = utils.rebin_data_log(self.x, y, self.f, yerr=yerr, dx=self.dx)
 
         assert np.iscomplexobj(biny)
         assert np.iscomplexobj(binyerr)
@@ -204,7 +220,7 @@ class TestRebinDataLog(object):
 
     def test_return_float_with_floats(self):
         _, biny, binyerr, _ = utils.rebin_data_log(
-            self.x, self.y, self.f, y_err=self.y_err, dx=self.dx
+            self.x, self.y, self.f, yerr=self.y_err, dx=self.dx
         )
         assert not np.iscomplexobj(biny)
         assert not np.iscomplexobj(binyerr)
@@ -267,6 +283,13 @@ class TestUtils(object):
 
         with pytest.raises(ValueError):
             utils.get_random_state("foobar")
+
+    @pytest.mark.parametrize("seed", [0, np.int64(0)])
+    def test_get_random_state_seed_zero(self, seed):
+        random_state = utils.get_random_state(seed)
+
+        assert random_state is not np.random.mtrand._rand
+        assert np.all(random_state.randn(10) == np.random.RandomState(0).randn(10))
 
     def test_check_allclose_and_print(self):
         with pytest.raises(AssertionError, match="Different values in the arrays check"):

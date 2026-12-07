@@ -521,6 +521,7 @@ def interbin_fft(freq, fft):
         The Fourier Transform
 
     Returns
+    -------
     new_freqs : array of floats, twice the length of the original array
         The new frequency array
     new_fft : array of complex numbers

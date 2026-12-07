@@ -535,10 +535,9 @@ def normalize_leahy_poisson(unnorm_power, n_ph):
     ----------
     unnorm_power : ``np.array`` of `float` or `complex`
         The unnormalized (cross-)spectral powers
-    variance : float
-        The mean variance of the light curve bins
-    n_bin : int
-        The number of bins in the light curve
+    n_ph : int or float
+        The number of counts in the light curve used to calculate the unnormalized
+        periodogram.
 
     Returns
     -------
@@ -1074,12 +1073,6 @@ def _intrinsic_coherence(
         Poisson noise level of the reference-band periodogram
     n_ave : int or float
         number of intervals that have been averaged to obtain the input spectra
-
-    Other Parameters
-    ----------------
-    return_uncertainty : bool, default False
-        Whether to return the uncertainty on the coherence, calculated according to
-        Vaughan & Nowak 1997, ApJ 474, L43, eq. 8.
 
     Returns
     -------
@@ -3123,6 +3116,9 @@ def _avg_cs_from_ft_iterables(
     if return_auxil:
         unnorm_pds1 /= n_ave
         unnorm_pds2 /= n_ave
+        if not use_common_mean:
+            pds1 /= n_ave
+            pds2 /= n_ave
 
     # Finally, normalize the cross spectrum (only if not already done on an
     # interval-to-interval basis)
@@ -4330,9 +4326,6 @@ def lsft_fast(
     sign : int, optional, default: 1
         The sign of the fourier transform. 1 implies positive sign and -1 implies negative sign.
 
-    fullspec : bool, optional, default: False
-        Return LSFT values for full frequency array (True) or just positive frequencies (False).
-
     oversampling : float, optional, default: 10
         Interpolation Oversampling Factor
 
@@ -4470,9 +4463,6 @@ def lsft_slow(
 
     sign : int, optional, default: 1
         The sign of the fourier transform. 1 implies positive sign and -1 implies negative sign.
-
-    fullspec : bool, optional, default: False
-        Return LSFT values for full frequency array (True) or just positive frequencies (False).
 
     Returns
     -------

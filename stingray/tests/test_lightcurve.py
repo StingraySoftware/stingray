@@ -734,6 +734,13 @@ class TestLightcurve(object):
         assert np.allclose(lc[:].counts_err, np.array([0.2, 0.4, 0.6, 0.8]))
         assert lc[:].err_dist == lc.err_dist
 
+    def test_slicing_out_of_range(self):
+        """Slice bounds beyond the light curve are clipped, as in numpy."""
+        lc = Lightcurve(self.times, self.counts, dt=self.dt, gti=self.gti)
+        assert np.allclose(lc[2:100].counts, [6, 8])
+        assert np.allclose(lc[2:100].gti, [[2.5, 4.5]])
+        assert np.allclose(lc[-100:2].counts, [2, 4])
+
     def test_index(self):
         lc = Lightcurve(self.times, self.counts)
 
@@ -1328,6 +1335,45 @@ class TestLightcurve(object):
         assert np.allclose(lc1.time, [6, 7, 8])
         assert np.allclose(lc0.counts, [1, 1, 1])
         assert np.allclose(lc1.counts, [3, 3, 2])
+        assert lc0.tstart == 0.5
+        assert lc0.tseg == 3.0
+        assert lc1.tstart == 5.5
+        assert lc1.tseg == 3.0
+
+    def test_split_by_gti_gappy_data_preservation_and_metadata(self):
+        time = np.array([0.5, 100.5])
+        counts = np.array([10.0, 10.0])
+        gti = np.array([[0.0, 1.0], [100.0, 101.0]])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            lc = Lightcurve(time, counts, gti=gti, dt=1.0)
+        splits = lc.split_by_gti(min_points=1)
+
+        assert len(splits) == 2
+        assert np.allclose(splits[0].time, [0.5])
+        assert np.allclose(splits[1].time, [100.5])
+        assert np.allclose(splits[0].counts, [10.0])
+        assert np.allclose(splits[1].counts, [10.0])
+        assert splits[0].tstart == 0.0
+        assert splits[0].tseg == 1.0
+        assert splits[1].tstart == 100.0
+        assert splits[1].tseg == 1.0
+
+    def test_split_single_point_and_empty(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            lc_single = Lightcurve(time=[10.0], counts=[5.0], dt=1.0)
+        splits = lc_single.split(min_gap=1.0, min_points=1)
+        assert len(splits) == 1
+        assert np.allclose(splits[0].time, [10.0])
+        assert np.allclose(splits[0].counts, [5.0])
+        assert splits[0].tstart == 9.5
+        assert splits[0].tseg == 1.0
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            lc_empty = Lightcurve(time=[], counts=[], dt=1.0)
+        assert lc_empty.split(min_gap=1.0) == []
 
     def test_shift(self):
         times = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -1522,6 +1568,106 @@ class TestLightcurveRebin(object):
         lc_rebin = lc.rebin(1.0)
 
         assert (lc_rebin.time[39] - lc_rebin.time[38]) > 1.0
+
+    @pytest.mark.parametrize("method, expected", [("sum", [12, 8]), ("mean", [4, 8])])
+    def test_rebin_with_partial_gti_exposure(self, method, expected):
+        """Keep bins meeting the exposure threshold across fragmented GTIs."""
+        lc = Lightcurve(
+            np.arange(0.5, 6),
+            [2, 99, 4, 6, 99, 8],
+            gti=[[0, 1], [2, 4], [5, 6]],
+            dt=1,
+        )
+
+        with pytest.raises(ValueError, match="No valid GTIs"):
+            lc.rebin(4)
+
+        rebinned = lc.rebin(4, method=method, fracexp_limit=0.25)
+        np.testing.assert_allclose(rebinned.time, [2, 6])
+        np.testing.assert_allclose(rebinned.counts, expected)
+        np.testing.assert_allclose(rebinned.gti, lc.gti)
+        np.testing.assert_allclose(rebinned.frac_exp, [0.75, 0.25])
+        assert rebinned.err_dist == "gauss"
+
+        filtered = lc.rebin(4, method=method, fracexp_limit=0.5)
+        np.testing.assert_allclose(filtered.time, [2])
+        np.testing.assert_allclose(filtered.counts, expected[:1])
+        np.testing.assert_allclose(filtered.gti, [[0, 1], [2, 4]])
+
+    def test_rebin_splits_native_bin_at_output_boundary(self):
+        """Split counts and propagate errors at a non-integer output boundary."""
+        lc = Lightcurve([0.5, 1.5, 2.5], [2, 4, 6], err=[1, 2, 3], gti=[[0, 3]], dt=1)
+
+        rebinned = lc.rebin(f=2.5, fracexp_limit=0.19)
+        np.testing.assert_allclose(rebinned.time, [1.25, 3.75])
+        np.testing.assert_allclose(rebinned.counts, [9, 3])
+        np.testing.assert_allclose(rebinned.counts_err, [np.sqrt(7.25), 1.5])
+
+    def test_rebin_partial_exposure_across_missing_input_bins(self):
+        """Prorate full-bin counts without allocating bins across a large gap."""
+        lc = Lightcurve(
+            [0.5, 1000000000.5],
+            [8, 4],
+            gti=[[0.25, 0.75], [1000000000, 1000000001]],
+            dt=1,
+            skip_checks=True,
+        )
+
+        rebinned = lc.rebin(2, fracexp_limit=0)
+        np.testing.assert_array_equal(rebinned.time, [1, 1000000001])
+        np.testing.assert_allclose(rebinned.counts, [4, 4])
+
+    def test_rebin_partial_exposure_preserves_exposed_counts(self):
+        """Preserve counts already collected during a partial input exposure."""
+        lc = Lightcurve(
+            [0.5], [8], err=[2], gti=[[0.25, 0.75]], dt=1, frac_exp=[0.5], skip_checks=True
+        )
+
+        rebinned = lc.rebin(2, fracexp_limit=0)
+        np.testing.assert_allclose(rebinned.counts, [8])
+        np.testing.assert_allclose(rebinned.counts_err, [2])
+        np.testing.assert_allclose(rebinned.frac_exp, [0.25])
+
+    @pytest.mark.parametrize("frac_exp", [None, [1, 0, 1, 1]])
+    def test_rebin_partial_exposure_preserves_rate(self, frac_exp):
+        """Retain the exposure needed to recover a constant source rate."""
+        lc = Lightcurve(
+            [0.5, 1.5, 2.5, 3.5],
+            [10, 0, 10, 10],
+            gti=[[0, 1], [2, 4]],
+            dt=1,
+            frac_exp=frac_exp,
+        )
+
+        rebinned = lc.rebin(4, fracexp_limit=0.5)
+        np.testing.assert_allclose(rebinned.counts, [30])
+        np.testing.assert_allclose(rebinned.frac_exp, [0.75])
+        np.testing.assert_allclose(rebinned.counts / (rebinned.frac_exp * rebinned.dt), [10])
+
+        rebinned_again = rebinned.rebin(8, fracexp_limit=0.25)
+        np.testing.assert_allclose(rebinned_again.counts, [30])
+        np.testing.assert_allclose(rebinned_again.frac_exp, [0.375])
+
+    def test_rebin_splits_fractional_input_exposure(self):
+        """Distribute exposed counts and errors by good-time overlap at a split."""
+        lc = Lightcurve(
+            [0.5, 1.5, 2.5],
+            [8, 12, 0],
+            err=[2, 4, 0],
+            gti=[[0.25, 1], [1.25, 3]],
+            dt=1,
+            frac_exp=[0.5, 0.75, 0],
+        )
+
+        rebinned = lc.rebin(1.5, fracexp_limit=0.3)
+        np.testing.assert_allclose(rebinned.counts, [12, 8])
+        np.testing.assert_allclose(rebinned.counts_err, [np.sqrt(4 + 16 / 9), 8 / 3])
+        np.testing.assert_allclose(rebinned.frac_exp, [0.5, 1 / 3])
+        np.testing.assert_allclose(rebinned.counts / (rebinned.frac_exp * rebinned.dt), [16, 16])
+
+        filtered = lc.rebin(1.5, fracexp_limit=0.4)
+        np.testing.assert_allclose(filtered.time, [0.75])
+        np.testing.assert_allclose(filtered.counts, [12])
 
     def test_lc_baseline(self):
         times = np.arange(0, 100, 0.01)
