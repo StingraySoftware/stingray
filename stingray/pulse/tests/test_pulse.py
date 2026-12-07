@@ -285,6 +285,11 @@ class TestAll(object):
         expected_err[-1] = 2  # Because of the change of exposure
         np.testing.assert_array_almost_equal(pe, expected_err)
 
+    def test_fold_single_event(self):
+        """Folding a single event does not fail and puts that event in one phase bin."""
+        _, prof, _ = fold_events(np.array([0.3]), 1, nbin=4)
+        np.testing.assert_array_equal(prof, [0, 1, 0, 0])
+
     def test_pulse_profile_pdm(self):
         period = 0.237
         nbin = 10
