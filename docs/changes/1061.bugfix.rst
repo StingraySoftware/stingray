@@ -1,0 +1,1 @@
+Fix ``phase_exposure`` for negative times, which gave wrong exposure corrections in ``fold_events`` when ``ref_time`` was after the start of the data
