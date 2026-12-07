@@ -268,6 +268,13 @@ class TestUtils(object):
         with pytest.raises(ValueError):
             utils.get_random_state("foobar")
 
+    @pytest.mark.parametrize("seed", [0, np.int64(0)])
+    def test_get_random_state_seed_zero(self, seed):
+        random_state = utils.get_random_state(seed)
+
+        assert random_state is not np.random.mtrand._rand
+        assert np.all(random_state.randn(10) == np.random.RandomState(0).randn(10))
+
     def test_check_allclose_and_print(self):
         with pytest.raises(AssertionError, match="Different values in the arrays check"):
             utils.check_allclose_and_print(
