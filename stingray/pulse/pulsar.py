@@ -238,7 +238,8 @@ def phase_exposure(start_time, stop_time, period, nbin=16, gti=None):
 
         # FRACTIONAL PART =================
         # What remains is additional exposure for part of the profile.
-        start_phase = np.fmod(g0 / period, 1)
+        # np.mod, unlike np.fmod, keeps the phase in [0, 1) for negative times
+        start_phase = np.mod(g0 / period, 1)
         end_phase = nraw - nper + start_phase
 
         limits = [[start_phase, end_phase]]
