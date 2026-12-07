@@ -1,0 +1,1 @@
+``ts[i]`` on a ``StingrayTimeseries`` or ``EventList`` now accepts negative integer indices, such as ``ts[-1]``, and raises ``IndexError`` for indices outside the data, instead of failing with ``TypeError``.
