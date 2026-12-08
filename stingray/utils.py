@@ -1339,7 +1339,8 @@ def excess_variance(lc, normalization="fvar"):
     r"""Calculate the excess variance.
 
     Vaughan et al. 2003, MNRAS 345, 1271 give three measurements of source
-    intrinsic variance: if a light curve has a total variance of :math:`S^2`,
+    intrinsic variance: if a light curve has a total variance of :math:`S^2`
+    (the sample variance, normalized by :math:`1/(N-1)`),
     and each point has an error bar :math:`\sigma_{err}`, the *excess variance*
     is defined as
 
@@ -1369,7 +1370,7 @@ def excess_variance(lc, normalization="fvar"):
     var_xs_err : float
     """
     lc_mean_var = np.mean(lc.counts_err**2)
-    lc_actual_var = np.var(lc.counts)
+    lc_actual_var = np.var(lc.counts, ddof=1)
     var_xs = lc_actual_var - lc_mean_var
     mean_lc = np.mean(lc.counts)
     mean_ctvar = mean_lc**2
