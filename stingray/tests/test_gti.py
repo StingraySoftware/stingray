@@ -482,3 +482,62 @@ class TestMergeGTIs(object):
 
         gti = merge_gtis([self.gti2, self.gti4], "infer")
         assert np.array_equal(gti, [[1, 2], [4, 5]])
+
+
+@pytest.mark.parametrize(
+    ("time", "gtis", "safe_interval", "min_length"),
+    [
+        pytest.param(
+            np.array([0.5, 6.5]),
+            np.array([[1.0, 2.0], [3.0, 4.0], [6.0, 8.0]]),
+            None,
+            0,
+            id="empty_gtis_before_valid",
+        ),
+        pytest.param(
+            np.array([0.5, 1.5, 2.5, 3.5, 4.5]),
+            np.array([[0.0, 5.0], [10.0, 13.0]]),
+            1.0,
+            2.5,
+            id="safe_interval_and_min_length_with_trailing_gti",
+        ),
+        pytest.param(
+            np.array([0.5, 1.5, 2.5]),
+            np.array([[0.0, 3.0]]),
+            1.0,
+            2.0,
+            id="no_gti_survives",
+        ),
+    ],
+)
+def test_create_gti_mask_matches_complete(time, gtis, safe_interval, min_length):
+    """Check that create_gti_mask matches create_gti_mask_complete across GTI edge cases."""
+    mask, new_gtis = create_gti_mask(
+        time,
+        gtis,
+        safe_interval=safe_interval,
+        min_length=min_length,
+        return_new_gtis=True,
+        dt=1.0,
+    )
+    exp_mask, exp_gtis = create_gti_mask_complete(
+        time,
+        gtis,
+        safe_interval=safe_interval,
+        min_length=min_length,
+        return_new_gtis=True,
+        dt=1.0,
+    )
+    assert np.array_equal(mask, exp_mask)
+    assert np.allclose(new_gtis, exp_gtis)
+
+
+@pytest.mark.parametrize("dt", [0.5, np.full(6, 0.5)])
+def test_create_gti_mask_min_length_with_dt(dt):
+    """Check that create_gti_mask handles min_length > 0 with scalar and array dt."""
+    time = np.arange(0.25, 3.25, 0.5)
+    gtis = np.array([[0.0, 1.0], [1.5, 4.0]])
+
+    mask, new_gtis = create_gti_mask(time, gtis, min_length=2.0, return_new_gtis=True, dt=dt)
+    assert np.array_equal(mask, np.array([False, False, False, True, True, True]))
+    assert np.allclose(new_gtis, np.array([[1.5, 4.0]]))

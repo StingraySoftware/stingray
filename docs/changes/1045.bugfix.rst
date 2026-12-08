@@ -1,0 +1,1 @@
+Fixed ``create_gti_mask`` and ``create_gti_mask_jit`` when skipping empty GTIs, applying ``min_length`` with ``safe_interval`` or array ``dt``, and returning filtered GTIs.
