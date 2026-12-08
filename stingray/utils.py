@@ -1441,29 +1441,23 @@ def create_window(N, window_type="uniform"):
     window = None
     N = abs(N)
 
+    # A single point window is just one, as in scipy.signal.windows
+    if N == 1:
+        return np.ones(1)
+
     # Window samples index
     n = np.arange(N)
 
     # Constants
     N_minus_1 = N - 1
-    N_by_2 = int((np.floor((N_minus_1) / 2)))
 
     # Create Windows
     if window_type == "uniform":
         window = np.ones(N)
 
     if window_type == "parzen":
-        N_parzen = int(np.ceil((N + 1) / 2))
-        N2_plus_1 = int(np.floor((N_parzen / 2))) + 1
-
-        window = np.zeros(N_parzen)
-        windlag0 = np.arange(0, N2_plus_1) / (N_parzen - 1)
-        windlag1 = 1 - np.arange(N2_plus_1, N_parzen) / (N_parzen - 1)
-        window[:N2_plus_1] = 1 - (1 - windlag0) * windlag0 * windlag0 * 6
-        window[N2_plus_1:] = windlag1 * windlag1 * windlag1 * 2
-        lagindex = np.arange(N_parzen - 1, 0, -1)
-        window = np.concatenate((window[lagindex], window))
-        window = window[:N]
+        x = np.abs(n - N_minus_1 / 2) / (N_minus_1 / 2)
+        window = np.where(x <= 0.5, 1 - 6 * x**2 * (1 - x), 2 * (1 - x) ** 3)
 
     if window_type == "hamming":
         window = 0.54 - 0.46 * np.cos((2 * np.pi * n) / N_minus_1)
@@ -1472,7 +1466,7 @@ def create_window(N, window_type="uniform"):
         window = 0.5 * (1 - np.cos(2 * np.pi * n / N_minus_1))
 
     if window_type == "triangular":
-        window = 1 - np.abs((n - (N_by_2)) / N)
+        window = 1 - np.abs((n - N_minus_1 / 2) / N)
 
     if window_type == "welch":
         N_minus_1_by_2 = N_minus_1 / 2
