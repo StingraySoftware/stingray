@@ -6,7 +6,9 @@ By default, event data are binned into a light curve with time resolution
 (FFT). For event data, the power spectra and cross spectra (and the functions
 that calculate them) also accept ``ft_method="nufft"``, which uses the
 non-uniform FFT (NUFFT) of the unbinned event times. This requires the optional
-``finufft`` package (``pip install finufft``). The NUFFT is calculated at the
+``finufft`` package (``pip install finufft``). The dynamical spectra and the
+variability spectra (e.g. ``LagSpectrum``, ``RmsSpectrum``) do not accept
+``ft_method`` yet, and always bin the events. The NUFFT is calculated at the
 same frequencies as the FFT, i.e. ``dt`` still sets the Nyquist frequency,
 :math:`1 / (2\,dt)`. However, the event times are not rounded to the bins, which
 makes a difference near and above the Nyquist frequency.

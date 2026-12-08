@@ -70,6 +70,10 @@ class Powerspectrum(Crossspectrum):
         the light curve as it is) and uses the FFT; "nufft" uses the non-uniform
         FFT of the unbinned events, which requires the optional ``finufft``
         package. Only available for :class:`EventList` inputs.
+        Not available yet for :class:`~stingray.DynamicalPowerspectrum`,
+        :class:`~stingray.DynamicalCrossspectrum` or the variability spectra in
+        ``stingray.varenergyspectrum`` (e.g. :class:`~stingray.varenergyspectrum.LagSpectrum`,
+        :class:`~stingray.varenergyspectrum.RmsSpectrum`), which always bin the events.
 
     Attributes
     ----------
@@ -886,6 +890,10 @@ class AveragedPowerspectrum(AveragedCrossspectrum, Powerspectrum):
         the light curve as it is) and uses the FFT; "nufft" uses the non-uniform
         FFT of the unbinned events, which requires the optional ``finufft``
         package. Only available for :class:`EventList` inputs.
+        Not available yet for :class:`~stingray.DynamicalPowerspectrum`,
+        :class:`~stingray.DynamicalCrossspectrum` or the variability spectra in
+        ``stingray.varenergyspectrum`` (e.g. :class:`~stingray.varenergyspectrum.LagSpectrum`,
+        :class:`~stingray.varenergyspectrum.RmsSpectrum`), which always bin the events.
 
     Attributes
     ----------
