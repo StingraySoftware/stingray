@@ -404,7 +404,7 @@ class Covariancespectrum(object):
     def _calculate_excess_variance(self, lc):
         """Calculate excess variance in a band with the standard deviation."""
         std = self._calculate_std(lc)
-        return np.var(lc) - std**2
+        return np.var(lc, ddof=1) - std**2
 
     def _calculate_std(self, lc):
         """Return std calculated for the possible types of `std`"""

@@ -141,12 +141,10 @@ class TestCovariancewithLightcurves(object):
         self.ref_band_interest = Lightcurve(time, np.array([2, 3, 1, 4, 4, 0, 1, 3, 2]))
 
     def test_class_initializes_with_lightcurves(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.lcs)
+        c = Covariancespectrum(self.lcs)
 
     def test_set_lc_flag_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.lcs)
+        c = Covariancespectrum(self.lcs)
         assert c.use_lc is True
         assert c.lcs == self.lcs
 
@@ -155,8 +153,7 @@ class TestCovariancewithLightcurves(object):
             c = Covariancespectrum(self.lcs, ref_band_interest=self.ref_band_interest)
 
     def test_lc_with_no_band_interest(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.lcs, ref_band_interest=None)
+        c = Covariancespectrum(self.lcs, ref_band_interest=None)
 
         band_interest = np.vstack([np.arange(len(self.lcs)), np.arange(1, len(self.lcs) + 1, 1)]).T
 
@@ -167,8 +164,7 @@ class TestCovariancewithLightcurves(object):
             c = Covariancespectrum(self.lcs, band_interest=1.0)
 
     def test_ref_band_interest_created_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.lcs, ref_band_interest=None)
+        c = Covariancespectrum(self.lcs, ref_band_interest=None)
         assert len(c.ref_band_lcs) == len(self.lcs)
 
     def test_class_fails_with_wrong_number_of_ref_band_interest_lcs(self):
@@ -228,3 +224,21 @@ class TestAveragedCovariancespectrum(object):
     def test_with_two_segments(self):
         with pytest.warns(UserWarning, match="excess variance"):
             avg_c = AveragedCovariancespectrum(self.event_list, segment_size=5, dt=1)
+
+
+def test_covariance_normalised_by_unbiased_excess_variance():
+    """The reference-band excess variance used to normalise the covariance uses
+    the 1/(N-1) sample variance, like the covariance itself."""
+    time = np.arange(8)
+    counts = np.array([1, 3, 0, 2, 1, 4, 0, 2])
+    ref_counts = np.array([10, 14, 9, 13, 11, 15, 8, 12])
+    lc = Lightcurve(time, counts)
+    ref = Lightcurve(time, ref_counts)
+
+    c = Covariancespectrum([lc], ref_band_interest=ref, std=1.0)
+
+    n = counts.size
+    cov = np.sum((counts - counts.mean()) * (ref_counts - ref_counts.mean())) / (n - 1)
+    # Squared deviations of the reference band from its mean sum to 42; std**2 is 1
+    ref_xs = 42 / (n - 1) - 1.0
+    assert np.allclose(c.covar, cov / np.sqrt(ref_xs))
