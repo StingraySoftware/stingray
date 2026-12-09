@@ -1,3 +1,4 @@
+import warnings
 import os
 
 from collections.abc import Iterable
@@ -21,6 +22,7 @@ from stingray.fourier import integrate_power_in_frequency_range
 from stingray.fourier import get_rms_from_rms_norm_periodogram, get_rms_from_unnorm_periodogram
 from stingray.fourier import check_powers_for_intrinsic_coherence
 from stingray.fourier import _ft_iterable_from_events, _ft_iterable_from_fluxes
+from stingray.fourier import cross_detector_coherence, _cross_coherence_score_variance
 
 from stingray.utils import check_allclose_and_print, HAS_FINUFFT
 from astropy.modeling.models import Lorentz1D
@@ -231,84 +233,65 @@ class TestCoherence(object):
             coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 40)
             assert np.isnan(coh)
 
-    def test_intrinsic_low_coh_iteration(self):
-        # bsq = (8 * 8 - 6 * 6) / 2. = 14 for coherence = 1, 36 for coherence = 0
-        # C**2 = 36, so that C**2 - bsq is positive, but coherence is less than 1.
-        # This will trigger the iteration.
-
+    def test_intrinsic_value(self):
+        """The bias of |C|^2 is P1 P2 / m and the denominator loses |C|^2 / m: with
+        |C|^2 = 36, P = 8, N = 2, m = 2 the coherence is (36 - 32) / (36 - 4 / 2)."""
         C, P1, P2 = np.array([6, 6]), np.array([8, 8]), np.array([8, 8])
-        coh = intrinsic_coherence(C, P1, P2, 2, 2, 2, adjust_bias=True)
-        assert np.allclose(coh, 0.22, atol=0.01)
-
-        coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 2, adjust_bias=True)
-        assert np.shape(coh) == ()
-        assert np.isclose(coh, 0.22, atol=0.01)
+        assert np.allclose(intrinsic_coherence(C, P1, P2, 2, 2, 2), 4 / 34)
+        coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 2)
+        assert np.shape(coh) == () and np.isclose(coh, 4 / 34)
 
     def test_intrinsic_coh_all_arrays(self):
-        # bsq = (8 * 8 - 6 * 6) / 2. = 14 for coherence = 1, 36 for coherence = 0
-        # C**2 = 36, so that C**2 - bsq is positive, but coherence is less than 1.
-        # This will trigger the iteration.
-
+        """Noise levels and numbers of averaged segments can be given per frequency."""
         C, P1, P2 = np.array([6, 6]), np.array([8, 8]), np.array([8, 8])
-        P1n = np.array([2, 2])
-        P2n = np.array([2, 2])
-        n_ave = np.array([2, 2])
-        coh = intrinsic_coherence(C, P1, P2, P1n, P2n, n_ave, adjust_bias=True)
-        assert np.allclose(coh, 0.22, atol=0.01)
+        coh = intrinsic_coherence(C, P1, P2, np.array([2, 2]), np.array([2, 2]), np.array([2, 4]))
+        assert np.allclose(coh, [4 / 34, (36 - 16) / (36 - 20 / 4)])
 
-    def test_intrinsic_low_coh_many_iteration(self):
-        # bsq = (8 * 8 - 6 * 6) / 2. = 14 for coherence = 1, 36 for coherence = 0
-        # C**2 > 36, so that C**2 - bsq is positive, but coherence is less than 1.
-        # This will trigger the iteration.
+    def test_adjust_bias_is_deprecated(self):
+        """The bias is now exact, so the iterative adjustment is ignored, with a warning."""
+        C, P1, P2 = np.array([6, 6]), np.array([8, 8]), np.array([8, 8])
+        with pytest.warns(DeprecationWarning, match="adjust_bias"):
+            coh = intrinsic_coherence(C, P1, P2, 2, 2, 2, adjust_bias=True)
+        assert np.allclose(coh, 4 / 34)
 
-        C, P1, P2 = np.array([6.1, 6.1]), np.array([8, 8]), np.array([8, 8])
-        with pytest.warns(
-            UserWarning,
-            match="The iterative procedure to adjust the bias term did not converge after 40 iterations.",
-        ):
-            coh = intrinsic_coherence(C, P1, P2, 2, 2, 2, adjust_bias=True, atol=1e-15)
-        assert np.allclose(coh, 0.2894444, atol=0.00001)
-
-        with pytest.warns(
-            UserWarning,
-            match="The iterative procedure to adjust the bias term did not converge after 40 iterations.",
-        ):
-            coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 2, adjust_bias=True, atol=1e-15)
-        assert np.isclose(coh, 0.28944444, atol=0.00001)
-
-    @pytest.mark.parametrize("adjust_bias", [True, False])
-    def test_intrinsic_neg_0(self, adjust_bias):
-        # bsq = (8 * 8 - gamma * 6 * 6) / 2. = 14 for gamma=1 and 36 for gamma=0
-        # C**2 = 9, so that C**2 - bsq is always negative.
-
+    def test_intrinsic_negative_not_clipped(self):
+        """A cross spectrum below its bias gives a negative coherence, kept as it is, and
+        a finite uncertainty."""
         C, P1, P2 = np.array([3, 3]), np.array([8, 8]), np.array([8, 8])
-        with pytest.warns(UserWarning, match="Zero values detected in intrinsic_coherence"):
-            coh, unc = intrinsic_coherence(
-                C, P1, P2, 2, 2, 2, adjust_bias=adjust_bias, return_uncertainty=True
-            )
-        assert np.allclose(coh, 0)
-        assert np.all(np.isnan(unc))
+        coh, unc = intrinsic_coherence(C, P1, P2, 2, 2, 2, return_uncertainty=True)
+        assert np.allclose(coh, (9 - 32) / 36)
+        assert np.all(np.isfinite(unc))
 
-        with pytest.warns(UserWarning, match="Zero values detected in intrinsic_coherence"):
-            coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 2, adjust_bias=adjust_bias)
-        assert np.isclose(coh, 0)
-
-    @pytest.mark.parametrize("adjust_bias", [True, False])
-    def test_intrinsic_invalid_power(self, adjust_bias):
-        # bsq = (8 * 8 - gamma * 6 * 6) / 2. = 14 for gamma=1 and 36 for gamma=0
-        # C**2 = 9, so that C**2 - bsq is always negative.
-
+    def test_intrinsic_invalid_power(self):
+        """A power at or below its noise level makes the coherence undefined."""
         C, P1, P2 = np.array([3, 3]), np.array([1, 1]), np.array([8, 8])
         with pytest.warns(UserWarning, match="NaN values detected in intrinsic_coherence"):
-            coh, unc = intrinsic_coherence(
-                C, P1, P2, 2, 2, 2, adjust_bias=adjust_bias, return_uncertainty=True
-            )
-        assert np.all(np.isnan(unc))
-        assert np.all(np.isnan(coh))
+            coh, lo, hi = intrinsic_coherence(C, P1, P2, 2, 2, 2, return_interval=True)
+        assert np.all(np.isnan(coh)) and np.all(np.isnan(lo)) and np.all(np.isnan(hi))
 
-        with pytest.warns(UserWarning, match="NaN values detected in intrinsic_coherence"):
-            coh = intrinsic_coherence(C[0], P1[0], P2[0], 2, 2, 2, adjust_bias=adjust_bias)
-        assert np.isnan(coh)
+    def test_interval_contains_estimate(self):
+        """The interval contains the estimate, and may extend outside [0, 1] like the
+        estimate; return_uncertainty gives its half width."""
+        C, P1, P2 = np.array([1, 6, 7.9]), np.array([8, 8, 8]), np.array([8, 8, 8])
+        coh, lo, hi = intrinsic_coherence(C, P1, P2, 2, 2, 20, return_interval=True)
+        assert np.all((lo <= coh) & (coh <= hi))
+        assert lo[0] < 0 and hi[-1] > 1
+        _, unc = intrinsic_coherence(C, P1, P2, 2, 2, 20, return_uncertainty=True)
+        assert np.allclose(unc, (hi - lo) / 2)
+
+    def test_interval_multidimensional(self):
+        """Multi-dimensional input (e.g. a dynamical cross spectrum) gives the same interval,
+        element by element, as the flattened input."""
+        rng = np.random.default_rng(0)
+        P1, P2 = rng.uniform(2, 4, (3, 5)), rng.uniform(2, 4, (3, 5))
+        C = rng.uniform(0.5, 1.5, (3, 5)) + 0.3j
+        res = intrinsic_coherence(C, P1, P2, 1.0, 1.0, 50, return_interval=True)
+        flat = intrinsic_coherence(
+            C.ravel(), P1.ravel(), P2.ravel(), 1.0, 1.0, 50, return_interval=True
+        )
+        for r, f in zip(res, flat):
+            assert r.shape == (3, 5)
+            assert np.allclose(r, f.reshape(3, 5), equal_nan=True)
 
     def test_raw_high_bias(self):
         """Test when squared bias higher than squared norm of cross spec"""
@@ -1698,3 +1681,247 @@ def test_raw_coherence_float32_computed_in_float64():
     )
     assert res32.dtype == np.float64
     assert np.array_equal(res32, expected)
+
+
+def _two_band_amplitudes(rng, snr, coherence, m, n_real, noise=1.0):
+    """Fourier amplitudes of two bands of one detector, averaged over m segments: signal
+    power snr x noise in both bands, intrinsic coherence ``coherence``, unit noise.
+    Returns the averaged cross spectrum and the two averaged power spectra."""
+
+    def cgauss():
+        return (rng.normal(size=(n_real, m)) + 1j * rng.normal(size=(n_real, m))) / np.sqrt(2)
+
+    x, y = cgauss(), cgauss()
+    s1 = np.sqrt(snr) * x
+    s2 = np.sqrt(snr) * (np.sqrt(coherence) * x * np.exp(-0.3j) + np.sqrt(1 - coherence) * y)
+    a1, a2 = s1 + np.sqrt(noise) * cgauss(), s2 + np.sqrt(noise) * cgauss()
+    cross = np.mean(np.conj(a1) * a2, -1)
+    return cross, np.mean(np.abs(a1) ** 2, -1), np.mean(np.abs(a2) ** 2, -1)
+
+
+def _interval_coverage(rng, snr, coherence, m, n_real=500):
+    cross, p1, p2 = _two_band_amplitudes(rng, snr, coherence, m, n_real)
+    with warnings.catch_warnings():
+        # weak signal, few segments: a power below its noise level gives NaN; skip it
+        warnings.filterwarnings("ignore", "NaN values detected")
+        _, lo, hi = intrinsic_coherence(cross, p1, p2, 1.0, 1.0, m, return_interval=True)
+    good = ~np.isnan(lo)
+    return np.mean((lo[good] <= coherence) & (coherence <= hi[good]))
+
+
+@pytest.mark.parametrize(
+    "snr, coherence, m", [(1.0, 0.0, 50), (0.3, 0.1, 300), (3.0, 0.5, 50), (10.0, 1.0, 50)]
+)
+def test_intrinsic_coherence_interval_coverage(snr, coherence, m):
+    """The 1-sigma interval contains the true coherence about 68% of the time, from no
+    coherence to full coherence and from weak to strong signal."""
+    rng = np.random.default_rng(int(100 * snr + 10 * coherence + m))
+    assert 0.60 < _interval_coverage(rng, snr, coherence, m) < 0.77
+
+
+@pytest.mark.slow
+def test_intrinsic_coherence_interval_coverage_grid():
+    """On a grid of signal strength, coherence and number of averaged segments, the
+    coverage of the 1-sigma interval stays close to 68% (conservative only when the signal
+    is too weak to say anything)."""
+    rng = np.random.default_rng(2026)
+    cov = np.array(
+        [
+            _interval_coverage(rng, snr, coh, m, n_real=1000)
+            for snr in (0.3, 1.0, 3.0, 10.0)
+            for m in (10, 50, 300)
+            for coh in (0.0, 0.02, 0.1, 0.3, 0.6, 0.9, 1.0)
+        ]
+    )
+    assert np.all((cov > 0.62) & (cov < 0.80))
+    assert np.mean(np.abs(cov - 0.68)) < 0.03
+
+
+class TestCrossDetectorCoherence:
+    auto = (5.0, 6.0, 2.0, 3.0)
+
+    def test_exact_ratio(self):
+        """Without averaging bias (n_ave infinite) it is |S12|^2 / (S11 S22), for scalars
+        and arrays alike."""
+        assert np.isclose(cross_detector_coherence(4.0, 1.0, 1 + 1j, self.auto, np.inf), 0.5)
+        auto = [np.array([a, a]) for a in self.auto]
+        res = cross_detector_coherence([4.0, 2.0], [1.0, 2.0], [1 + 1j, 2.0], auto, np.inf)
+        assert np.allclose(res, [0.5, 1.0])
+
+    def test_bias_corrected_value(self):
+        """The numerator loses (pA1 pB2 + pB1 pA2 + 2 S11 S22) / (4 m), the denominator
+        |S12|^2 / m, with |S12|^2 itself bias-corrected."""
+        bias = (5 * 3 + 6 * 2 + 2 * 4 * 1) / 40
+        expected = (2 - bias) / (4 - (2 - bias) / 10)
+        assert np.isclose(cross_detector_coherence(4.0, 1.0, 1 + 1j, self.auto, 10), expected)
+
+    def test_negative_not_clipped(self):
+        """A cross spectrum below its bias gives a negative coherence, kept as it is."""
+        assert cross_detector_coherence(4.0, 1.0, 0.1, self.auto, 10) < 0
+
+    def test_nonpositive_cospectrum_is_nan(self):
+        """A cospectrum that is not positive means no signal in that band: NaN, with a
+        warning."""
+        with pytest.warns(UserWarning, match="NaN values detected in cross_detector"):
+            coh, lo, hi = cross_detector_coherence(
+                -4.0, 1.0, 1 + 1j, self.auto, 10, return_interval=True
+            )
+        assert np.isnan(coh) and np.isnan(lo) and np.isnan(hi)
+
+    def test_interval_contains_estimate(self):
+        """The interval contains the estimate; return_uncertainty gives its half width."""
+        cross = np.array([0.1, 1 + 1j, 1.9])
+        auto = [np.full(3, a) for a in self.auto]
+        coh, lo, hi = cross_detector_coherence(4.0, 1.0, cross, auto, 10, return_interval=True)
+        assert np.all((lo <= coh) & (coh <= hi)) and lo[0] < 0
+        _, unc = cross_detector_coherence(4.0, 1.0, cross, auto, 10, return_uncertainty=True)
+        assert np.allclose(unc, (hi - lo) / 2)
+
+    def test_recovers_injected_coherence_from_amplitudes(self):
+        """Two detectors with independent noise, averaged over many samples, give the injected
+        coherence without any noise level being subtracted."""
+        c = 0.5
+        a1, b1, a2, b2 = _four_amplitudes(np.random.default_rng(1), 1.0, c, 200000, 1, 4.0)
+        res = cross_detector_coherence(*_cross_matrix(a1, b1, a2, b2), 200000)
+        assert np.isclose(res, c, atol=0.03)
+
+
+def _four_amplitudes(rng, snr, coherence, m, n_real, noise=(1.0, 1.0, 1.0, 1.0), crosstalk=0.0):
+    """Fourier amplitudes of two bands seen by two detectors, shape (n_real, m) each:
+    signal power snr in both bands, shared by the detectors, with intrinsic coherence
+    ``coherence``; noise of power ``noise`` (A1, B1, A2, B2), independent between the
+    detectors and with correlation coefficient ``crosstalk`` between the two bands of the
+    same detector (as dead time does)."""
+
+    def cgauss():
+        return (rng.normal(size=(n_real, m)) + 1j * rng.normal(size=(n_real, m))) / np.sqrt(2)
+
+    x, y = cgauss(), cgauss()
+    s1 = np.sqrt(snr) * x
+    s2 = np.sqrt(snr) * (np.sqrt(coherence) * x * np.exp(-0.3j) + np.sqrt(1 - coherence) * y)
+    noise = np.broadcast_to(noise, 4)
+    za, zb = cgauss(), cgauss()  # band 1 noise of detectors A and B
+    unit = [
+        za,
+        zb,
+        crosstalk * za + np.sqrt(1 - crosstalk**2) * cgauss(),
+        crosstalk * zb + np.sqrt(1 - crosstalk**2) * cgauss(),
+    ]
+    return [s + np.sqrt(n) * z for s, n, z in zip((s1, s1, s2, s2), noise, unit)]
+
+
+def _cross_matrix(a1, b1, a2, b2):
+    """Averaged S11, S22, S12 and single-detector powers, as cross_detector_coherence wants."""
+    s11 = np.mean(np.conj(a1) * b1, -1).real
+    s22 = np.mean(np.conj(a2) * b2, -1).real
+    s12 = np.mean(np.conj(a1) * b2 + np.conj(b1) * a2, -1) / 2
+    auto = [np.mean(np.abs(a) ** 2, -1) for a in (a1, b1, a2, b2)]
+    return s11, s22, s12, auto
+
+
+def _cross_interval_coverage(
+    rng, snr, coherence, m, noise, n_real=500, crosstalk=0.0, use_crosstalk=True
+):
+    a1, b1, a2, b2 = _four_amplitudes(rng, snr, coherence, m, n_real, noise, crosstalk)
+    same = (np.mean(np.conj(a1) * a2, -1), np.mean(np.conj(b1) * b2, -1))
+    with warnings.catch_warnings():
+        # weak signal, few segments: a cospectrum below zero gives NaN; skip it
+        warnings.filterwarnings("ignore", "NaN values detected")
+        _, lo, hi = cross_detector_coherence(
+            *_cross_matrix(a1, b1, a2, b2),
+            m,
+            return_interval=True,
+            same_detector_cross=same if use_crosstalk else None,
+        )
+    good = ~np.isnan(lo)
+    return np.mean((lo[good] <= coherence) & (coherence <= hi[good]))
+
+
+@pytest.mark.parametrize(
+    "snr, coherence, m, noise",
+    [
+        (1.0, 0.0, 50, 1.0),
+        (0.3, 0.1, 300, (0.5, 2.0, 0.5, 2.0)),
+        (3.0, 0.5, 50, (0.2, 5.0, 1.0, 1.0)),
+        (3.0, 1.0, 50, 1.0),
+    ],
+)
+def test_cross_detector_coherence_interval_coverage(snr, coherence, m, noise):
+    """The 1-sigma interval contains the true coherence about 68% of the time, from no to
+    full coherence, from weak to strong signal, with equal or different detectors."""
+    rng = np.random.default_rng(int(100 * snr + 10 * coherence + m))
+    assert 0.60 < _cross_interval_coverage(rng, snr, coherence, m, noise) < 0.77
+
+
+def test_cross_detector_variance_without_crosstalk():
+    """Without crosstalk, the general error propagation gives the closed-form first-order
+    variance (here the second-order term vanishes, as the bias equals g0 S11 S22)."""
+    rng = np.random.default_rng(5)
+    g0, s11, s22 = rng.uniform(0, 1, 50), rng.uniform(0.1, 2, 50), rng.uniform(0.1, 2, 50)
+    r = rng.uniform(0, 20, (4, 50))
+    pa1, pb1, pa2, pb2 = s11 * (1 + r[0]), s11 * (1 + r[1]), s22 * (1 + r[2]), s22 * (1 + r[3])
+    m = 37
+    closed = (
+        2 * g0 * (1 - g0) ** 2
+        + g0 * (1 - g0) * r.sum(0) / 2
+        + g0**2 * (r[0] * r[1] + r[2] * r[3]) / 2
+        + g0 * (r[0] * r[3] + r[2] * r[1]) / 2
+    ) / m
+    second = (0.83 * ((pa1 * pb2 + pb1 * pa2 + 2 * s11 * s22) / 4 - g0 * s11 * s22)) ** 2
+    second /= (m * s11 * s22) ** 2
+    phase = rng.uniform(-np.pi, np.pi, 50)
+    var = _cross_coherence_score_variance(g0, s11, s22, pa1, pb1, pa2, pb2, m, phase, 0.0, 0.0)
+    assert np.allclose(var, closed + second, rtol=1e-12)
+
+
+def test_cross_detector_coherence_interval_multidimensional():
+    """Multi-dimensional input gives the same interval, element by element, as the
+    flattened input, also with the same-detector cross spectra."""
+    rng = np.random.default_rng(3)
+    a1, b1, a2, b2 = _four_amplitudes(rng, 1.0, 0.5, 30, 12, 2.0, crosstalk=-0.4)
+    s11, s22, s12, auto = _cross_matrix(a1, b1, a2, b2)
+    same = (np.mean(np.conj(a1) * a2, -1), np.mean(np.conj(b1) * b2, -1))
+    entries = [s11, s22, s12, *auto, *same]
+    square = [e.reshape(3, 4) for e in entries]
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "NaN values detected")
+        res = cross_detector_coherence(
+            *square[:3], square[3:7], 30, return_interval=True, same_detector_cross=square[7:]
+        )
+        flat = cross_detector_coherence(
+            *entries[:3], entries[3:7], 30, return_interval=True, same_detector_cross=entries[7:]
+        )
+    for r, f in zip(res, flat):
+        assert np.allclose(r, f.reshape(3, 4), equal_nan=True)
+
+
+@pytest.mark.parametrize("crosstalk", [-0.5, 0.5])
+def test_cross_detector_coherence_interval_coverage_crosstalk(crosstalk):
+    """When the noise of the two bands is correlated within each detector (as dead time
+    does), the interval needs the same-detector cross spectra: with them the coverage is
+    about 68%, without them it is too low (negative crosstalk) or too high (positive)."""
+    rng = np.random.default_rng(int(10 * crosstalk) + 30)
+    args = (1.0, 0.5, 300, 5.0)
+    new = _cross_interval_coverage(rng, *args, crosstalk=crosstalk)
+    old = _cross_interval_coverage(rng, *args, crosstalk=crosstalk, use_crosstalk=False)
+    assert 0.60 < new < 0.77
+    assert old < 0.6 if crosstalk < 0 else old > 0.8
+
+
+@pytest.mark.slow
+def test_cross_detector_coherence_interval_coverage_grid():
+    """On a grid of signal strength, coherence, number of averaged segments and detector
+    noise, the coverage of the 1-sigma interval stays close to 68% wherever the coherence
+    can be measured (both cospectra positive in at least 90% of the cases)."""
+    rng = np.random.default_rng(2027)
+    cov = np.array(
+        [
+            _cross_interval_coverage(rng, snr, coh, m, noise, n_real=1000)
+            for noise in (1.0, (0.5, 2.0, 0.5, 2.0))
+            for snr in (0.3, 1.0, 3.0)
+            for m in (30, 100, 300)
+            for coh in (0.0, 0.1, 0.5, 0.9, 1.0)
+        ]
+    )
+    assert np.all((cov > 0.61) & (cov < 0.80))
+    assert np.mean(np.abs(cov - 0.68)) < 0.03

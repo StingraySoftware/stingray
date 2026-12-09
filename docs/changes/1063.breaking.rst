@@ -1,0 +1,1 @@
+``excess_variance`` and ``Covariancespectrum`` now use the 1/(N-1) sample variance (as in Vaughan et al. 2003) instead of 1/N, so their results change slightly, most for short light curves.
