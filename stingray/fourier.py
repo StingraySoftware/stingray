@@ -2346,7 +2346,8 @@ def _get_ft_iterable(segment_iterable, dt, ft_method="fft", n_bin=None):
     if ft_method == "nufft":
         if not HAS_FINUFFT:
             raise ImportError(
-                "ft_method='nufft' requires finufft. Install it with `pip install finufft`"
+                "ft_method='nufft' requires finufft. Install finufft first (see "
+                "https://docs.stingray.science/en/latest/ft_method.html)"
             )
         if n_bin is None:
             raise ValueError(
