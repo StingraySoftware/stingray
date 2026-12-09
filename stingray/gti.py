@@ -585,6 +585,9 @@ def create_gti_mask_complete(
             mask[good] = True
             newgtimask[ig] = True
 
+    if min_length > 0 and not np.any(newgtimask):
+        warnings.warn("No GTIs longer than min_length {}".format(min_length))
+
     res = mask
     if return_new_gtis:
         res = [res, newgtis[newgtimask]]
