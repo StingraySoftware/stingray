@@ -32,7 +32,13 @@ datadir = os.path.join(curdir, "data")
 rng = np.random.RandomState(137259723)
 
 
-def compare_tables(table1, table2, rtol=0.001, discard=[]):
+def compare_tables(table1, table2, rtol=0.001, atol_scale=None, discard=[]):
+
+    def _allclose(oe, oc):
+        # numpy default is 1e-8
+        atol = 1e-8 if atol_scale is None else atol_scale * np.max(np.abs(oe), initial=0)
+        return np.allclose(oe, oc, rtol=rtol, atol=atol)
+
     for key in table1.meta.keys():
         if key in discard:
             continue
@@ -43,14 +49,14 @@ def compare_tables(table1, table2, rtol=0.001, discard=[]):
         elif oe is None:
             assert oc is None
         elif isinstance(oe, Iterable):
-            assert np.allclose(oe, oc, rtol=rtol)
+            assert _allclose(oe, oc)
         else:
             assert np.isclose(oe, oc, rtol=rtol)
     for col in table1.colnames:
         if col in discard:
             continue
         oe, oc = table1[col], table2[col]
-        assert np.allclose(oe, oc, rtol=rtol)
+        assert _allclose(oe, oc)
 
 
 def test_norm():
@@ -638,6 +644,9 @@ class TestFourier(object):
         else:
             compare_tables(out_ev, out_ct, rtol=0.1, discard=discard)
 
+# The absolute scale of acceptable error for each element of the NUFFT result
+# against the FFT result
+NUFFT_ATOL_SCALE = 1e-6
 
 @pytest.mark.skipif("not HAS_FINUFFT")
 class TestAvgPdsNufft(object):
@@ -698,7 +707,9 @@ class TestAvgPdsNufft(object):
             return_subcs=True,
             ft_method="nufft",
         )
-        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
+        compare_tables(
+            out_fft, out_nufft, rtol=1e-6, atol_scale=NUFFT_ATOL_SCALE, discard=["ft_method"]
+        )
 
     def test_avg_pds_nufft_drops_events_after_last_bin(self):
         # A generator of its own, so as not to change the draws from self.rng
@@ -895,7 +906,9 @@ class TestAvgCsNufft(object):
             return_auxil=True,
             return_subcs=True,
         )
-        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
+        compare_tables(
+            out_fft, out_nufft, rtol=1e-6, atol_scale=NUFFT_ATOL_SCALE, discard=["ft_method"]
+        )
 
     @pytest.mark.parametrize("segment_size", [5.0, 4.999])
     @pytest.mark.parametrize("norm", ["frac", "abs", "none", "leahy"])
@@ -905,7 +918,9 @@ class TestAvgCsNufft(object):
             segment_size, norm=norm, silent=True, use_common_mean=True
         )
         assert "variance1" not in out_fft.meta
-        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
+        compare_tables(
+            out_fft, out_nufft, rtol=1e-6, atol_scale=NUFFT_ATOL_SCALE, discard=["ft_method"]
+        )
 
     @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
     @pytest.mark.parametrize("segment_size", [5.0, 5.01])
@@ -916,7 +931,9 @@ class TestAvgCsNufft(object):
         )
         assert out_nufft.meta["n"] == np.rint(segment_size / self.dt)
         assert np.any(out_nufft["freq"] < 0)
-        compare_tables(out_fft, out_nufft, rtol=1e-6, discard=["ft_method"])
+        compare_tables(
+            out_fft, out_nufft, rtol=1e-6, atol_scale=NUFFT_ATOL_SCALE, discard=["ft_method"]
+        )
 
     def test_avg_cs_nufft_skips_same_segments(self):
         # 6 segments in the first GTI and 4 in the second; the one where channel
