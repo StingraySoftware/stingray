@@ -887,3 +887,19 @@ class TestLazyVectorize:
         lazy_log = _make_lazy_log()
         lazy_log(1.0, 0.1)
         assert lazy_log._compile_for_args(np.array([1.0]), np.array([0.1])) is None
+
+
+def test_excess_variance_uses_unbiased_sample_variance():
+    """The sample variance in excess_variance is normalised by 1/(N-1), as in
+    Vaughan et al. (2003), eq. 6."""
+    from stingray import Lightcurve
+
+    counts = np.array([10, 14, 9, 13, 11, 15, 8, 12])
+    lc = Lightcurve(np.arange(counts.size), counts, err=np.sqrt(counts))
+    # Squared deviations from the mean (11.5) sum to 42; the mean err**2 is 11.5
+    expected_xs = 42 / 7 - 11.5
+
+    var_xs, _ = utils.excess_variance(lc, normalization="none")
+    var_nxs, _ = utils.excess_variance(lc, normalization="norm_xs")
+    assert np.isclose(var_xs, expected_xs)
+    assert np.isclose(var_nxs, expected_xs / 11.5**2)
