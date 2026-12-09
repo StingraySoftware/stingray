@@ -743,7 +743,7 @@ class ParameterEstimation(object):
 
         Parameters
         ----------
-        obs_value : float
+        obs_val : float
             The observed value of the test statistic in question
 
         sim: iterable
@@ -1429,11 +1429,6 @@ class PSDParEst(ParameterEstimation):
 
         t2 : iterable of length ``lpost2.npar``
             A starting guess for fitting the model in ``lpost2``
-
-        max_post : bool, optional, default ``True``
-            If ``True``, then ``lpost1`` and ``lpost2`` should be :class:`Posterior` subclass
-            objects; if ``False``, then ``lpost1`` and ``lpost2`` should be
-            :class:`LogLikelihood` subclass objects
 
         seed : int, optional default ``None``
             A seed to initialize the ``numpy.random.RandomState`` object to be

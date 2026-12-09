@@ -1,0 +1,1 @@
+``power_color()`` no longer mutates the input ``power`` array or raises ``IndexError`` when ``freqs_to_exclude`` reaches the spectrum frequency boundaries.

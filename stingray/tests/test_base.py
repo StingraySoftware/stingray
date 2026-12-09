@@ -248,6 +248,12 @@ class TestStingrayObject:
         assert np.array_equal(ts_filt.panesapa, ts1.panesapa)
         assert np.array_equal(ts_filt.pardulas, [2.0j])
 
+        # Negative integers count from the end, like in numpy
+        assert np.array_equal(ts1[-1].guefus, [2])
+        assert np.array_equal(ts1[-3].guefus, [4])
+        with pytest.raises(IndexError, match="out of bounds"):
+            ts1[3]
+
         ts_filt = ts1[:2]
         assert np.array_equal(ts_filt.guefus, [4, 5])
         assert ts_filt.parafritus == "bonus!"
@@ -595,6 +601,11 @@ class TestStingrayTimeseries:
         assert np.array_equal(ts_filt.guefus, [3])
         assert ts_filt.parafritus == "bonus!"
         assert np.array_equal(ts_filt.panesapa, ts1.panesapa)
+
+        # Negative integers count from the end, like in numpy
+        assert np.array_equal(ts1[-1].guefus, ts1.guefus[-1:])
+        with pytest.raises(IndexError, match="out of bounds"):
+            ts1[len(ts1.time)]
 
         ts_filt = ts1[:2]
         assert np.array_equal(ts_filt.guefus, [2, 3])

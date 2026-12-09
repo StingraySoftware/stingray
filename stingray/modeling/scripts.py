@@ -39,11 +39,6 @@ def fit_powerspectrum(
         then default parameters are taken from ``model``. See explanation above
         for ordering of parameters in this list.
 
-    fit_whitenoise : bool, optional, default True
-        If True, the code will attempt to fit a white noise level along with
-        the Lorentzians. Be sure to include a starting parameter for the
-        optimizer in ``starting_pars``!
-
     max_post : bool, optional, default False
         If True, perform a Maximum-A-Posteriori fit of the data rather than a
         Maximum Likelihood fit. Note that this requires priors to be specified,

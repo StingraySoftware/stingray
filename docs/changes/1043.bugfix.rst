@@ -1,0 +1,1 @@
+``get_random_state`` now uses a seed of 0 instead of falling back to the global NumPy random state, so ``Simulator(random_state=0)`` and ``fill_bad_time_intervals(seed=0)`` give reproducible results.

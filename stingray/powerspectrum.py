@@ -608,11 +608,8 @@ class Powerspectrum(Crossspectrum):
 
         Parameters
         ----------
-        events : `stingray.Lightcurve`
+        lc : `stingray.Lightcurve`
             Light curve to be analyzed.
-        dt : float
-            The time resolution of the intermediate light curves
-            (sets the Nyquist frequency).
 
         Other parameters
         ----------------
@@ -1094,12 +1091,6 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
 
         Parameters
         ----------
-        freqs : np.array
-            Array of frequencies, the same for all powers. Must be sorted and on a uniform
-            grid.
-        power_list : list of np.array
-            List of power spectra. Each power spectrum must have the same length
-            as the frequency array.
         f0_list : list of float
             List of central frequencies
 

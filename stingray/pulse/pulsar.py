@@ -238,7 +238,8 @@ def phase_exposure(start_time, stop_time, period, nbin=16, gti=None):
 
         # FRACTIONAL PART =================
         # What remains is additional exposure for part of the profile.
-        start_phase = np.fmod(g0 / period, 1)
+        # np.mod, unlike np.fmod, keeps the phase in [0, 1) for negative times
+        start_phase = np.mod(g0 / period, 1)
         end_phase = nraw - nper + start_phase
 
         limits = [[start_phase, end_phase]]
@@ -364,7 +365,7 @@ def fold_events(
     # This dt has not the same meaning as in the Lightcurve case.
     # it's just to define stop_time as a meaningful value after
     # the last event.
-    dt = np.abs(times[1] - times[0])
+    dt = np.abs(times[1] - times[0]) if times.size > 1 else 0.0
     start_time = times[0]
     stop_time = times[-1] + dt
 

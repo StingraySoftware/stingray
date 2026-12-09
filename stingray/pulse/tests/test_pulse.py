@@ -219,6 +219,28 @@ class TestAll(object):
         expected = np.ones(nbin)
         np.testing.assert_array_almost_equal(expo, expected)
 
+    @pytest.mark.parametrize("shift", [-1, -3, 2])
+    def test_phase_exposure_negative_times(self, shift):
+        nbin = 4
+        expo = phase_exposure(shift - 0.25, shift + 0.25, 1, nbin)
+        np.testing.assert_array_almost_equal(expo, [1, 0, 0, 1])
+
+    def test_phase_exposure_negative_gti(self):
+        nbin = 4
+        gti = np.array([[-1.75, -1.5], [-0.25, 0]])
+        expo = phase_exposure(-2, 1, 1, nbin, gti=gti)
+        np.testing.assert_array_almost_equal(expo, [0, 1, 0, 1])
+
+    def test_fold_events_expocorr_ref_time_inside_data(self):
+        rng = np.random.default_rng(1)
+        frequency = 1 / 3.7
+        times = np.sort(rng.uniform(0, 10, 100000))
+        for ref_time in [0, 5]:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=UserWarning)
+                _, prof, _ = fold_events(times, frequency, nbin=8, expocorr=True, ref_time=ref_time)
+            np.testing.assert_allclose(prof / prof.mean(), 1, atol=0.05)
+
     def test_pulse_profile1(self):
         nbin = 16
         times = np.arange(0, 1, 1 / nbin)
@@ -262,6 +284,11 @@ class TestAll(object):
         expected_err = 2**0.5 * np.ones(nbin)
         expected_err[-1] = 2  # Because of the change of exposure
         np.testing.assert_array_almost_equal(pe, expected_err)
+
+    def test_fold_single_event(self):
+        """Folding a single event does not fail and puts that event in one phase bin."""
+        _, prof, _ = fold_events(np.array([0.3]), 1, nbin=4)
+        np.testing.assert_array_equal(prof, [0, 1, 0, 0])
 
     def test_pulse_profile_err_default_is_poisson(self):
         """Without variances, fold_events treats weights as Poisson counts."""

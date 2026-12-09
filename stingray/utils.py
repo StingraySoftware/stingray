@@ -791,7 +791,7 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     return xbin, ybin, ybinerr, step_size
 
 
-def rebin_data_log(x, y, f, y_err=None, dx=None):
+def rebin_data_log(x, y, f, yerr=None, dx=None, y_err=None):
     """Logarithmic re-bin of some data. Particularly useful for the power
     spectrum.
 
@@ -818,12 +818,12 @@ def rebin_data_log(x, y, f, y_err=None, dx=None):
     yerr: iterable, optional
         The uncertainties of ``y`` to be propagated during binning.
 
-    method: {``sum`` | ``average`` | ``mean``}, optional, default ``sum``
-        The method to be used in binning. Either sum the samples ``y`` in
-        each new bin of ``x`` or take the arithmetic mean.
-
     dx: float, optional
         The binning step of the initial ``x``
+
+    y_err: iterable, optional
+        Deprecated alias for ``yerr``. Passing it raises a ``DeprecationWarning``,
+        and it is ignored if ``yerr`` is given as well.
 
     Returns
     -------
@@ -840,15 +840,23 @@ def rebin_data_log(x, y, f, y_err=None, dx=None):
         The size of the binning step
     """
 
+    if y_err is not None:
+        warnings.warn(
+            "The ``y_err`` argument of rebin_data_log is deprecated; use ``yerr`` instead.",
+            DeprecationWarning,
+        )
+        if yerr is None:
+            yerr = y_err
+
     dx_init = apply_function_if_none(dx, np.diff(x), np.median)
     x = np.asanyarray(x)
     y = np.asanyarray(y)
-    y_err = np.asanyarray(apply_function_if_none(y_err, y, np.zeros_like))
+    yerr = np.asanyarray(apply_function_if_none(yerr, y, np.zeros_like))
 
     if x.shape[0] != y.shape[0]:
         raise ValueError("x and y must be of the same length!")
-    if y.shape[0] != y_err.shape[0]:
-        raise ValueError("y and y_err must be of the same length!")
+    if y.shape[0] != yerr.shape[0]:
+        raise ValueError("y and yerr must be of the same length!")
 
     minx = x[0] * 0.5  # frequency to start from
     maxx = x[-1]  # maximum frequency to end
@@ -864,7 +872,7 @@ def rebin_data_log(x, y, f, y_err=None, dx=None):
     binx_for_stats = np.asanyarray(binx_for_stats)
 
     real = y.real
-    real_err = y_err.real
+    real_err = yerr.real
     # compute the mean of the ys that fall into each new frequency bin.
     # we cast to np.double due to scipy's bad handling of longdoubles
     binx, bin_edges, binno = scipy.stats.binned_statistic(
@@ -890,8 +898,8 @@ def rebin_data_log(x, y, f, y_err=None, dx=None):
 
         biny = biny + 1j * biny_imag
 
-    if np.iscomplexobj(y_err):
-        imag_err = y_err.imag
+    if np.iscomplexobj(yerr):
+        imag_err = yerr.imag
 
         biny_err_imag, bin_edges, binno = scipy.stats.binned_statistic(
             x.astype(np.double),
@@ -1111,13 +1119,13 @@ def get_random_state(random_state=None):
 
     Parameters
     ----------
-    seed : integer or ``numpy.random.RandomState``, optional, default ``None``
+    random_state : integer or ``numpy.random.RandomState``, optional, default ``None``
 
     Returns
     -------
     random_state : mtrand.RandomState object
     """
-    if not random_state:
+    if random_state is None:
         random_state = np.random.mtrand._rand
     else:
         if is_int(random_state):
@@ -1864,7 +1872,7 @@ def hist2d_numba_seq(x, y, bins, range, use_memmap=False, tmp=None):
         Input array, to be histogrammed
     y : array-like
         Input array (equal length to x), to be histogrammed
-    shape : (int, int)
+    bins : (int, int)
         shape of the final histogram
     range : [min, max]
         Minimum and maximum value of the histogram
