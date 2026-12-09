@@ -512,14 +512,22 @@ class TestMergeGTIs(object):
 )
 def test_create_gti_mask_matches_complete(time, gtis, safe_interval, min_length):
     """Check that create_gti_mask matches create_gti_mask_complete across GTI edge cases."""
-    mask, new_gtis = create_gti_mask(
-        time,
-        gtis,
-        safe_interval=safe_interval,
-        min_length=min_length,
-        return_new_gtis=True,
-        dt=1.0,
+    from contextlib import nullcontext
+
+    ctx = (
+        pytest.warns(UserWarning, match="No GTIs longer than")
+        if min_length == 2.0
+        else nullcontext()
     )
+    with ctx:
+        mask, new_gtis = create_gti_mask(
+            time,
+            gtis,
+            safe_interval=safe_interval,
+            min_length=min_length,
+            return_new_gtis=True,
+            dt=1.0,
+        )
     exp_mask, exp_gtis = create_gti_mask_complete(
         time,
         gtis,

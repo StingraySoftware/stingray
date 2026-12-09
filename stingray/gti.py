@@ -432,30 +432,7 @@ def create_gti_mask(
     gtis = np.array(gtis, dtype=np.longdouble)
 
     mask = np.zeros(len(time), dtype=bool)
-
-    if not HAS_NUMBA:
-        return create_gti_mask_complete(
-            time,
-            gtis,
-            safe_interval=safe_interval,
-            min_length=min_length,
-            return_new_gtis=return_new_gtis,
-            dt=dt,
-            epsilon=epsilon,
-        )
-
     check_gtis(gtis)
-
-    dt = apply_function_if_none(dt, time, lambda x: np.median(np.diff(x)) if len(x) > 1 else 0.0)
-    dt_start = dt_stop = dt
-    epsilon_times_dt_start = epsilon_times_dt_stop = epsilon * dt
-    if isinstance(dt, Iterable):
-        idxs = np.searchsorted(time, gtis)
-        idxs[idxs == time.size] = -1
-        dt_start = dt[idxs[:, 0]]
-        dt_stop = dt[idxs[:, 1]]
-        epsilon_times_dt_start = epsilon * dt_start
-        epsilon_times_dt_stop = epsilon * dt_stop
 
     gtis_new = copy.deepcopy(gtis)
 
@@ -467,6 +444,7 @@ def create_gti_mask(
         gtis_new[:, 0] = gtis[:, 0] + safe_interval[0]
         gtis_new[:, 1] = gtis[:, 1] - safe_interval[1]
 
+    good = slice(None)
     if min_length > 0 or safe_interval is not None:
         lengths = gtis_new[:, 1] - gtis_new[:, 0]
         good = lengths >= min_length
@@ -477,11 +455,28 @@ def create_gti_mask(
                 return mask, gtis_new[good]
             return mask
         gtis_new = gtis_new[good]
-        if isinstance(dt, Iterable):
-            dt_start = dt_start[good]
-            dt_stop = dt_stop[good]
-            epsilon_times_dt_start = epsilon_times_dt_start[good]
-            epsilon_times_dt_stop = epsilon_times_dt_stop[good]
+
+    if not HAS_NUMBA:
+        return create_gti_mask_complete(
+            time,
+            gtis_new,
+            safe_interval=None,
+            min_length=0,
+            return_new_gtis=return_new_gtis,
+            dt=dt,
+            epsilon=epsilon,
+        )
+
+    dt = apply_function_if_none(dt, time, lambda x: np.median(np.diff(x)) if len(x) > 1 else 0.0)
+    dt_start = dt_stop = dt
+    epsilon_times_dt_start = epsilon_times_dt_stop = epsilon * dt
+    if isinstance(dt, Iterable):
+        idxs = np.searchsorted(time, gtis[good])
+        idxs[idxs == time.size] = -1
+        dt_start = dt[idxs[:, 0]]
+        dt_stop = dt[idxs[:, 1]]
+        epsilon_times_dt_start = epsilon * dt_start
+        epsilon_times_dt_stop = epsilon * dt_stop
 
     gti_mask = np.zeros(len(gtis_new), dtype=bool)
 
@@ -584,9 +579,6 @@ def create_gti_mask_complete(
             good = np.logical_and(cond1, cond2)
             mask[good] = True
             newgtimask[ig] = True
-
-    if min_length > 0 and not np.any(newgtimask):
-        warnings.warn("No GTIs longer than min_length {}".format(min_length))
 
     res = mask
     if return_new_gtis:
