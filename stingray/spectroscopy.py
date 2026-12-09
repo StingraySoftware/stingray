@@ -304,12 +304,12 @@ def x_2_function(x, *args):
 
 def get_mean_phase_difference(cs, model):
     """
-    Return the mean phase difference between the first and second harmonics.
+    Return the reference band's mean phase difference between harmonics.
 
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance.
+        A Crossspectrum instance with the reference band in ``lc2``.
 
     model : astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -325,7 +325,7 @@ def get_mean_phase_difference(cs, model):
     stddev:
         Standard deviation on the mean.
     """
-    counts = cs.lc1.counts  # counts in CoI lightcurve
+    counts = cs.lc2.counts  # counts in the reference-band lightcurve
     dt = cs.lc2.dt  # dt
     n_seg = cs.m  # number of segments
 
@@ -352,7 +352,7 @@ def get_phase_lag(cs, model):
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance.
+        A Crossspectrum instance with the reference band in ``lc2``.
 
     model: astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -371,6 +371,12 @@ def get_phase_lag(cs, model):
     small_psi : float
         Phase difference between the first and second harmonics.
 
+    Notes
+    -----
+    The second harmonic uses the reference phase ``pi/2``, not the
+    energy-dependent first-harmonic phase, following equation (3) of
+    Ingram et al. (2016).
+
     """
     x_0_0 = model[0].x_0.value
     x_0_1 = model[1].x_0.value
@@ -386,8 +392,9 @@ def get_phase_lag(cs, model):
 
     avg_psi, _ = get_mean_phase_difference(cs, model)
 
-    cap_phi_1 = np.pi / 2 + delta_E_1
-    cap_phi_2 = 2 * (cap_phi_1 + avg_psi) + delta_E_2
+    reference_phase = np.pi / 2
+    cap_phi_1 = reference_phase + delta_E_1
+    cap_phi_2 = 2 * (reference_phase + avg_psi) + delta_E_2
 
     return cap_phi_1, cap_phi_2, avg_psi
 

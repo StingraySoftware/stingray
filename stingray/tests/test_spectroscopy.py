@@ -241,6 +241,55 @@ class TestCCF(object):
         assert a == b
 
 
+@pytest.mark.parametrize("fundamental_lag", [-0.4, 0.4])
+def test_phase_lag_second_harmonic_uses_reference_phase(fundamental_lag):
+    """The second harmonic uses the reference phase, independent of the
+    fundamental lag, as in equation 3 of Ingram et al. (2016)."""
+    dt = 1 / 64
+    time = np.arange(128) * dt
+    phase = 2 * np.pi * 2 * time
+    counts = 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 0.8)
+    other_counts = 10 + np.cos(phase + 0.2 - fundamental_lag) + 0.5 * np.cos(2 * phase + 0.8)
+    first = Lightcurve(time, counts, dt=dt)
+    reference = Lightcurve(time, 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 1.1), dt=dt)
+    second = Lightcurve(time, other_counts, dt=dt)
+    cross = Crossspectrum(second, reference, norm="none")
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    _, reference_phi_2, reference_psi = spec.get_phase_lag(
+        Crossspectrum(first, reference, norm="none"), model
+    )
+    phi_1, phi_2, psi = spec.get_phase_lag(cross, model)
+
+    np.testing.assert_allclose(psi, reference_psi, atol=1e-7)
+    np.testing.assert_allclose(phi_1, np.pi / 2 + fundamental_lag, atol=1e-7)
+    np.testing.assert_allclose(phi_2, reference_phi_2, atol=1e-7)
+
+
+def test_phase_lag_uses_reference_band_phase_difference():
+    """Different channel waveforms must not change the reference band's
+    measured harmonic phase difference."""
+    dt = 1 / 64
+    time = np.arange(128) * dt
+    frequency = 2.25
+    phase = 2 * np.pi * frequency * time
+    channel = Lightcurve(time, 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 0.8), dt=dt)
+    reference = Lightcurve(time, 10 + np.cos(phase + 0.4) + 0.5 * np.cos(2 * phase + 1.8), dt=dt)
+    cross = Crossspectrum(channel, reference, norm="none")
+    model = models.Lorentz1D(x_0=frequency) + models.Lorentz1D(x_0=2 * frequency)
+
+    reference_psi, _ = spec.get_mean_phase_difference(
+        Crossspectrum(reference, reference, norm="none"), model
+    )
+    channel_psi, _ = spec.get_mean_phase_difference(
+        Crossspectrum(channel, channel, norm="none"), model
+    )
+    _, _, psi = spec.get_phase_lag(cross, model)
+
+    assert not np.isclose(channel_psi, reference_psi)
+    np.testing.assert_allclose(psi, reference_psi, atol=1e-7)
+
+
 def test_load_lc_fits():
     dt = 0.1
     n_seg = 5
