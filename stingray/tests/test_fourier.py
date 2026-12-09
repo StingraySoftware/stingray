@@ -627,9 +627,11 @@ class TestFourier(object):
         else:
             compare_tables(out_ev, out_ct, rtol=0.1, discard=discard)
 
+
 # The absolute scale of acceptable error for each element of the NUFFT result
 # against the FFT result
 NUFFT_ATOL_SCALE = 1e-6
+
 
 @pytest.mark.skipif("not HAS_FINUFFT")
 class TestAvgPdsNufft(object):
