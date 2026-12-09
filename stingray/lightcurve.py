@@ -399,7 +399,7 @@ class Lightcurve(StingrayTimeseries):
         self._counts = value
         self._countrate = None
         self._meancounts = None
-        self._meancountrate = None
+        self._meanrate = None
         self.input_counts = True
 
     @property
@@ -446,7 +446,7 @@ class Lightcurve(StingrayTimeseries):
         self._countrate = value
         self._counts = None
         self._meancounts = None
-        self._meancountrate = None
+        self._meanrate = None
         self.input_counts = False
 
     @property
@@ -1565,7 +1565,7 @@ class Lightcurve(StingrayTimeseries):
             "_gti",
             "mjdref",
             "_meancounts",
-            "_meancountrate",
+            "_meanrate",
             "instr",
             "mission",
             "dt",
