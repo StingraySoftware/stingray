@@ -1,0 +1,6 @@
+Improvements to the dead-time models:
+
+- ``deadtime_correct`` now works on spectra calculated with ``ft_method="nufft"``, using the unbinned dead-time model, which is the right one for events that are not binned.
+- New ``vikhlinin_dead_time_model`` and ``deadtime_response`` in ``stingray.deadtime.model``, the dead-time noise level of Vikhlinin et al. 1994 and the live-time response it is built on.
+- ``limit_k`` in the Zhang et al. 1995 dead-time model now defaults to a value derived from the live time fraction and the binning, since the old fixed default was wrong at low live time and fine binning.
+- The Zhang et al. 1995 dead-time model is 40-170 times faster, with identical results.
