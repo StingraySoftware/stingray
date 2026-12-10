@@ -45,6 +45,23 @@ jobs:
     outputs:
       match: ${{ steps.check_commit.outputs.match }}
 
+  # Outside the test matrix, so that [docs only] commits, which often edit
+  # docstrings in Python files, are still style-checked.
+  codestyle:
+    name: Code style
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - name: Install tox
+      run: python -m pip install tox
+    - name: Run code style checks
+      run: tox -e codestyle
+
   ci-tests:
     needs: check_commit
     if: ${{ needs.check_commit.outputs.match != 'true' }}
@@ -59,12 +76,6 @@ jobs:
           # we select only a few, in order to conserve resources. If you add
           # an additional environment, please include a comment to indicate
           # why it is useful.
-          - name: Code style
-            os: ubuntu-latest
-            python: '3.12'
-            tox_env: 'codestyle'
-            experimental: false
-
           # The floors declared in pyproject.toml are only a claim until
           # something installs them. This job does.
           - name: Linux, Py3.12 with oldest supported dependencies
