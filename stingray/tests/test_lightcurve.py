@@ -542,6 +542,18 @@ class TestLightcurve(object):
         lc = Lightcurve(times, counts)
         assert lc.meanrate == 6
 
+    def test_meanrate_cache_invalidation_on_update(self):
+        times = [0.5, 1.0, 1.5, 2.0]
+        lc = Lightcurve(times, [2, 3, 3, 4])
+        assert lc.meanrate == 6
+
+        lc.counts = [20, 30, 30, 40]
+        assert lc.meanrate == 60
+
+        lc.countrate = [10, 10, 10, 10]
+        assert lc.meanrate == 10
+        assert lc.to_astropy_table().meta["meanrate"] == 10
+
     def test_meancounts(self):
         counts = [2, 3, 3, 4]
         lc = Lightcurve(self.times, counts)

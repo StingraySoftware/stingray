@@ -1,0 +1,1 @@
+Fixed ``Lightcurve.meanrate`` returning a stale cached value after updating ``counts`` or ``countrate`` and corrected the ``_meanrate`` metadata key in ``Lightcurve._to_astropy_object``.
