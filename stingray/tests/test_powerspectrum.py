@@ -1686,17 +1686,22 @@ class TestPowerspectrumNufft(object):
         assert Powerspectrum().ft_method == "fft"
 
     @pytest.mark.skipif("not HAS_FINUFFT")
-    def test_deadtime_correct_refuses_nufft(self):
-        """The Zhang et al. (2015) dead time model assumes events binned in bins
-        of width dt, so for a spectrum calculated with ft_method="nufft" its
-        correction would be wrong. One entry point is enough: they all record
-        ft_method (see test_spectrum_records_nufft)."""
-        events = EventList(self.random_times, gti=self.gti)
+    def test_deadtime_correct_nufft(self):
+        """The dead time correction of a NUFFT spectrum of dead-time-filtered events is
+        flat at 2 up to Nyquist. With bins of 1/512 s, longer than a fifth of the dead
+        time, the binned (Zhang) model would leave the upper half ~20% low."""
+        rng = np.random.default_rng(1210)
+        tmax, dead_time = 200.0, 2.5e-3
+        times = np.sort(rng.uniform(0, tmax, rng.poisson(400 * tmax)))
+        times = filter_for_deadtime(times, deadtime=dead_time)
+        events = EventList(times, gti=[[0, tmax]])
         spec = AveragedPowerspectrum(
-            events, self.segment_size, dt=self.dt, silent=True, ft_method="nufft"
+            events, 1.0, dt=1 / 512, norm="leahy", silent=True, ft_method="nufft"
         )
-        with pytest.raises(NotImplementedError, match="ft_method='nufft'"):
-            spec.deadtime_correct(dead_time=2.5e-3, rate=100)
+        corrected = spec.deadtime_correct(dead_time=dead_time, rate=times.size / tmax)
+        half = spec.freq.size // 2
+        assert np.isclose(np.mean(corrected.power[:half].real), 2, rtol=0.02)
+        assert np.isclose(np.mean(corrected.power[half:].real), 2, rtol=0.02)
 
     @pytest.mark.parametrize("entry_point", entry_points)
     def test_unknown_ft_method_fails(self, entry_point):

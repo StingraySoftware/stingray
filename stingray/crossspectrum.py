@@ -1708,9 +1708,14 @@ class Crossspectrum(StingrayObject):
         """
         Correct the power spectrum for dead time effects.
 
-        This correction is based on the formula given in Zhang et al. 2015, assuming
-        a constant dead time for all events.
-        For more advanced dead time corrections, see the FAD method from `stingray.deadtime.fad`
+        This correction assumes a constant, non-paralyzable dead time for all events.
+        For spectra of binned light curves (``ft_method="fft"``), it uses the formula of
+        Zhang et al. 1995 for bins of width ``dt``. For spectra of unbinned events
+        (``ft_method="nufft"``), it uses the Vikhlinin et al. 1994 model without
+        binning, which is exact for a constant source; the binned model would be wrong
+        there by tens of percent when ``dt`` is longer than a few tenths of the dead
+        time. For more advanced dead time corrections, see the FAD method from
+        `stingray.deadtime.fad`
 
         Parameters
         ----------
@@ -1734,11 +1739,12 @@ class Crossspectrum(StingrayObject):
             ``rate`` -- see `stingray.deadtime.model.non_paralyzable_dead_time_model`.
             Check the plots returned by the `check_B` and `check_A` functions to test
             that the number is adequate.
+            Not used with ``ft_method="nufft"``.
         n_approx : int, default None
             Number of bins to calculate the model power spectrum. If None, it will use the size of
             the input frequency array. Relatively simple models (e.g., low count rates compared to
             dead time) can use a smaller number of bins to speed up the calculation, and the final
-            power values will be interpolated.
+            power values will be interpolated. Not used with ``ft_method="nufft"``.
 
         Returns
         -------
@@ -1748,33 +1754,31 @@ class Crossspectrum(StingrayObject):
         Raises
         ------
         NotImplementedError
-            If the dead time is paralyzable, or if the spectrum was calculated
-            with ``ft_method="nufft"``
+            If the dead time is paralyzable.
         """
         # I put it here to avoid circular imports
-        from stingray.deadtime import non_paralyzable_dead_time_model
+        from stingray.deadtime import non_paralyzable_dead_time_model, vikhlinin_dead_time_model
 
         if paralyzable:
             raise NotImplementedError("Paralyzable dead time correction is not implemented yet.")
 
-        # The Zhang et al. (2015) model assumes events binned in bins of width dt,
-        # which is not the case for the NUFFT. getattr, for spectra pickled before
-        # ft_method was recorded, which were all calculated with the FFT
+        # The NUFFT does not bin the events, so the noise is not aliased and the
+        # unbinned model applies. getattr, for spectra pickled before ft_method was
+        # recorded, which were all calculated with the FFT
         if getattr(self, "ft_method", "fft") == "nufft":
-            raise NotImplementedError(
-                "The dead time correction is not implemented yet for spectra calculated "
-                "with ft_method='nufft': the Zhang et al. (2015) model assumes binned events."
+            model = vikhlinin_dead_time_model(
+                self.freq, dead_time, rate, background_rate=background_rate
             )
-
-        model = non_paralyzable_dead_time_model(
-            self.freq,
-            dead_time,
-            rate,
-            bin_time=self.dt,
-            limit_k=limit_k,
-            background_rate=background_rate,
-            n_approx=n_approx,
-        )
+        else:
+            model = non_paralyzable_dead_time_model(
+                self.freq,
+                dead_time,
+                rate,
+                bin_time=self.dt,
+                limit_k=limit_k,
+                background_rate=background_rate,
+                n_approx=n_approx,
+            )
         correction = 2 / model
         new_spec = copy.deepcopy(self)
         new_spec.power *= correction
