@@ -222,9 +222,12 @@ Pass the dead time and the frequencies to use it::
 For a per-segment matrix (below), pass ``freq=matrix.freq[:, None]`` so that it
 broadcasts against an :math:`f_\mathrm{live}` per segment. ``bin_time`` selects the
 response aliased onto the grid of a binned light curve, the same folding that turns
-the Vikhlinin noise level into the Zhang et al. 1995 one; it is the right choice
-only for a signal with power up to the Nyquist frequency, and a red signal is better
-served by the default, unbinned response.
+the Vikhlinin noise level into the Zhang et al. 1995 one. Leave it at its default,
+``None``, whether the spectra come from the FFT or from the NUFFT. The matrix holds
+the source signal only, with no Poisson noise, and a signal below the Nyquist
+frequency is not folded by the binning. In simulations with 1/512 s bins and a dead
+time of 2.5 ms, ``bin_time=dt`` biased the unmixed band powers by about 20% and the
+lags by 0.05 rad at 156 Hz, while the default was correct for both Fourier methods.
 
 Variable sources: one matrix per segment
 ========================================
