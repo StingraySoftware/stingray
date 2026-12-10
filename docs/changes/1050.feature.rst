@@ -1,0 +1,5 @@
+Dead time mixes the energy bands of a detector, creating a spurious coherence, suppressing a real one and stretching time lags; this can now be corrected:
+
+- New module ``stingray.deadtime.crosstalk``, which builds a cross-spectral matrix free of Poisson noise by crossing two detectors (``cross_module_cross_spectral_matrix``, or ``dynamical_cross_module_cross_spectral_matrix`` segment by segment for variable sources) and undoes the mixing (``unmix_cross_spectral_matrix``, ``unmix_amplitudes``, ``unmix_band_amplitude``, ``coherence_from_cross_spectral_matrix``, ``cross_module_lag_errors``).
+- ``AveragedCrossspectrum.raw_coherence`` and ``intrinsic_coherence`` accept a frequency-dependent Poisson noise level (``power1_noise``, ``power2_noise``).
+- ``DynamicalCrossspectrum`` and ``DynamicalPowerspectrum`` accept ``silent``.
