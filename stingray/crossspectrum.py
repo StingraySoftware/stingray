@@ -14,7 +14,7 @@ from .events import EventList
 from .gti import cross_two_gtis, time_intervals_from_gtis
 from .lightcurve import Lightcurve
 from .fourier import avg_cs_from_iterables, error_on_averaged_cross_spectrum
-from .fourier import avg_cs_from_timeseries, poisson_level
+from .fourier import avg_cs_from_timeseries, poisson_level, FT_METHODS
 from .fourier import normalize_periodograms
 from .fourier import get_flux_iterable_from_segments
 from .fourier import get_rms_from_unnorm_periodogram
@@ -410,6 +410,16 @@ class Crossspectrum(StingrayObject):
         the docs for ``CovarianceSpectrum``). This will generally be false in a
         single cross spectrum.
 
+    ft_method : str, default "fft"
+        How to Fourier-transform each segment. "fft" bins the events (or uses
+        the light curve as it is) and uses the FFT; "nufft" uses the non-uniform
+        FFT of the unbinned events, which requires the optional ``finufft``
+        package. Only available for :class:`EventList` inputs.
+        Not available yet for :class:`~stingray.DynamicalPowerspectrum`,
+        :class:`~stingray.DynamicalCrossspectrum` or the variability spectra in
+        ``stingray.varenergyspectrum`` (e.g. :class:`~stingray.varenergyspectrum.LagSpectrum`,
+        :class:`~stingray.varenergyspectrum.RmsSpectrum`), which always bin the events.
+
     Attributes
     ----------
     freq: numpy.ndarray
@@ -444,6 +454,10 @@ class Crossspectrum(StingrayObject):
     nphots2: float
         The total number of photons in light curve 2
 
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
+
     """
 
     main_array_attr = "freq"
@@ -462,6 +476,7 @@ class Crossspectrum(StingrayObject):
         skip_checks=False,
         save_all=False,
         channels_overlap=False,
+        ft_method="fft",
     ):
         self._type = None
         self.channels_overlap = channels_overlap
@@ -496,6 +511,7 @@ class Crossspectrum(StingrayObject):
             fullspec=fullspec,
             gti=gti,
             save_all=save_all,
+            ft_method=ft_method,
         )
 
     def initial_checks(
@@ -1191,6 +1207,7 @@ class Crossspectrum(StingrayObject):
         fullspec=False,
         use_common_mean=True,
         channels_overlap=False,
+        ft_method="fft",
     ):
         """Calculate AveragedCrossspectrum from two arrays of event times.
 
@@ -1237,6 +1254,10 @@ class Crossspectrum(StingrayObject):
             This happens, for example, when calculating covariance spectra (see, e.g.,
             the docs for ``CovarianceSpectrum``). This will generally be false in a
             single cross spectrum.
+        ft_method : str, default "fft"
+            How to Fourier-transform each segment. "fft" bins the events and uses
+            the FFT; "nufft" uses the non-uniform FFT of the unbinned events, which
+            requires the optional ``finufft`` package.
         """
 
         return crossspectrum_from_time_array(
@@ -1251,6 +1272,7 @@ class Crossspectrum(StingrayObject):
             fullspec=fullspec,
             use_common_mean=use_common_mean,
             channels_overlap=channels_overlap,
+            ft_method=ft_method,
         )
 
     @staticmethod
@@ -1266,6 +1288,7 @@ class Crossspectrum(StingrayObject):
         use_common_mean=True,
         gti=None,
         channels_overlap=False,
+        ft_method="fft",
     ):
         """Calculate AveragedCrossspectrum from two event lists
 
@@ -1312,6 +1335,10 @@ class Crossspectrum(StingrayObject):
             This happens, for example, when calculating covariance spectra (see, e.g.,
             the docs for ``CovarianceSpectrum``). This will generally be false in a
             single cross spectrum.
+        ft_method : str, default "fft"
+            How to Fourier-transform each segment. "fft" bins the events and uses
+            the FFT; "nufft" uses the non-uniform FFT of the unbinned events, which
+            requires the optional ``finufft`` package.
         """
 
         return crossspectrum_from_events(
@@ -1326,6 +1353,7 @@ class Crossspectrum(StingrayObject):
             use_common_mean=use_common_mean,
             gti=gti,
             channels_overlap=channels_overlap,
+            ft_method=ft_method,
         )
 
     @staticmethod
@@ -1565,6 +1593,7 @@ class Crossspectrum(StingrayObject):
         gti=None,
         use_common_mean=True,
         save_all=False,
+        ft_method="fft",
     ):
         """Initialize the class, trying to understand the input types.
 
@@ -1573,6 +1602,11 @@ class Crossspectrum(StingrayObject):
         ``crossspectrum_from_XXXX`` function, and initialize ``self`` with
         the correct attributes.
         """
+        # ft_method is checked here, because the light curve routes do not pass it on
+        if ft_method not in FT_METHODS:
+            raise ValueError(f"Unknown ft_method: {ft_method}. Use one of {FT_METHODS}")
+        if ft_method == "nufft" and not isinstance(data1, EventList):
+            raise ValueError("ft_method='nufft' is only available for event data")
         if segment_size is None and isinstance(data1, StingrayObject):
             common_gti = cross_two_gtis(data1.gti, data2.gti)
             data1.gti = common_gti
@@ -1608,6 +1642,7 @@ class Crossspectrum(StingrayObject):
                 gti=gti,
                 save_all=save_all,
                 channels_overlap=self.channels_overlap,
+                ft_method=ft_method,
             )
         elif isinstance(data1, Lightcurve):
             spec = crossspectrum_from_lightcurve(
@@ -1664,6 +1699,7 @@ class Crossspectrum(StingrayObject):
         self.n = None
         self.fullspec = None
         self.k = 1
+        self.ft_method = "fft"
         return
 
     def deadtime_correct(
@@ -1707,12 +1743,27 @@ class Crossspectrum(StingrayObject):
         -------
         spectrum: :class:`~stingray.Crossspectrum` or derivative.
             The dead-time corrected spectrum.
+
+        Raises
+        ------
+        NotImplementedError
+            If the dead time is paralyzable, or if the spectrum was calculated
+            with ``ft_method="nufft"``
         """
         # I put it here to avoid circular imports
         from stingray.deadtime import non_paralyzable_dead_time_model
 
         if paralyzable:
             raise NotImplementedError("Paralyzable dead time correction is not implemented yet.")
+
+        # The Zhang et al. (2015) model assumes events binned in bins of width dt,
+        # which is not the case for the NUFFT. getattr, for spectra pickled before
+        # ft_method was recorded, which were all calculated with the FFT
+        if getattr(self, "ft_method", "fft") == "nufft":
+            raise NotImplementedError(
+                "The dead time correction is not implemented yet for spectra calculated "
+                "with ft_method='nufft': the Zhang et al. (2015) model assumes binned events."
+            )
 
         model = non_paralyzable_dead_time_model(
             self.freq,
@@ -1889,6 +1940,16 @@ class AveragedCrossspectrum(Crossspectrum):
         the docs for ``CovarianceSpectrum``). This will generally be false in a
         single cross spectrum.
 
+    ft_method : str, default "fft"
+        How to Fourier-transform each segment. "fft" bins the events (or uses
+        the light curve as it is) and uses the FFT; "nufft" uses the non-uniform
+        FFT of the unbinned events, which requires the optional ``finufft``
+        package. Only available for :class:`EventList` inputs.
+        Not available yet for :class:`~stingray.DynamicalPowerspectrum`,
+        :class:`~stingray.DynamicalCrossspectrum` or the variability spectra in
+        ``stingray.varenergyspectrum`` (e.g. :class:`~stingray.varenergyspectrum.LagSpectrum`,
+        :class:`~stingray.varenergyspectrum.RmsSpectrum`), which always bin the events.
+
     Attributes
     ----------
     freq: numpy.ndarray
@@ -1922,6 +1983,10 @@ class AveragedCrossspectrum(Crossspectrum):
 
     gti: [[gti0_0, gti0_1], [gti1_0, gti1_1], ...]
         Good Time intervals.
+
+    ft_method: str
+        How the spectrum was calculated: "fft" if the events were binned (or
+        the input was a light curve), "nufft" if they were not.
     """
 
     type = "crossspectrum"
@@ -1942,6 +2007,7 @@ class AveragedCrossspectrum(Crossspectrum):
         use_common_mean=True,
         skip_checks=False,
         channels_overlap=False,
+        ft_method="fft",
     ):
         self._type = None
 
@@ -1994,6 +2060,7 @@ class AveragedCrossspectrum(Crossspectrum):
             fullspec=fullspec,
             use_common_mean=use_common_mean,
             save_all=save_all,
+            ft_method=ft_method,
         )
 
     def initial_checks(self, data1, segment_size=None, **kwargs):
@@ -2815,6 +2882,7 @@ def crossspectrum_from_time_array(
     use_common_mean=True,
     save_all=False,
     channels_overlap=False,
+    ft_method="fft",
 ):
     """Calculate AveragedCrossspectrum from two arrays of event times.
 
@@ -2857,6 +2925,10 @@ def crossspectrum_from_time_array(
         This happens, for example, when calculating covariance spectra (see, e.g.,
         the docs for ``CovarianceSpectrum``). This will generally be false in a
         single cross spectrum.
+    ft_method : str, default "fft"
+        How to Fourier-transform each segment. "fft" bins the events and uses
+        the FFT; "nufft" uses the non-uniform FFT of the unbinned events, which
+        requires the optional ``finufft`` package.
 
     Returns
     -------
@@ -2879,6 +2951,7 @@ def crossspectrum_from_time_array(
         power_type=power_type,
         return_auxil=True,
         return_subcs=save_all,
+        ft_method=ft_method,
     )
 
     return _create_crossspectrum_from_result_table(
@@ -2899,6 +2972,7 @@ def crossspectrum_from_events(
     gti=None,
     save_all=False,
     channels_overlap=False,
+    ft_method="fft",
 ):
     """Calculate AveragedCrossspectrum from two event lists
 
@@ -2941,6 +3015,10 @@ def crossspectrum_from_events(
         This happens, for example, when calculating covariance spectra (see, e.g.,
         the docs for ``CovarianceSpectrum``). This will generally be false in a
         single cross spectrum.
+    ft_method : str, default "fft"
+        How to Fourier-transform each segment. "fft" bins the events and uses
+        the FFT; "nufft" uses the non-uniform FFT of the unbinned events, which
+        requires the optional ``finufft`` package.
 
     Returns
     -------
@@ -2966,6 +3044,7 @@ def crossspectrum_from_events(
         use_common_mean=use_common_mean,
         save_all=save_all,
         channels_overlap=channels_overlap,
+        ft_method=ft_method,
     )
 
 

@@ -13,6 +13,7 @@ HEAVY = [
     "scipy.optimize",
     "astropy.table",
     "h5py",
+    "finufft",
 ]
 
 

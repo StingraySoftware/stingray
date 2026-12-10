@@ -1,0 +1,4 @@
+Added the non-uniform FFT method for calculating the powerspectrum and crossspectrum,
+as well as the averaged powerspectrum and averaged crossspectrum.
+Dynamical powerspectra and variability spectra cannot yet use the non-uniform FFT.
+This method relies on the `finufft` package.

@@ -2,6 +2,7 @@ import numbers
 import os
 import re
 import copy
+import importlib.util
 import random
 import string
 import sys
@@ -42,6 +43,46 @@ except ImportError:
     from numpy.fft import ifft, fft, fftfreq, fftn, ifftn, fftshift, fft2, ifftshift, rfft, rfftfreq
 
     HAS_PYFFTW = False
+
+# finufft is optional; it is needed for the unbinned NUFFT of event data.
+HAS_FINUFFT = importlib.util.find_spec("finufft") is not None
+
+
+def nufft(x, c, n_modes, eps=1e-9):
+    """Type-1 NUFFT with the same conventions as numpy ``fft``.
+
+    Calculates :math:`F_k = \\sum_j c_j \\exp(-i k x_j)` with ``finufft``.
+    ``isign=-1`` gives the same sign convention as ``fft``, and
+    ``modeord=1`` the same order of the output frequencies
+    (``0, 1, ..., -2, -1``).
+
+    Parameters
+    ----------
+    x : float `np.array`
+        Non-uniform points, in radians (e.g. :math:`2\\pi t_j / T`)
+    c : complex `np.array`
+        Strengths (weights) of the points
+    n_modes : int
+        Number of Fourier modes to calculate
+
+    Other Parameters
+    ----------------
+    eps : float, default 1e-9
+        Requested relative precision
+
+    Returns
+    -------
+    ft : complex `np.array`
+        The Fourier amplitudes, in the same order as the output of ``fft``
+
+    Raises
+    ------
+    ImportError
+        If ``finufft`` is not installed
+    """
+    from finufft import nufft1d1
+
+    return nufft1d1(x, c, n_modes, eps=eps, isign=-1, modeord=1)
 
 
 # If numba is installed, import jit. Otherwise, define an empty decorator with
@@ -1224,7 +1265,7 @@ def _als(y, lam, p, niter=10):
 
 
 def fix_segment_size_to_integer_samples(segment_size, dt, tolerance=0.01):
-    """Fix segment size to an integer number of bins.
+    """Fix segment size to an integer number of time bins (in the light curve).
 
     In the most common case, it will be reduced to an integer number of bins,
     approximating to the lower integer. However, when it is close to the next

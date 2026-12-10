@@ -33,6 +33,7 @@ Powerspectra
    :maxdepth: 2
 
    notebooks/Powerspectrum/Powerspectrum_tutorial.ipynb
+   ft_method
 
 Dynamical Power Spectra
 -----------------------
@@ -50,6 +51,9 @@ Cross Spectra
    :maxdepth: 2
 
    notebooks/Crossspectrum/Crossspectrum_tutorial.ipynb
+
+For event data, the choice between the FFT and the NUFFT is discussed in
+:doc:`ft_method`.
 
 Cross- and Autocorrelations
 ---------------------------
