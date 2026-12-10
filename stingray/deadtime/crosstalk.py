@@ -293,8 +293,12 @@ def deadtime_mixing_matrix(
         pass ``freq[:, None]``.
     bin_time : float, default None
         If given with ``dead_time``, use the response aliased onto the grid of a light
-        curve binned at ``bin_time``, which applies to a signal with power up to the
-        Nyquist frequency. A red signal is better served by the unbinned response.
+        curve binned at ``bin_time``, which applies only to a signal whose power is flat
+        up to and beyond the Nyquist frequency. Leave it at None for a real source,
+        whether the spectra come from the FFT or from the NUFFT: the matrix holds no
+        Poisson noise, and a signal below the Nyquist frequency is not aliased. With
+        bins of 0.8 dead times, ``bin_time`` biased the unmixed band powers of a
+        simulated signal by ~20%.
 
     Returns
     -------
