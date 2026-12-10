@@ -120,13 +120,18 @@ def test_non_paralyzable_model_fail_bad_rate():
         non_paralyzable_dead_time_model(np.arange(10), 2.5e-3, rate=300, background_rate=300)
 
 
+def test_non_paralyzable_model_fail_rate_equal_to_inverse_dead_time():
+    """A combined rate of exactly 1 / deadtime used to divide by zero instead of failing."""
+    with pytest.raises(ValueError, match="larger than the inverse"):
+        non_paralyzable_dead_time_model(np.arange(10), 2.5e-3, rate=300, background_rate=100)
+
+
 @pytest.mark.skipif("not HAS_NUMBA")
 def test_non_paralyzable_model_restricted_band():
     """The model on a restricted band must agree with the full grid sliced to it.
 
     The Zhang grid always spans 0 to the Nyquist frequency of ``bin_time``, so its
-    resolution has to be derived from ``bin_time`` and the spacing of the requested
-    frequencies. Deriving it from ``max(freqs)`` instead gives a 25% error here.
+    resolution has to be derived from ``bin_time`` alone. Deriving it from ``max(freqs)`` instead gives a 25% error here.
     """
     bin_time = 1 / 2048
     deadtime = 2.5e-3

@@ -120,6 +120,17 @@ def r_det(td, r_i):
     return 1.0 / (tau + td)
 
 
+def _default_n_alias(bin_time, dead_time):
+    r"""Number of folds on each side needed by :func:`_alias_sum`.
+
+    The folds are ``1 / bin_time`` apart, and the terms only fall as :math:`m^{-3}` once
+    they are past a few times ``1 / dead_time``, i.e. for :math:`m \gg` ``bin_time /
+    dead_time``. Ten times that, with a floor of 100, keeps the error on the dead-time
+    part of the noise below :math:`3 \times 10^{-6}` from 0.25 to 400 bins per dead time.
+    """
+    return max(100, int(np.ceil(10 * bin_time / dead_time)))
+
+
 def _alias_sum(func, freqs, bin_time, n_alias):
     r"""Fold ``func`` onto the frequency grid of a light curve binned at ``bin_time``.
 
@@ -134,7 +145,7 @@ def _alias_sum(func, freqs, bin_time, n_alias):
     return out
 
 
-def deadtime_response(freqs, dead_time, bin_time=None, n_alias=100):
+def deadtime_response(freqs, dead_time, bin_time=None, n_alias=None):
     r"""Frequency response of a non-paralyzable detector's live time to the count rate.
 
     The detector is dead after each event for ``dead_time``, so the live time at a given
@@ -166,9 +177,10 @@ def deadtime_response(freqs, dead_time, bin_time=None, n_alias=100):
         the same aliasing that turns the unbinned noise model into the Zhang et al. 1995
         one. A red signal has little power near Nyquist and is better described by the
         unbinned response.
-    n_alias : int, default 100
+    n_alias : int, default None
         Number of folds on each side used for the binned response. The terms fall as
-        :math:`m^{-3}`, so the default is far more than enough.
+        :math:`m^{-3}` only past :math:`m \approx` ``bin_time / dead_time``, so if None it
+        is ``max(100, ceil(10 * bin_time / dead_time))``.
 
     Returns
     -------
@@ -188,11 +200,13 @@ def deadtime_response(freqs, dead_time, bin_time=None, n_alias=100):
 
     if bin_time is None:
         return unbinned(freqs)
+    if n_alias is None:
+        n_alias = _default_n_alias(bin_time, dead_time)
     return _alias_sum(unbinned, freqs, bin_time, n_alias)
 
 
 def vikhlinin_dead_time_model(
-    freqs, dead_time, rate, bin_time=None, background_rate=0.0, n_alias=100
+    freqs, dead_time, rate, bin_time=None, background_rate=0.0, n_alias=None
 ):
     r"""Dead-time-modified Poisson noise level, after Vikhlinin et al. 1994.
 
@@ -214,9 +228,9 @@ def vikhlinin_dead_time_model(
         \qquad f_m = f + m/t_b,
 
     which reproduces :func:`non_paralyzable_dead_time_model` (Zhang et al. 1995) to a
-    few parts in a thousand, at a fraction of the cost and with no truncated sum to
-    converge: the Zhang model with too small a ``limit_k`` is wrong when there are many
-    bins per dead time, this one is not.
+    few parts in a thousand, at a fraction of the cost. The number of folds is set from
+    the binning, so unlike the Zhang model with too small a ``limit_k`` it stays right
+    when there are many bins per dead time.
 
     Parameters
     ----------
@@ -234,8 +248,9 @@ def vikhlinin_dead_time_model(
     background_rate : float, default 0
         Detected background count rate, which causes dead time but is not part of the
         source; handled as in :func:`non_paralyzable_dead_time_model`.
-    n_alias : int, default 100
-        Number of folds on each side used for the binned model.
+    n_alias : int, default None
+        Number of folds on each side used for the binned model. If None,
+        ``max(100, ceil(10 * bin_time / dead_time))``, as in :func:`deadtime_response`.
 
     Returns
     -------
@@ -249,10 +264,11 @@ def vikhlinin_dead_time_model(
     True
     """
     total = rate + background_rate
-    if total > 1 / dead_time:
+    if total >= 1 / dead_time:
         raise ValueError(
             "The sum of the source and background count rates is larger than the inverse "
-            "of the dead time. This is not a physical situation. Please check your input."
+            "of the dead time, or equal to it. This is not a physical situation. Please "
+            "check your input."
         )
     w = total * dead_time / (1 - total * dead_time)
     freqs = np.asanyarray(freqs, dtype=float)
@@ -263,8 +279,11 @@ def vikhlinin_dead_time_model(
     if bin_time is None:
         power = unbinned(freqs)
     else:
+        if n_alias is None:
+            n_alias = _default_n_alias(bin_time, dead_time)
         # The bin windows sum to one over all folds, so folding P - 2 rather than P
-        # leaves the flat part exact and makes the sum converge as m^-3.
+        # leaves the flat part exact and makes the sum converge as m^-3 once the folds
+        # are well past 1 / dead_time.
         power = 2 + _alias_sum(lambda f: unbinned(f) - 2, freqs, bin_time, n_alias)
 
     if background_rate > 0:
@@ -725,10 +744,11 @@ def non_paralyzable_dead_time_model(
     power : array of floats
         Power spectrum
     """
-    if rate + background_rate > 1 / dead_time:
+    if rate + background_rate >= 1 / dead_time:
         raise ValueError(
             "The sum of the source and background count rates is larger than the inverse "
-            "of the dead time. This is not a physical situation. Please check your input."
+            "of the dead time, or equal to it. This is not a physical situation. Please "
+            "check your input."
         )
 
     if bin_time is None:

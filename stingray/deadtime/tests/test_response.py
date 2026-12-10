@@ -62,7 +62,21 @@ def test_binned_vikhlinin_model_matches_zhang(bins_per_dead_time):
     assert np.allclose(model, zhang[1:], rtol=3e-3)
 
 
-def test_vikhlinin_model_rejects_an_impossible_rate():
-    """A detected rate above 1/td cannot come out of a non-paralyzable detector."""
+@pytest.mark.parametrize("rate,background_rate", [(300, 300), (1 / DEAD_TIME, 0)])
+def test_vikhlinin_model_rejects_an_impossible_rate(rate, background_rate):
+    """A detected rate of 1/td or above cannot come out of a non-paralyzable detector;
+    exactly 1/td used to divide by zero instead."""
     with pytest.raises(ValueError, match="inverse of the dead time"):
-        vikhlinin_dead_time_model(np.arange(1, 10.0), DEAD_TIME, 300, background_rate=300)
+        vikhlinin_dead_time_model(
+            np.arange(1, 10.0), DEAD_TIME, rate, background_rate=background_rate
+        )
+
+
+def test_binned_vikhlinin_model_converges_for_coarse_bins():
+    """With 400 bins per dead time the folds must reach well past 1/td; a fixed 100
+    folds stopped at 100 Hz and gave a level 10% too high."""
+    kwargs = dict(bin_time=400 * DEAD_TIME)
+    default = vikhlinin_dead_time_model([0.49], DEAD_TIME, 360.0, **kwargs)
+    converged = vikhlinin_dead_time_model([0.49], DEAD_TIME, 360.0, n_alias=10000, **kwargs)
+
+    assert default[0] == pytest.approx(converged[0], rel=1e-4)
