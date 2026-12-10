@@ -2143,6 +2143,8 @@ class TestCrossspectrumNufft(object):
         }
         with pytest.raises(ValueError, match=match):
             make[kind]()
+
+
 def _two_bands_two_detectors(rng, length, dt, rate, coherence, phase, rms, hwhm):
     """Light curves of two bands seen by two detectors, with a known intrinsic coherence.
 
