@@ -118,3 +118,81 @@ def test_non_paralyzable_model_fail_bad_rate():
         match="The sum of the source and background count rates is larger than the inverse",
     ):
         non_paralyzable_dead_time_model(np.arange(10), 2.5e-3, rate=300, background_rate=300)
+
+
+def test_non_paralyzable_model_fail_rate_equal_to_inverse_dead_time():
+    """A combined rate of exactly 1 / deadtime used to divide by zero instead of failing."""
+    with pytest.raises(ValueError, match="larger than the inverse"):
+        non_paralyzable_dead_time_model(np.arange(10), 2.5e-3, rate=300, background_rate=100)
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+def test_non_paralyzable_model_restricted_band():
+    """The model on a restricted band must agree with the full grid sliced to it.
+
+    The Zhang grid always spans 0 to the Nyquist frequency of ``bin_time``, so its
+    resolution has to be derived from ``bin_time`` alone. Deriving it from ``max(freqs)`` instead gives a 25% error here.
+    """
+    bin_time = 1 / 2048
+    deadtime = 2.5e-3
+    rate = 200.0
+
+    full = np.fft.rfftfreq(8192, bin_time)[1:]
+    band = (full >= 0.5) & (full <= 10.0)
+
+    on_full = non_paralyzable_dead_time_model(full, deadtime, rate, bin_time=bin_time)[band]
+    on_band = non_paralyzable_dead_time_model(full[band], deadtime, rate, bin_time=bin_time)
+
+    assert np.allclose(on_band, on_full, rtol=0.01)
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+@pytest.mark.parametrize("f_live", [0.75, 0.5, 0.25])
+def test_non_paralyzable_model_adaptive_limit_k(f_live):
+    """The ``limit_k=None`` default must be converged across the live time grid.
+
+    The number of inner-sum terms needed grows as the live time falls, so the default
+    is derived from the rate; here it is checked against a large fixed ``limit_k``.
+    """
+    bin_time = 1 / 2048
+    deadtime = 2.5e-3
+    rate = (1 - f_live) / deadtime
+    freqs = np.fft.rfftfreq(2048, bin_time)[1:]
+
+    kwargs = dict(bin_time=bin_time, n_approx=256)
+    reference = non_paralyzable_dead_time_model(freqs, deadtime, rate, limit_k=200, **kwargs)
+    default = non_paralyzable_dead_time_model(freqs, deadtime, rate, **kwargs)
+
+    assert np.allclose(default, reference, rtol=0.001)
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+def test_non_paralyzable_model_limit_k_capped():
+    """At very low live time the adaptive ``limit_k`` is capped, with a warning.
+
+    The model does not converge there whatever ``limit_k`` is, so an uncapped
+    rate-derived value would only make the call slow for nothing.
+    """
+    with pytest.warns(UserWarning, match="does not converge"):
+        non_paralyzable_dead_time_model(
+            np.arange(1, 10.0), 2.5e-3, 395.0, bin_time=1 / 2048, n_approx=16
+        )
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+@pytest.mark.parametrize("bins_per_dead_time", [5, 41, 164])
+def test_default_limit_k_follows_the_bin_time(bins_per_dead_time):
+    """The dead-time correlations span a fixed *time*, so the number of inner-sum terms
+    grows as dead_time / bin_time. Whatever the binning, the low-frequency level must be
+    2 f_live^2; a limit_k from the live time alone was 2.5x too high at 164 bins."""
+    deadtime = 2.5e-3
+    rate = 200.0
+    f_live = 1 - rate * deadtime
+    bin_time = deadtime / bins_per_dead_time
+
+    level = non_paralyzable_dead_time_model(np.array([1.0]), deadtime, rate, bin_time=bin_time)
+    # A long grid: Zhang's (N - k)/N weights bias a short one by 2% at 164 bins per td.
+    _, zhang = pds_model_zhang(65536, rate, deadtime, bin_time, rate_is_incident=False)
+
+    assert level[0] == pytest.approx(2 * f_live**2, rel=0.01)
+    assert zhang[1] == pytest.approx(2 * f_live**2, rel=0.01)

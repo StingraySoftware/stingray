@@ -2103,17 +2103,19 @@ class TestCrossspectrumNufft(object):
         assert Crossspectrum().ft_method == "fft"
 
     @pytest.mark.skipif("not HAS_FINUFFT")
-    def test_deadtime_correct_refuses_nufft(self):
-        """The Zhang et al. (2015) dead time model assumes events binned in bins
-        of width dt, so for a spectrum calculated with ft_method="nufft" its
-        correction would be wrong. One entry point is enough: they all record
-        ft_method (see test_spectrum_records_nufft)."""
+    def test_deadtime_correct_nufft_is_unbinned(self):
+        """A NUFFT cross spectrum is corrected with the unbinned Vikhlinin model, not
+        the binned Zhang one, since its events were never binned. Whether that model
+        flattens the noise is checked on power spectra, in test_powerspectrum.py."""
+        from stingray.deadtime.model import vikhlinin_dead_time_model
+
         ev1, ev2 = (EventList(t, gti=self.gti) for t in self.random_times)
         spec = AveragedCrossspectrum(
             ev1, ev2, self.segment_size, dt=self.dt, silent=True, ft_method="nufft"
         )
-        with pytest.raises(NotImplementedError, match="ft_method='nufft'"):
-            spec.deadtime_correct(dead_time=2.5e-3, rate=100)
+        corrected = spec.deadtime_correct(dead_time=2.5e-3, rate=100)
+        expected = 2 / vikhlinin_dead_time_model(spec.freq, 2.5e-3, 100)
+        assert np.allclose(corrected.power / spec.power, expected)
 
     @pytest.mark.parametrize("entry_point", entry_points)
     def test_unknown_ft_method_fails(self, entry_point):

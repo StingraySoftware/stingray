@@ -23,6 +23,8 @@ __all__ = [
     "r_in",
     "pds_model_zhang",
     "non_paralyzable_dead_time_model",
+    "deadtime_response",
+    "vikhlinin_dead_time_model",
     "check_A",
     "check_B",
     "e_m_x_x_over_factorial",
@@ -116,6 +118,177 @@ def r_det(td, r_i):
     """
     tau = 1 / r_i
     return 1.0 / (tau + td)
+
+
+def _default_n_alias(bin_time, dead_time):
+    r"""Number of folds on each side needed by :func:`_alias_sum`.
+
+    The folds are ``1 / bin_time`` apart, and the terms only fall as :math:`m^{-3}` once
+    they are past a few times ``1 / dead_time``, i.e. for :math:`m \gg` ``bin_time /
+    dead_time``. Ten times that, with a floor of 100, keeps the error on the dead-time
+    part of the noise below :math:`3 \times 10^{-6}` from 0.25 to 400 bins per dead time.
+    """
+    return max(100, int(np.ceil(10 * bin_time / dead_time)))
+
+
+def _alias_sum(func, freqs, bin_time, n_alias):
+    r"""Fold ``func`` onto the frequency grid of a light curve binned at ``bin_time``.
+
+    Returns :math:`\sum_m F(f_m)\,{\rm sinc}^2(f_m t_b)` with :math:`f_m = f + m/t_b`,
+    :math:`|m| \le` ``n_alias``: binning multiplies the Fourier transform by the bin
+    window and sampling folds every frequency onto the grid below Nyquist.
+    """
+    out = 0.0
+    for m in range(-n_alias, n_alias + 1):
+        shifted = freqs + m / bin_time
+        out = out + func(shifted) * np.sinc(shifted * bin_time) ** 2
+    return out
+
+
+def deadtime_response(freqs, dead_time, bin_time=None, n_alias=None):
+    r"""Frequency response of a non-paralyzable detector's live time to the count rate.
+
+    The detector is dead after each event for ``dead_time``, so the live time at a given
+    moment responds to the count rate averaged over the preceding dead time, not to the
+    instantaneous rate. The Fourier transform of that running mean is
+
+    .. math::
+
+        W(f) = e^{-i\pi f t_d}\,{\rm sinc}(f t_d),
+
+    with numpy's convention :math:`{\rm sinc}(x) = \sin(\pi x)/(\pi x)` and the sign of
+    numpy's forward FFT. :math:`W \to 1` well below :math:`1/(2\pi t_d)`, which is the
+    limit in which the live time follows the rate instantaneously. This is the response
+    of the Vikhlinin et al. 1994 noise model, see :func:`vikhlinin_dead_time_model`.
+
+    Parameters
+    ----------
+    freqs : float or `np.ndarray`
+        Frequencies, in Hz.
+    dead_time : float
+        Dead time, in s.
+
+    Other Parameters
+    ----------------
+    bin_time : float, default None
+        If given, the response seen on a light curve binned at ``bin_time``: the
+        unbinned response folded back below the Nyquist frequency, weighted by the bin
+        window, as it applies to a signal whose power is flat across the folds. This is
+        the same aliasing that turns the unbinned noise model into the Zhang et al. 1995
+        one. A red signal has little power near Nyquist and is better described by the
+        unbinned response.
+    n_alias : int, default None
+        Number of folds on each side used for the binned response. The terms fall as
+        :math:`m^{-3}` only past :math:`m \approx` ``bin_time / dead_time``, so if None it
+        is ``max(100, ceil(10 * bin_time / dead_time))``.
+
+    Returns
+    -------
+    response : complex or `np.ndarray`
+        :math:`W(f)`, with the shape of ``freqs``.
+
+    Examples
+    --------
+    >>> w = deadtime_response(np.array([0.0, 400.0]), 2.5e-3)
+    >>> bool(np.isclose(w[0], 1)), bool(np.isclose(w[1], 0))
+    (True, True)
+    """
+    freqs = np.asanyarray(freqs, dtype=float)
+
+    def unbinned(f):
+        return np.exp(-1j * np.pi * f * dead_time) * np.sinc(f * dead_time)
+
+    if bin_time is None:
+        return unbinned(freqs)
+    if n_alias is None:
+        n_alias = _default_n_alias(bin_time, dead_time)
+    return _alias_sum(unbinned, freqs, bin_time, n_alias)
+
+
+def vikhlinin_dead_time_model(
+    freqs, dead_time, rate, bin_time=None, background_rate=0.0, n_alias=None
+):
+    r"""Dead-time-modified Poisson noise level, after Vikhlinin et al. 1994.
+
+    For unbinned events from a non-paralyzable detector, in Leahy normalisation,
+
+    .. math::
+
+        P(f) = \frac{2}{|1 + w\,W(f)|^2},
+        \qquad w = r_{\rm in} t_d = \frac{1 - f_{\rm live}}{f_{\rm live}},
+
+    where :math:`W` is :func:`deadtime_response` and
+    :math:`f_{\rm live} = 1 - r_{\rm det} t_d`. At low frequency this is
+    :math:`2 f_{\rm live}^2`. With ``bin_time`` it is folded onto the grid of the binned
+    light curve,
+
+    .. math::
+
+        P_b(f) = 2 + \sum_m \left[P(f_m) - 2\right] {\rm sinc}^2(f_m t_b),
+        \qquad f_m = f + m/t_b,
+
+    which reproduces :func:`non_paralyzable_dead_time_model` (Zhang et al. 1995) to a
+    few parts in a thousand, at a fraction of the cost. The number of folds is set from
+    the binning, so unlike the Zhang model with too small a ``limit_k`` it stays right
+    when there are many bins per dead time.
+
+    Parameters
+    ----------
+    freqs : `np.ndarray`
+        Frequencies, in Hz.
+    dead_time : float
+        Dead time, in s.
+    rate : float
+        Detected source count rate.
+
+    Other Parameters
+    ----------------
+    bin_time : float, default None
+        Bin time of the light curve. If None, the model for unbinned events.
+    background_rate : float, default 0
+        Detected background count rate, which causes dead time but is not part of the
+        source; handled as in :func:`non_paralyzable_dead_time_model`.
+    n_alias : int, default None
+        Number of folds on each side used for the binned model. If None,
+        ``max(100, ceil(10 * bin_time / dead_time))``, as in :func:`deadtime_response`.
+
+    Returns
+    -------
+    power : `np.ndarray`
+        The Leahy-normalised noise level at ``freqs``.
+
+    Examples
+    --------
+    >>> p = vikhlinin_dead_time_model(np.array([1.0]), 2.5e-3, 200.0)
+    >>> bool(np.isclose(p[0], 2 * 0.5**2, rtol=1e-3))
+    True
+    """
+    total = rate + background_rate
+    if total >= 1 / dead_time:
+        raise ValueError(
+            "The sum of the source and background count rates is larger than the inverse "
+            "of the dead time, or equal to it. This is not a physical situation. Please "
+            "check your input."
+        )
+    w = total * dead_time / (1 - total * dead_time)
+    freqs = np.asanyarray(freqs, dtype=float)
+
+    def unbinned(f):
+        return 2 / np.abs(1 + w * deadtime_response(f, dead_time)) ** 2
+
+    if bin_time is None:
+        power = unbinned(freqs)
+    else:
+        if n_alias is None:
+            n_alias = _default_n_alias(bin_time, dead_time)
+        # The bin windows sum to one over all folds, so folding P - 2 rather than P
+        # leaves the flat part exact and makes the sum converge as m^-3 once the folds
+        # are well past 1 / dead_time.
+        power = 2 + _alias_sum(lambda f: unbinned(f) - 2, freqs, bin_time, n_alias)
+
+    if background_rate > 0:
+        power = (power - 2) * rate / total + 2
+    return power
 
 
 @njit()
@@ -416,21 +589,50 @@ def check_B(rate, td, tb, max_k=100, save_to=None, linthresh=0.000001, rate_is_i
 @njit(parallel=True)
 def _inner_loop_pds_zhang(N, tau, r0, td, tb, limit_k=60):
     """Calculate the power spectrum, as per Eq. 44 in Zhang+95."""
+    # B_k does not depend on the frequency: compute each term once, not once per
+    # frequency, which is 40-170x faster for an identical result.
+    kmax = min(N, limit_k)
+    b = np.zeros(max(kmax, 1))
+    for k in prange(kmax):
+        b[k] = _safe_B_single_k(k, r0, td, tb, tau, limit_k=limit_k)
+    b[0] = _safe_B_single_k(0, r0, td, tb, tau)
+
     P = np.zeros(N // 2)
     for j in prange(N // 2):
         eq8_sum = 0.0
 
-        for k in range(1, min(N, limit_k)):
-            Bk = _safe_B_single_k(k, r0, td, tb, tau, limit_k=limit_k)
+        for k in range(1, kmax):
+            eq8_sum += (N - k) / N * b[k] * np.cos(2 * np.pi * j * k / N)
 
-            eq8_sum += (N - k) / N * Bk * np.cos(2 * np.pi * j * k / N)
-
-        P[j] = _safe_B_single_k(0, r0, td, tb, tau) + eq8_sum
+        P[j] = b[0] + eq8_sum
 
     return P
 
 
-def pds_model_zhang(N, rate, td, tb, limit_k=60, rate_is_incident=True):
+def _default_limit_k(f_live, td, tb):
+    """Number of inner-sum terms the Zhang model needs, from the live time and binning.
+
+    The dead-time correlations span a fixed *time*, of order ``td / f_live``, while
+    ``limit_k`` counts *bins*, so the terms needed grow as ``td / tb``. Mapped over
+    ``td / tb`` from 1 to 164 and ``f_live`` from 0.9 to 0.125, the smallest ``limit_k``
+    within 0.1% of a converged reference at every frequency is ``c (td / tb) / f_live``
+    with ``c`` from 1.5 at ``f_live = 0.9`` to 6.2 at 0.125, the same at every bin time
+    from 5 bins per dead time upwards. ``c = 10`` clears that by 1.6 or better.
+
+    Below ``f_live = 0.03`` the sums stop converging at all -- the model can return
+    negative powers -- so no number of terms helps; warn and use the value for 0.03.
+    """
+    if f_live < 0.03:
+        warnings.warn(
+            f"The live time fraction implied by the detected rate is {f_live:.3g}. "
+            "The Zhang model does not converge there: its result is unreliable "
+            "whatever limit_k is used."
+        )
+        f_live = 0.03
+    return max(int(np.ceil(10 * max(td / tb, 1) / f_live)), 30)
+
+
+def pds_model_zhang(N, rate, td, tb, limit_k=None, rate_is_incident=True):
     """Calculate the dead-time-modified power spectrum.
 
     Parameters
@@ -446,9 +648,12 @@ def pds_model_zhang(N, rate, td, tb, limit_k=60, rate_is_incident=True):
 
     Other Parameters
     ----------------
-    limit_k : int
+    limit_k : int, default None
         Limit to this value the number of terms in the inner loops of
-        calculations. Check the plots returned by  the `check_B` and
+        calculations. If None, ``ceil(10 * max(td / tb, 1) / f_live)`` with a floor of
+        30: the terms needed grow with the number of bins per dead time and as the live
+        time fraction falls. It used to be a flat 60, which is 10% wrong at 41 bins per
+        dead time and a factor 2.5 at 164. Check the plots returned by the `check_B` and
         `check_A` functions to test that this number is adequate.
     rate_is_incident : bool, default True
         If True, the input rate is the incident count rate. If False, it is the
@@ -467,6 +672,9 @@ def pds_model_zhang(N, rate, td, tb, limit_k=60, rate_is_incident=True):
     else:
         r0 = rate
         tau = 1 / r_in(td, rate)
+
+    if limit_k is None:
+        limit_k = _default_limit_k(1 - r0 * td, td, tb)
 
     # Nph = N / tau
     logger.info("Calculating PDS model (update)")
@@ -489,7 +697,7 @@ def non_paralyzable_dead_time_model(
     dead_time,
     rate,
     bin_time=None,
-    limit_k=200,
+    limit_k=None,
     background_rate=0.0,
     n_approx=None,
 ):
@@ -508,34 +716,60 @@ def non_paralyzable_dead_time_model(
     ----------------
     bin_time : float
         Bin time of the light curve
-    limit_k : int, default 200
-        Limit to this value the number of terms in the inner loops of
-        calculations. Check the plots returned by  the `check_B` and
-        `check_A` functions to test that this number is adequate.
+    limit_k : int, default None
+        Limit to this value the number of terms in the inner loops of calculations. The
+        dead-time correlations span a fixed time, of order ``dead_time / f_live``, so the
+        number of terms needed grows with the number of bins per dead time and as the live
+        time fraction falls. If None, ``ceil(10 * max(dead_time / bin_time, 1) / f_live)``
+        is used, with a floor of 30, where ``f_live = 1 - (rate + background_rate) *
+        dead_time`` is the live time fraction implied by the detected rate. That clears the
+        measured requirement by a factor 1.6 or better from ``f_live = 0.9`` to 0.125 and
+        from 1 to 164 bins per dead time. Check the plots returned by the `check_B` and
+        `check_A` functions to test that the number is adequate.
     background_rate : float, default 0
         Detected background count rate. This is important to estimate when deadtime is given by the
         combination of the source counts and background counts (e.g. in an imaging X-ray detector).
     n_approx : int, default None
-        Number of bins to calculate the model power spectrum. If None, it will use the size of
-        the input frequency array. Relatively simple models (e.g., low count rates compared to
-        dead time) can use a smaller number of bins to speed up the calculation, and the final
-        power values will be interpolated.
+        Number of bins used to calculate the model power spectrum, which is then interpolated
+        onto ``freqs``. The model grid always spans 0 to ``0.5 / bin_time``, so this sets its
+        frequency resolution. If None, one bin per Hz is used, which is adequate because the
+        model is smooth on the scale of ``1 / dead_time``. Relatively simple models (e.g. low
+        count rates compared to dead time) can use a smaller number to speed up the
+        calculation. Note that the value does *not* depend on ``freqs``: the model of a given
+        detector is the same whether it is evaluated on a full Fourier grid or on a single
+        narrow band.
 
     Returns
     -------
     power : array of floats
         Power spectrum
     """
-    if rate + background_rate > 1 / dead_time:
+    if rate + background_rate >= 1 / dead_time:
         raise ValueError(
             "The sum of the source and background count rates is larger than the inverse "
-            "of the dead time. This is not a physical situation. Please check your input."
+            "of the dead time, or equal to it. This is not a physical situation. Please "
+            "check your input."
         )
 
     if bin_time is None:
         bin_time = 1 / (2 * max(freqs))
 
-    n_bins = n_approx if n_approx is not None else max(max(freqs), 10)
+    if limit_k is None:
+        f_live = 1 - (rate + background_rate) * dead_time
+        limit_k = _default_limit_k(f_live, dead_time, bin_time)
+
+    # The Zhang grid always spans 0 to the Nyquist frequency of ``bin_time``, so
+    # ``n_bins`` fixes the model's frequency resolution at ``0.5 / (bin_time * n_bins)``.
+    # It therefore has to be set by ``bin_time`` alone. Deriving it from ``max(freqs)``
+    # makes the resolution depend on *which* frequencies are asked for: on a band
+    # restricted to 0.5-10 Hz of a 1024 Hz grid it left ten model bins to span the
+    # whole 1024 Hz, a 25% error. One bin per Hz reproduces exactly what a full Fourier
+    # grid got before, because there ``max(freqs)`` *is* the Nyquist frequency, and the
+    # model is smooth on the scale of ``1 / dead_time``.
+    if n_approx is not None:
+        n_bins = n_approx
+    else:
+        n_bins = max(int(round(0.5 / bin_time)), 10)
 
     zh_f, zh_p = pds_model_zhang(
         int(n_bins) * 2,
