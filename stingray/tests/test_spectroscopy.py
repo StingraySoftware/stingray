@@ -290,6 +290,42 @@ def test_phase_lag_uses_reference_band_phase_difference():
     np.testing.assert_allclose(psi, reference_psi, atol=1e-7)
 
 
+def test_get_mean_phase_difference_multi_segment():
+    """get_mean_phase_difference averages across segments and returns avg_psi / n_seg."""
+    from stingray.crossspectrum import AveragedCrossspectrum
+
+    dt = 1 / 64
+    time = np.arange(256) * dt
+    phase = 2 * np.pi * 2 * time
+    lc1 = Lightcurve(time, 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 0.8), dt=dt)
+    lc2 = Lightcurve(time, 10 + np.cos(phase + 0.4) + 0.5 * np.cos(2 * phase + 1.4), dt=dt)
+    acs = AveragedCrossspectrum(lc1, lc2, segment_size=2.0, norm="none")
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    avg_psi, stddev = spec.get_mean_phase_difference(acs, model)
+
+    assert np.isfinite(avg_psi)
+    np.testing.assert_allclose(stddev, avg_psi / acs.m, atol=1e-12)
+
+
+def test_get_phase_lag_returns_three_scalars():
+    """get_phase_lag returns (cap_phi_1, cap_phi_2, avg_psi) matching get_mean_phase_difference."""
+    dt = 1 / 64
+    time = np.arange(128) * dt
+    phase = 2 * np.pi * 2 * time
+    lc1 = Lightcurve(time, 10 + np.cos(phase + 0.1) + 0.5 * np.cos(2 * phase + 0.5), dt=dt)
+    lc2 = Lightcurve(time, 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 0.9), dt=dt)
+    cs = Crossspectrum(lc1, lc2, norm="none")
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    avg_psi, _ = spec.get_mean_phase_difference(cs, model)
+    phi_1, phi_2, psi = spec.get_phase_lag(cs, model)
+
+    assert np.isfinite(phi_1)
+    assert np.isfinite(phi_2)
+    np.testing.assert_allclose(psi, avg_psi, atol=1e-12)
+
+
 def test_load_lc_fits():
     dt = 0.1
     n_seg = 5
