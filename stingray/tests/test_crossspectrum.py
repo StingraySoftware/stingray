@@ -1426,7 +1426,11 @@ class TestRoundTrip:
                 assert "h5py" in str(excinfo.value)
             return
         so.write(fname, fmt=fmt)
-        new_so = so.read(fname, fmt=fmt)
+        if fmt == "pickle":
+            with pytest.warns(UserWarning, match="Only read pickle files"):
+                new_so = so.read(fname, fmt=fmt)
+        else:
+            new_so = so.read(fname, fmt=fmt)
         os.unlink(fname)
 
         self._check_equal(so, new_so)

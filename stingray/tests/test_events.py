@@ -180,7 +180,8 @@ class TestEvents(object):
     def test_io_with_pickle(self):
         ev = EventList(self.time, mjdref=54000)
         ev.write("ev.pickle", fmt="pickle")
-        ev = ev.read("ev.pickle", fmt="pickle")
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            ev = ev.read("ev.pickle", fmt="pickle")
         assert np.allclose(ev.time, self.time)
         os.remove("ev.pickle")
 

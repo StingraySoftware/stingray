@@ -636,6 +636,11 @@ class StingrayObject(object):
             values should be stored as two columns of real numbers, whose names
             are of the format <variablename>.real and <variablename>.imag
 
+        .. warning::
+
+            Loading a pickle file can run arbitrary code. Only read pickle
+            files that you produced yourself with Stingray.
+
         Parameters
         ----------
         filename: str
@@ -654,6 +659,12 @@ class StingrayObject(object):
         if fmt is None:
             pass
         elif fmt.lower() == "pickle":
+            warnings.warn(
+                "Loading a pickle file can run arbitrary code. "
+                "Only read pickle files that you produced yourself with Stingray.",
+                UserWarning,
+                stacklevel=2,
+            )
             with open(filename, "rb") as fobj:
                 return pickle.load(fobj)
         elif fmt.lower() == "ascii":

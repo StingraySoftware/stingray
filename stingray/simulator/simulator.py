@@ -650,6 +650,11 @@ class Simulator(object):
         """
         Reads transfer function from a 'pickle' file.
 
+        .. warning::
+
+            Loading a pickle file can run arbitrary code. Only read pickle
+            files that you produced yourself with Stingray.
+
         Parameters
         ----------
         fmt : str
@@ -661,6 +666,12 @@ class Simulator(object):
             :class:`~stingray.simulator.transfer.TransferFunction` object
         """
         if fmt == "pickle":
+            warnings.warn(
+                "Loading a pickle file can run arbitrary code. "
+                "Only read pickle files that you produced yourself with Stingray.",
+                UserWarning,
+                stacklevel=2,
+            )
             with open(filename, "rb") as fobj:
                 return pickle.load(fobj)
 

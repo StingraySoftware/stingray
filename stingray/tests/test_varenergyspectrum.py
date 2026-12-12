@@ -567,7 +567,8 @@ class BaseTestIO(abc.ABC):
         fmt = "pickle"
         so = copy.deepcopy(self.sting_obj)
         so.write(f"dummy.{fmt}", fmt=fmt)
-        new_so = self.func.read(f"dummy.{fmt}", fmt=fmt)
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            new_so = self.func.read(f"dummy.{fmt}", fmt=fmt)
         os.unlink(f"dummy.{fmt}")
 
         assert so == new_so

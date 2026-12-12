@@ -1,0 +1,1 @@
+Emit a ``UserWarning`` whenever reading a pickle file via ``StingrayObject.read``, ``Simulator.read``, or ``TransferFunction.read``, advising users to only read pickle files they produced themselves with Stingray.

@@ -806,7 +806,8 @@ class TestBispectrumIO(object):
         fname = f"test_bispec.{fmt}"
         try:
             self.bs.write(fname, fmt=fmt)
-            back = AveragedBispectrum.read(fname, fmt=fmt)
+            with pytest.warns(UserWarning, match="Only read pickle files"):
+                back = AveragedBispectrum.read(fname, fmt=fmt)
             assert np.allclose(back.freq, self.bs.freq)
             assert np.allclose(np.nan_to_num(back.bispec), np.nan_to_num(self.bs.bispec))
         finally:

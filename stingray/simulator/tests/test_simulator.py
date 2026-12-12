@@ -960,7 +960,8 @@ class TestSimulator(object):
     def test_io(self):
         sim = Simulator(N=self.N, dt=self.dt, rms=self.rms, mean=self.mean)
         sim.write("sim.pickle")
-        sim = sim.read("sim.pickle")
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            sim = sim.read("sim.pickle")
         assert sim.N == self.N
         os.remove("sim.pickle")
 
