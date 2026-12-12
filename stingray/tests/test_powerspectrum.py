@@ -1505,8 +1505,9 @@ class TestRoundTrip:
         so = self.cs
         fname = f"dummy.{fmt}"
         so.write(fname, fmt=fmt)
-        new_so = so.read(fname, fmt=fmt)
-        # os.unlink(fname)
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            new_so = so.read(fname, fmt=fmt)
+        os.unlink(fname)
 
         self._check_equal(so, new_so)
 

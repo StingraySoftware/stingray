@@ -1281,7 +1281,8 @@ class TestLightcurve(object):
     def test_io_with_pickle(self):
         lc = Lightcurve(self.times, self.counts)
         lc.write("lc.pickle", fmt="pickle")
-        lc.read("lc.pickle", fmt="pickle")
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            lc.read("lc.pickle", fmt="pickle")
         assert np.allclose(lc.time, self.times)
         assert np.allclose(lc.counts, self.counts)
         assert np.allclose(lc.gti, self.gti)

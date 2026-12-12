@@ -74,7 +74,8 @@ class TestSimulator(object):
 
     def test_io_with_pickle(self):
         self.transfer.write("transfer.pickle", fmt="pickle")
-        tr = self.transfer.read("transfer.pickle", fmt="pickle")
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            tr = self.transfer.read("transfer.pickle", fmt="pickle")
         assert (tr.data == self.transfer.data).all()
         os.remove("transfer.pickle")
 

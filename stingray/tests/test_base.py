@@ -367,7 +367,8 @@ class TestStingrayObject:
         so.guefus = np.random.randint(0, 4, 3)
         so.panesapa = np.random.randint(5, 9, (6, 2))
         so.write(f"dummy.{fmt}", fmt=fmt)
-        new_so = DummyStingrayObj.read(f"dummy.{fmt}", fmt=fmt)
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            new_so = DummyStingrayObj.read(f"dummy.{fmt}", fmt=fmt)
         os.unlink(f"dummy.{fmt}")
 
         assert so == new_so
@@ -998,7 +999,8 @@ class TestStingrayTimeseries:
         so.guefus = np.random.randint(0, 4, 3)
         so.panesapa = np.random.randint(5, 9, (6, 2))
         so.write(f"dummy.{fmt}", fmt=fmt)
-        new_so = StingrayTimeseries.read(f"dummy.{fmt}", fmt=fmt)
+        with pytest.warns(UserWarning, match="Only read pickle files"):
+            new_so = StingrayTimeseries.read(f"dummy.{fmt}", fmt=fmt)
         os.unlink(f"dummy.{fmt}")
 
         assert so == new_so
