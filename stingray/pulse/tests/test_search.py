@@ -341,6 +341,25 @@ class TestAll(object):
         maxfdot = fdot.flatten()[np.argmax(stat)]
         assert np.allclose(maxfdot, 0.0, atol=0.1 / self.tseg)
 
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_search_expocorr_time_offset(self, search):
+        """Exposure-corrected searches give the same result if the event times and the
+        GTIs are shifted by the same amount, as happens with mission times."""
+        frequencies = np.arange(9.8, 9.99, 0.1 / self.tseg)
+        offset = 1000.0
+        with pytest.warns(UserWarning):
+            _, stat = search(self.event_times, frequencies, nbin=16, expocorr=True, gti=self.gti)
+        with pytest.warns(UserWarning):
+            _, stat_offset = search(
+                self.event_times + offset,
+                frequencies,
+                nbin=16,
+                expocorr=True,
+                gti=np.asanyarray(self.gti) + offset,
+            )
+        assert np.all(np.isfinite(stat_offset))
+        assert np.allclose(stat_offset, stat)
+
     def test_z_n_search_expocorr_fails(self):
         """Test pulse phase calculation, frequency only."""
         frequencies = np.arange(9.8, 9.99, 0.1 / self.tseg)
