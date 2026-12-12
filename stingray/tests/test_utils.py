@@ -381,6 +381,7 @@ class TestCreateWindow(object):
         ["uniform", "parzen", "hamming", "hanning", "triangular", "welch", "blackmann", "flat-top"],
     )
     def test_single_point_window(self, window_type):
+        """A window of length 1 is a single point of weight 1."""
         window = utils.create_window(1, window_type)
         assert np.allclose(window, [1])
 
@@ -390,21 +391,24 @@ class TestCreateWindow(object):
     )
     @pytest.mark.parametrize("N", [2, 3, 4, 6, 7, 8])
     def test_window_is_symmetric(self, window_type, N):
+        """Short and even length windows are symmetric."""
         window = utils.create_window(N, window_type)
         assert len(window) == N
         assert np.allclose(window, window[::-1])
 
     def test_parzen_window_short(self):
+        """A Parzen window of length 3 is zero at both ends."""
         window = utils.create_window(3, self.parzen_window)
         assert np.allclose(window, [0, 1, 0])
 
     def test_parzen_window_outer_lags(self):
-        # Points beyond half of the window use 2 * (1 - x) ** 3
+        """Points beyond half of the Parzen window use 2 * (1 - x) ** 3."""
         result = np.array([0, 2 / 27, 5 / 9, 1, 5 / 9, 2 / 27, 0])
         window = utils.create_window(7, self.parzen_window)
         assert np.allclose(window, result)
 
     def test_triangular_window_even(self):
+        """An even length triangular window is symmetric."""
         result = np.array([0.625, 0.875, 0.875, 0.625])
         window = utils.create_window(4, self.triangular_window)
         assert np.allclose(window, result)
