@@ -1,0 +1,1 @@
+Fix ``create_window`` returning an untapered Parzen window for three points, asymmetric Parzen and triangular windows for even lengths, and NaN for single point windows.
