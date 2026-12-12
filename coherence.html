@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Coherence and its uncertainty &#8212; stingray v2.3.3.dev393+g873bf30a3</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=2f27165c"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="The coherence and its uncertainty" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html" />
+    <link rel="prev" title="Fourier Amplitude Difference correction in Stingray" href="notebooks/Deadtime/FAD%20correction%20in%20Stingray.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html" title="The coherence and its uncertainty">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Deadtime/FAD%20correction%20in%20Stingray.html" title="Fourier Amplitude Difference correction in Stingray">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v2.3.3.dev393+g873bf30a3</a>
+	 &#187;
+      </li>
+      
+      <li>Coherence and its uncertainty</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="coherence-and-its-uncertainty">
+<h1>Coherence and its uncertainty<a class="headerlink" href="#coherence-and-its-uncertainty" title="Link to this heading">¶</a></h1>
+<section id="what-the-coherence-measures">
+<h2>What the coherence measures<a class="headerlink" href="#what-the-coherence-measures" title="Link to this heading">¶</a></h2>
+<p>Take the light curves of the same source in two energy bands. At each Fourier frequency,
+the <em>coherence</em> tells how much of the variability in one band can be predicted from the
+other with a linear filter (a time delay, a smoothing, a change of amplitude). It goes
+from 0, when the two bands vary independently, to 1, when one band is a filtered copy of
+the other.</p>
+<p>Its starting point is the cross spectrum <span class="math notranslate nohighlight">\(C = A_1^* A_2\)</span>, where <span class="math notranslate nohighlight">\(A_1\)</span> and
+<span class="math notranslate nohighlight">\(A_2\)</span> are the Fourier amplitudes of the two bands, and the power spectra
+<span class="math notranslate nohighlight">\(P_1 = |A_1|^2\)</span> and <span class="math notranslate nohighlight">\(P_2 = |A_2|^2\)</span>. For a single light curve segment,
+<span class="math notranslate nohighlight">\(|C|^2 = P_1 P_2\)</span> always, so a single segment gives no information. The coherence
+appears when we average over <span class="math notranslate nohighlight">\(m\)</span> segments (and/or over neighbouring frequencies):</p>
+<div class="math notranslate nohighlight">
+\[\gamma^2 = \frac{|\langle C \rangle|^2}{\langle P_1 \rangle \langle P_2 \rangle}.\]</div>
+<p>If the phase difference between the two bands changes randomly from segment to segment,
+the averaged cross spectrum shrinks, and so does the coherence.</p>
+</section>
+<section id="poisson-noise-and-the-intrinsic-coherence">
+<h2>Poisson noise and the <em>intrinsic</em> coherence<a class="headerlink" href="#poisson-noise-and-the-intrinsic-coherence" title="Link to this heading">¶</a></h2>
+<p>Photon counting noise (Poisson noise) is independent in the two bands, so it lowers the
+coherence of the measured light curves even when the source itself is perfectly coherent.
+<a class="reference internal" href="api.html#stingray.fourier.raw_coherence" title="stingray.fourier.raw_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">raw_coherence()</span></code></a> calculates the coherence of the data as they are.
+<a class="reference internal" href="api.html#stingray.fourier.intrinsic_coherence" title="stingray.fourier.intrinsic_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">intrinsic_coherence()</span></code></a> (also available as
+<a class="reference internal" href="api.html#stingray.AveragedCrossspectrum.intrinsic_coherence" title="stingray.AveragedCrossspectrum.intrinsic_coherence"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intrinsic_coherence()</span></code></a>) estimates the coherence of
+the source alone, following Vaughan &amp; Nowak (1997, ApJ 474, L43, “VN97”):</p>
+<div class="math notranslate nohighlight">
+\[\gamma^2 = \frac{|\langle C \rangle|^2 - b^2}{S_1 S_2 - c^2}\]</div>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(S_n = \langle P_n \rangle - N_n\)</span> are the source powers, after subtracting the
+Poisson noise level <span class="math notranslate nohighlight">\(N_n\)</span>.</p></li>
+<li><p><span class="math notranslate nohighlight">\(b^2 = \langle P_1 \rangle \langle P_2 \rangle / m\)</span> is the <em>bias</em> of the numerator.
+The averaged cross spectrum scatters around its true value, and the square of a
+scattering quantity is, on average, larger than the square of its true value, by the
+variance of the scatter. This variance includes the Poisson noise and also the part of
+the source variability that is not coherent between the bands.</p></li>
+<li><p><span class="math notranslate nohighlight">\(c^2 = \max(|\langle C \rangle|^2 - b^2, 0) / m\)</span> corrects a smaller bias of the
+denominator: when the bands are coherent, the two powers scatter together.</p></li>
+</ul>
+<p>The bias <span class="math notranslate nohighlight">\(b^2\)</span> is exact, and <span class="math notranslate nohighlight">\(c^2\)</span> is correct to first order, for averages
+of Gaussian Fourier amplitudes, a good
+description of the noise-like variability of accreting sources once a few tens of
+segments are averaged.</p>
+<p>The estimate is not clipped. If the cross spectrum is weaker than expected from noise
+alone, it is negative. This is what an unbiased estimate of a small value does: averaged
+over many frequencies or observations, the negative and positive fluctuations cancel. The
+result is NaN only where a power is not above its noise level, because then the source
+powers in the denominator do not exist.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray.fourier</span><span class="w"> </span><span class="kn">import</span> <span class="n">intrinsic_coherence</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">cross</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">2</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">power1</span><span class="p">,</span> <span class="n">power2</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">10.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">,</span> <span class="mf">10.0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">8.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">,</span> <span class="mf">8.0</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">coh</span> <span class="o">=</span> <span class="n">intrinsic_coherence</span><span class="p">(</span><span class="n">cross</span><span class="p">,</span> <span class="n">power1</span><span class="p">,</span> <span class="n">power2</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">50</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">coh</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[ 0.071  0.302 -0.013]</span>
+</pre></div>
+</div>
+<p>Here the noise levels are 2 in both bands, and the spectra were averaged over 50
+segments.</p>
+</section>
+<section id="error-bars">
+<h2>Error bars<a class="headerlink" href="#error-bars" title="Link to this heading">¶</a></h2>
+<p>The distribution of the coherence estimate is far from Gaussian when the signal is weak
+or the coherence is close to 0 or 1, so a single “plus or minus” number does not describe
+it well. <code class="docutils literal notranslate"><span class="pre">intrinsic_coherence</span></code> gives a 1-sigma <em>interval</em> instead:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">coh</span><span class="p">,</span> <span class="n">lower</span><span class="p">,</span> <span class="n">upper</span> <span class="o">=</span> <span class="n">intrinsic_coherence</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">cross</span><span class="p">,</span> <span class="n">power1</span><span class="p">,</span> <span class="n">power2</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="n">return_interval</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">lower</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[ 0.023  0.2   -0.04 ]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">upper</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[0.167 0.419 0.049]</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">return_uncertainty=True</span></code> gives instead half the width of the interval, a symmetric
+error bar convenient for plotting:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">coh</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">intrinsic_coherence</span><span class="p">(</span><span class="n">cross</span><span class="p">,</span> <span class="n">power1</span><span class="p">,</span> <span class="n">power2</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="n">return_uncertainty</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">err</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[0.072 0.109 0.044]</span>
+</pre></div>
+</div>
+<section id="how-the-interval-is-built">
+<h3>How the interval is built<a class="headerlink" href="#how-the-interval-is-built" title="Link to this heading">¶</a></h3>
+<p>For every candidate true value <span class="math notranslate nohighlight">\(\gamma^2_0\)</span>, we calculate how much the estimate
+would scatter if <span class="math notranslate nohighlight">\(\gamma^2_0\)</span> were true, <span class="math notranslate nohighlight">\(\sigma(\gamma^2_0)\)</span>. The interval
+contains all the candidates for which the measured value is within one
+<span class="math notranslate nohighlight">\(\sigma(\gamma^2_0)\)</span> of <span class="math notranslate nohighlight">\(\gamma^2_0\)</span>:</p>
+<div class="math notranslate nohighlight">
+\[|\hat{\gamma}^2 - \gamma^2_0| \le \sigma(\gamma^2_0).\]</div>
+<p>The difference from the usual error bar is that <span class="math notranslate nohighlight">\(\sigma\)</span> is calculated under each
+candidate, not at the measured value. The usual way fails exactly where the interval
+matters most: with a measured coherence near zero, the scatter calculated at the measured
+value is also near zero, and the error bar is far too small. The interval is asymmetric
+when <span class="math notranslate nohighlight">\(\sigma\)</span> changes quickly with <span class="math notranslate nohighlight">\(\gamma^2_0\)</span>, as it does near 0 and 1.</p>
+<p>The variance has two parts. With <span class="math notranslate nohighlight">\(r_n = N_n / S_n\)</span> the noise-to-signal ratio of
+each band and <span class="math notranslate nohighlight">\(q = r_1 + r_2 + r_1 r_2\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\sigma^2(\gamma^2_0) = \frac{2\gamma^2_0 (1 - \gamma^2_0)(1 - \gamma^2_0 + q)
++ (\gamma^2_0)^2 (r_1 + r_2)^2}{m}
++ \left(\kappa \frac{\langle P_1 \rangle \langle P_2 \rangle - \gamma^2_0 S_1 S_2}
+{m S_1 S_2}\right)^2 .\]</div>
+<ul class="simple">
+<li><p>The first term is the standard error propagation, done exactly for Gaussian Fourier
+amplitudes, including the correlations between the cross spectrum and the two powers.
+Without noise it gives back the classic result of Bendat &amp; Piersol,
+<span class="math notranslate nohighlight">\(2\gamma^2(1-\gamma^2)^2/m\)</span>; at full coherence <span class="math notranslate nohighlight">\(\sigma\)</span> reduces to
+<span class="math notranslate nohighlight">\((r_1 + r_2)/\sqrt{m}\)</span>, the effect of noise alone.</p></li>
+<li><p>The second term dominates at low coherence, where the first one vanishes. With no
+coherent signal, <span class="math notranslate nohighlight">\(|\langle C \rangle|^2\)</span> follows an exponential distribution with
+mean <span class="math notranslate nohighlight">\(b^2\)</span>. A band <span class="math notranslate nohighlight">\(\pm\kappa b^2\)</span> around that mean contains 68.27% of the
+distribution for <span class="math notranslate nohighlight">\(\kappa = 0.830\)</span>.</p></li>
+</ul>
+<p>Like the estimate, the interval is not restricted to [0, 1]. An interval entirely below
+zero means that the cross spectrum is weaker than expected from noise alone; one entirely
+above 1 means that the powers fluctuated low. Restricting it to [0, 1] would make it
+shrink to the single point [0, 0] (or [1, 1]) in about 15% of the cases where the true
+coherence sits at the edge, which would wrongly suggest an exact value with no
+uncertainty. Candidates are searched up to 2; an upper end of 2 means that the data do
+not constrain the coherence from above.</p>
+</section>
+<section id="how-well-it-works">
+<h3>How well it works<a class="headerlink" href="#how-well-it-works" title="Link to this heading">¶</a></h3>
+<p>We tested the interval with simulated Fourier amplitudes, checking how often it contains
+the true coherence (its <em>coverage</em>): about 68% of the time for a 1-sigma interval. The
+table shows the coverage for 2000 simulated spectra per entry, as a function of the
+number of averaged segments <span class="math notranslate nohighlight">\(m\)</span>, the source-to-noise power ratio <span class="math notranslate nohighlight">\(S/N\)</span>, and
+the true coherence. The statistical uncertainty of each entry is about 0.01.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>m</p></th>
+<th class="head"><p>S/N</p></th>
+<th class="head"><p>γ² = 0</p></th>
+<th class="head"><p>γ² = 0.1</p></th>
+<th class="head"><p>γ² = 0.6</p></th>
+<th class="head"><p>γ² = 1</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>10</p></td>
+<td><p>0.3</p></td>
+<td><p>0.74</p></td>
+<td><p>0.76</p></td>
+<td><p>0.75</p></td>
+<td><p>0.74</p></td>
+</tr>
+<tr class="row-odd"><td><p>10</p></td>
+<td><p>1</p></td>
+<td><p>0.70</p></td>
+<td><p>0.72</p></td>
+<td><p>0.67</p></td>
+<td><p>0.67</p></td>
+</tr>
+<tr class="row-even"><td><p>10</p></td>
+<td><p>10</p></td>
+<td><p>0.70</p></td>
+<td><p>0.70</p></td>
+<td><p>0.67</p></td>
+<td><p>0.65</p></td>
+</tr>
+<tr class="row-odd"><td><p>50</p></td>
+<td><p>0.3</p></td>
+<td><p>0.70</p></td>
+<td><p>0.77</p></td>
+<td><p>0.72</p></td>
+<td><p>0.70</p></td>
+</tr>
+<tr class="row-even"><td><p>50</p></td>
+<td><p>1</p></td>
+<td><p>0.70</p></td>
+<td><p>0.72</p></td>
+<td><p>0.67</p></td>
+<td><p>0.69</p></td>
+</tr>
+<tr class="row-odd"><td><p>50</p></td>
+<td><p>10</p></td>
+<td><p>0.69</p></td>
+<td><p>0.69</p></td>
+<td><p>0.65</p></td>
+<td><p>0.66</p></td>
+</tr>
+<tr class="row-even"><td><p>300</p></td>
+<td><p>0.3</p></td>
+<td><p>0.69</p></td>
+<td><p>0.71</p></td>
+<td><p>0.67</p></td>
+<td><p>0.68</p></td>
+</tr>
+<tr class="row-odd"><td><p>300</p></td>
+<td><p>1</p></td>
+<td><p>0.69</p></td>
+<td><p>0.66</p></td>
+<td><p>0.70</p></td>
+<td><p>0.68</p></td>
+</tr>
+<tr class="row-even"><td><p>300</p></td>
+<td><p>10</p></td>
+<td><p>0.70</p></td>
+<td><p>0.68</p></td>
+<td><p>0.68</p></td>
+<td><p>0.69</p></td>
+</tr>
+</tbody>
+</table>
+<p>The interval is slightly conservative (it covers more often than 68%) only when the
+signal is too weak to measure the coherence well. For comparison, the formula used in
+previous versions of Stingray (VN97, eq. 8) covered anywhere between 0% and 100% of the time on the same
+kind of grid, and gave no error bar at all for about 30% of the spectra.</p>
+</section>
+<section id="when-the-subject-band-is-part-of-the-reference-band">
+<h3>When the subject band is part of the reference band<a class="headerlink" href="#when-the-subject-band-is-part-of-the-reference-band" title="Link to this heading">¶</a></h3>
+<p>Everything above assumes that the two bands contain different photons. A common choice
+is instead a broad reference band that also contains the subject band. The two bands
+then share the Poisson noise of the subject band, and the averaged cross spectrum
+contains a noise term that does not vanish on average. Following Ingram (2019, MNRAS 489,
+3927, eqs. 6 and 11), subtract it from the cross spectrum before calling
+<code class="docutils literal notranslate"><span class="pre">intrinsic_coherence</span></code>: it is the noise level of the subject band, <span class="math notranslate nohighlight">\(N_1\)</span>, in
+absolute (or no) normalisation, and <span class="math notranslate nohighlight">\(N_1 \mu_1 / \mu_2\)</span> in fractional
+normalisation, where <span class="math notranslate nohighlight">\(\mu_n\)</span> are the mean count rates. The noise level to pass for
+the reference band is that of the whole reference band.
+<a class="reference internal" href="api.html#stingray.AveragedCrossspectrum.intrinsic_coherence" title="stingray.AveragedCrossspectrum.intrinsic_coherence"><code class="xref py py-meth docutils literal notranslate"><span class="pre">intrinsic_coherence()</span></code></a> does not do this
+subtraction, even with <code class="docutils literal notranslate"><span class="pre">channels_overlap=True</span></code>; call
+<a class="reference internal" href="api.html#stingray.fourier.intrinsic_coherence" title="stingray.fourier.intrinsic_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">intrinsic_coherence()</span></code></a> directly.</p>
+<p>Even after the subtraction, the shared noise makes the two powers and the cross spectrum
+scatter together more than the formulas above assume. We checked with simulated Fourier
+amplitudes, for a subject band that is half of the reference band:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(b^2\)</span> is still exact, but the estimate is biased low, by 0.03–0.07 for
+<span class="math notranslate nohighlight">\(m = 30\)</span>, 0.008–0.02 for <span class="math notranslate nohighlight">\(m = 100\)</span> and 0.002–0.007 for <span class="math notranslate nohighlight">\(m = 300\)</span>.
+The formula used in previous versions of Stingray was biased low too, by 60–90% as
+much;</p></li>
+<li><p>the interval is too wide: it covers 87–100% of the time instead of 68%.</p></li>
+</ul>
+<p>Both effects are negligible when the subject band is a small part of the reference band
+(we checked one fiftieth). When it is a large part, use a reference band that excludes
+the subject band.</p>
+</section>
+<section id="about-vn97-eq-8">
+<h3>About VN97, eq. 8<a class="headerlink" href="#about-vn97-eq-8" title="Link to this heading">¶</a></h3>
+<p>The previous uncertainty followed eq. 8 of VN97. Checking it against simulations and
+against the exact calculation showed a few problems, listed here for whoever compares
+with older results:</p>
+<ul class="simple">
+<li><p>The text after eq. 7 gives the scatter of <span class="math notranslate nohighlight">\(|C|^2\)</span> as <span class="math notranslate nohighlight">\(\sqrt{2}\,n^2\)</span>;
+eq. 7 gives <span class="math notranslate nohighlight">\(\sqrt{2}\,|C|\,n\)</span>. The same typo makes the first term of eq. 8 too
+small by a factor of about <span class="math notranslate nohighlight">\(m\)</span>.</p></li>
+<li><p>The coherence error quoted from Bendat &amp; Piersol is a <em>relative</em> error, but eq. 8 uses
+it as an absolute one. Stingray followed the literal reading, which inflates the error
+that term by <span class="math notranslate nohighlight">\(1/\gamma^4\)</span> (a factor of 100 at <span class="math notranslate nohighlight">\(\gamma^2 = 0.1\)</span>).</p></li>
+<li><p>The noise terms leave out the scatter of the source’s own power, and the terms are added
+as if they were independent, while the cross spectrum and the powers are correlated.</p></li>
+<li><p>The bias <span class="math notranslate nohighlight">\(n^2\)</span> of VN97 leaves out the incoherent part of the source variability.
+The bias <span class="math notranslate nohighlight">\(b^2\)</span> above includes it.</p></li>
+<li><p>Eq. 9, meant for low coherence, contains a term that grows without limit as the
+coherence goes to zero.</p></li>
+</ul>
+</section>
+</section>
+<section id="two-detectors-no-noise-level-to-subtract">
+<h2>Two detectors: no noise level to subtract<a class="headerlink" href="#two-detectors-no-noise-level-to-subtract" title="Link to this heading">¶</a></h2>
+<p>The intrinsic coherence above needs the Poisson noise levels <span class="math notranslate nohighlight">\(N_n\)</span>. They are not
+always well known: dead time, for example, distorts the noise level of NuSTAR and other
+instruments in a way that depends on frequency and count rate. When the same source is
+observed by two independent detectors at the same time, such as the two NuSTAR modules,
+the noise level is not needed at all. The Poisson noise of the two detectors is
+independent, so it averages out when one detector’s light curve is multiplied by the
+other’s (this is the <em>cospectrum</em> of Bachetti et al. 2015).</p>
+<p><a class="reference internal" href="api.html#stingray.crossspectrum.cross_detector_spectral_matrix" title="stingray.crossspectrum.cross_detector_spectral_matrix"><code class="xref py py-func docutils literal notranslate"><span class="pre">cross_detector_spectral_matrix()</span></code></a> builds this crossing for
+two energy bands. With <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(B\)</span> the Fourier amplitudes of the two
+detectors, it returns the averaged cospectra of each band and the cross spectrum between
+the bands,</p>
+<div class="math notranslate nohighlight">
+\[S_{11} = {\rm Re}\langle A_1^* B_1\rangle, \qquad
+S_{22} = {\rm Re}\langle A_2^* B_2\rangle, \qquad
+S_{12} = \langle A_1^* B_2 + B_1^* A_2\rangle / 2,\]</div>
+<p>none of which contains Poisson noise on average. It also returns the power spectrum of
+each detector in each band, <span class="math notranslate nohighlight">\(p_{A1}, p_{B1}, p_{A2}, p_{B2}\)</span>, which are needed for
+the bias and the error bars. <a class="reference internal" href="api.html#stingray.fourier.cross_detector_coherence" title="stingray.fourier.cross_detector_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">cross_detector_coherence()</span></code></a>
+calculates</p>
+<div class="math notranslate nohighlight">
+\[\gamma^2 = \frac{|S_{12}|^2 - b^2}{S_{11} S_{22} - c^2}, \qquad
+b^2 = \frac{p_{A1} p_{B2} + p_{B1} p_{A2} + 2 S_{11} S_{22}}{4m}, \qquad
+c^2 = \frac{\max(|S_{12}|^2 - b^2, 0)}{m}.\]</div>
+<p>As before, <span class="math notranslate nohighlight">\(b^2\)</span> is the average excess of <span class="math notranslate nohighlight">\(|S_{12}|^2\)</span> over its true value,
+due to the scatter of the averaged cross spectrum, and <span class="math notranslate nohighlight">\(c^2\)</span> corrects the
+correlation between the two cospectra. For Gaussian Fourier amplitudes, <span class="math notranslate nohighlight">\(b^2\)</span> is
+exact and <span class="math notranslate nohighlight">\(c^2\)</span> is correct to first order. The result is not clipped, and it
+is NaN where a cospectrum is not positive: there, no signal is detected in that band.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray.fourier</span><span class="w"> </span><span class="kn">import</span> <span class="n">cross_detector_coherence</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">auto</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">5.0</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">)]</span>  <span class="c1"># pA1, pB1, pA2, pB2</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s11</span><span class="p">,</span> <span class="n">s22</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">s12</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.5</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span><span class="p">,</span> <span class="mf">1.8</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">coh</span><span class="p">,</span> <span class="n">lower</span><span class="p">,</span> <span class="n">upper</span> <span class="o">=</span> <span class="n">cross_detector_coherence</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">s11</span><span class="p">,</span> <span class="n">s22</span><span class="p">,</span> <span class="n">s12</span><span class="p">,</span> <span class="n">auto</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="n">return_interval</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">coh</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[0.019 0.46  0.778]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">lower</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[-0.018  0.318  0.613]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="n">upper</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+<span class="go">[0.121 0.626 0.954]</span>
+</pre></div>
+</div>
+<p>With light curves (or event lists) of two bands from two detectors, averaging the
+matrix over a frequency range before calculating the coherence:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray.crossspectrum</span><span class="w"> </span><span class="kn">import</span> <span class="n">cross_detector_spectral_matrix</span>
+
+<span class="n">mat</span> <span class="o">=</span> <span class="n">cross_detector_spectral_matrix</span><span class="p">(</span>
+    <span class="n">soft_a</span><span class="p">,</span> <span class="n">hard_a</span><span class="p">,</span> <span class="n">soft_b</span><span class="p">,</span> <span class="n">hard_b</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mf">8.0</span>
+<span class="p">)</span>
+<span class="n">band</span> <span class="o">=</span> <span class="p">(</span><span class="n">mat</span><span class="o">.</span><span class="n">freq</span> <span class="o">&gt;</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">mat</span><span class="o">.</span><span class="n">freq</span> <span class="o">&lt;</span> <span class="mi">10</span><span class="p">)</span>
+<span class="n">coh</span><span class="p">,</span> <span class="n">lower</span><span class="p">,</span> <span class="n">upper</span> <span class="o">=</span> <span class="n">cross_detector_coherence</span><span class="p">(</span>
+    <span class="n">mat</span><span class="o">.</span><span class="n">power1</span><span class="p">[</span><span class="n">band</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+    <span class="n">mat</span><span class="o">.</span><span class="n">power2</span><span class="p">[</span><span class="n">band</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+    <span class="n">mat</span><span class="o">.</span><span class="n">cross_power</span><span class="p">[</span><span class="n">band</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+    <span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="n">band</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">mat</span><span class="o">.</span><span class="n">auto_powers</span><span class="p">],</span>
+    <span class="n">mat</span><span class="o">.</span><span class="n">m</span> <span class="o">*</span> <span class="n">band</span><span class="o">.</span><span class="n">sum</span><span class="p">(),</span>  <span class="c1"># segments times frequencies averaged</span>
+    <span class="n">return_interval</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="c1"># only needed with dead time, see below</span>
+    <span class="n">same_detector_cross</span><span class="o">=</span><span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="n">band</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">mat</span><span class="o">.</span><span class="n">same_detector_cross</span><span class="p">],</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>The 1-sigma interval is built in the same way as for the intrinsic coherence. The
+variance under each candidate value <span class="math notranslate nohighlight">\(x\)</span> has the same two parts. With
+<span class="math notranslate nohighlight">\(r_{Xn} = (p_{Xn} - S_{nn}) / S_{nn}\)</span> the noise-to-signal ratio of detector
+<span class="math notranslate nohighlight">\(X\)</span> in band <span class="math notranslate nohighlight">\(n\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[m\,\sigma^2_1(x) = 2x(1-x)^2 + \frac{x(1-x)}{2}(r_{A1} + r_{B1} + r_{A2} + r_{B2})
++ \frac{x^2}{2}(r_{A1} r_{B1} + r_{A2} r_{B2}) + \frac{x}{2}(r_{A1} r_{B2} + r_{A2} r_{B1}),\]</div>
+<p>plus the low-coherence term <span class="math notranslate nohighlight">\((\kappa\,(m b^2 - x S_{11} S_{22}) / (m S_{11} S_{22}))^2\)</span>.
+In simulations with equal and unequal detectors and at least 30 averaged segments, the
+interval contained the true value 63-76% of the time wherever the coherence could be
+measured, both with simulated Fourier amplitudes and with simulated light curves. With
+only 10 segments, it is too narrow at high coherence, and covers as little as 56% of
+the time.</p>
+<section id="dead-time-correlated-noise-within-each-detector">
+<h3>Dead time: correlated noise within each detector<a class="headerlink" href="#dead-time-correlated-noise-within-each-detector" title="Link to this heading">¶</a></h3>
+<p>Dead time does not only change the noise level: it also correlates the noise of the two
+bands <em>in the same detector</em>. After a photon of either band, the detector is blind to
+both, so a band that receives more photons than average leaves fewer for the other. The
+cross spectrum of the two bands in one detector, <span class="math notranslate nohighlight">\(C_A = \langle A_1^* A_2\rangle\)</span>,
+then contains a noise term that depends on frequency and count rate (in the simulation
+described below, it is negative up to about 200 Hz and positive near 300 Hz). This term
+cancels in all the entries of the matrix, so the coherence is not biased. However, it correlates the fluctuations of
+<span class="math notranslate nohighlight">\(S_{11}\)</span> and <span class="math notranslate nohighlight">\(S_{22}\)</span> with those of <span class="math notranslate nohighlight">\(S_{12}\)</span>, and this changes the
+scatter of the coherence: the formula above, which ignores it, gives intervals too wide or
+too narrow.</p>
+<p>The more general calculation uses all the averaged products of the four amplitudes, which
+fix the scatter of any quantity built from them, for Gaussian amplitudes (Isserlis’
+theorem). Besides those in the formula above, these products include <span class="math notranslate nohighlight">\(C_A\)</span> and
+<span class="math notranslate nohighlight">\(C_B = \langle B_1^* B_2\rangle\)</span>. <code class="docutils literal notranslate"><span class="pre">cross_detector_spectral_matrix</span></code> returns both, as
+<code class="docutils literal notranslate"><span class="pre">same_detector_cross</span></code>; passing them to <code class="docutils literal notranslate"><span class="pre">cross_detector_coherence</span></code> gives the general
+variance. Without dead time, the result is the same as the formula above. In a simulation
+of two detectors with 2.5 ms of dead time, recording about half of 400 photons/s each, the
+interval contained the true coherence 64-72% of the time with <span class="math notranslate nohighlight">\(C_A\)</span> and
+<span class="math notranslate nohighlight">\(C_B\)</span>, in ten frequency windows from 0.1 to 400 Hz. Without them, it was too narrow
+below 150 Hz, where the crosstalk is negative (coverage down to 49%), and slightly too wide
+near 300 Hz, where it is positive (up to 78%).</p>
+</section>
+</section>
+<section id="tutorial">
+<h2>Tutorial<a class="headerlink" href="#tutorial" title="Link to this heading">¶</a></h2>
+<p>The notebook below explains these methods step by step and checks them with simulations,
+including two detectors affected by dead time.</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html">The coherence and its uncertainty</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#1.-What-the-coherence-measures">1. What the coherence measures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#2.-Poisson-noise-and-the-bias-of-the-coherence">2. Poisson noise and the bias of the coherence</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#3.-Error-bars,-and-how-to-check-them:-coverage">3. Error bars, and how to check them: <em>coverage</em></a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#4.-A-better-interval">4. A better interval</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#5.-Proof-that-it-works">5. Proof that it works</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#6.-Two-detectors:-no-noise-level-to-subtract">6. Two detectors: no noise level to subtract</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html#7.-Summary-and-recipe">7. Summary and recipe</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Coherence and its uncertainty</a><ul>
+<li><a class="reference internal" href="#what-the-coherence-measures">What the coherence measures</a></li>
+<li><a class="reference internal" href="#poisson-noise-and-the-intrinsic-coherence">Poisson noise and the <em>intrinsic</em> coherence</a></li>
+<li><a class="reference internal" href="#error-bars">Error bars</a><ul>
+<li><a class="reference internal" href="#how-the-interval-is-built">How the interval is built</a></li>
+<li><a class="reference internal" href="#how-well-it-works">How well it works</a></li>
+<li><a class="reference internal" href="#when-the-subject-band-is-part-of-the-reference-band">When the subject band is part of the reference band</a></li>
+<li><a class="reference internal" href="#about-vn97-eq-8">About VN97, eq. 8</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#two-detectors-no-noise-level-to-subtract">Two detectors: no noise level to subtract</a><ul>
+<li><a class="reference internal" href="#dead-time-correlated-noise-within-each-detector">Dead time: correlated noise within each detector</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#tutorial">Tutorial</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/coherence.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 12 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

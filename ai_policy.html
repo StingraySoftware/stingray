@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Using AI tools to contribute (policy) &#8212; stingray v2.3.3.dev393+g873bf30a3</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=2f27165c"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Citing Stingray" href="citing.html" />
+    <link rel="prev" title="Get Help, Report Bugs or Contribute" href="contributing.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="citing.html" title="Citing Stingray">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="contributing.html" title="Get Help, Report Bugs or Contribute">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v2.3.3.dev393+g873bf30a3</a>
+	 &#187;
+      </li>
+      
+      <li>Using AI tools to contribute (policy)</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="using-ai-tools-to-contribute-policy">
+<span id="ai-policy"></span><h1>Using AI tools to contribute (policy)<a class="headerlink" href="#using-ai-tools-to-contribute-policy" title="Link to this heading">¶</a></h1>
+<p>You may use AI tools (chatbots, coding assistants such as Claude Code, Copilot,
+Cursor or Codex) to help you contribute to Stingray. This page explains the
+rules. They exist because Stingray is used to produce scientific results:
+every line of code must be understood by a person who can answer for it.</p>
+<p>AI agents themselves are instructed by the file <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> at the top of the
+repository, which contains the same rules written for them. Most coding
+assistants read it automatically.</p>
+<section id="you-are-the-author">
+<h2>You are the author<a class="headerlink" href="#you-are-the-author" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>You take full responsibility for everything you submit</strong>, whoever or
+whatever wrote the first draft. Before opening a pull request, read every
+changed line and make sure you understand what it does and why. Reviewers may
+ask you to explain any part of it; “the AI wrote it” is not an answer.</p></li>
+<li><p><strong>Do not add “Co-authored-by” lines for AI tools</strong> (or “Generated with …”
+lines) to commit messages. Git records who is responsible for a change, and
+that is you.</p></li>
+<li><p><strong>Do say in the pull request description that you used AI, and for what</strong>,
+in one line. For example: “Tests and first draft of the fix written with
+Claude Code; reviewed and edited by me.” This helps reviewers know where to
+look more carefully. It does not make your pull request less welcome.</p></li>
+<li><p>Write review replies and issue reports yourself. You can use AI to help with
+the language, but the content must be yours, and short.</p></li>
+<li><p>Pull requests that look like unreviewed AI output (large, unfocused,
+untested, or whose author cannot explain them) will be closed.</p></li>
+</ul>
+</section>
+<section id="how-to-work">
+<h2>How to work<a class="headerlink" href="#how-to-work" title="Link to this heading">¶</a></h2>
+<p>These rules apply to every contribution, but they matter most with AI tools,
+which can produce a lot of plausible-looking code very quickly.</p>
+<section id="plan-before-coding">
+<h3>Plan before coding<a class="headerlink" href="#plan-before-coding" title="Link to this heading">¶</a></h3>
+<p>For anything beyond a small fix, open an issue or write to us first and agree
+on what to change. Keep each pull request to one task. Do not let the tool
+“tidy up” code that your task does not need to touch: unrelated changes make
+review much harder.</p>
+<p>If you believe a different method is faster or more accurate than the one
+already in Stingray, show it: include a benchmark (timings) or a numerical
+comparison with the existing code in the pull request.</p>
+</section>
+<section id="write-the-tests-first">
+<h3>Write the tests first<a class="headerlink" href="#write-the-tests-first" title="Link to this heading">¶</a></h3>
+<p>We use <em>test-driven development</em>: you first write a test that describes what
+the code should do, then write the code that makes the test pass.</p>
+<ul class="simple">
+<li><p><strong>For a bug fix</strong>, first write a test that reproduces the bug and check that
+it <strong>fails</strong> on the current <code class="docutils literal notranslate"><span class="pre">main</span></code> branch. Then fix the bug and check that
+the test now passes. A bug fix without such a test will usually not be
+merged, because nothing would stop the bug from coming back.</p></li>
+<li><p><strong>For a new feature</strong>, write tests that check its results, preferably against
+a case you can compute by hand or a known result from the literature.</p></li>
+<li><p>Give each test a one- or two-sentence docstring saying what it checks.</p></li>
+<li><p>Keep tests small and fast. The whole test suite runs on every pull request,
+on several operating systems and Python versions, so slow or redundant tests
+cost everyone time.</p></li>
+</ul>
+</section>
+<section id="avoid-monkeypatching-and-mocking">
+<h3>Avoid monkeypatching and mocking<a class="headerlink" href="#avoid-monkeypatching-and-mocking" title="Link to this heading">¶</a></h3>
+<p><em>Monkeypatching</em> and <em>mocking</em> mean replacing a piece of code with a fake one
+while a test runs (for example with pytest’s <code class="docutils literal notranslate"><span class="pre">monkeypatch</span></code> fixture or
+<code class="docutils literal notranslate"><span class="pre">unittest.mock</span></code>). AI tools use them often, to force a test to pass. In
+Stingray, avoid them: a test that replaces the code it is testing does not
+test much. Build real input data that exercises the code instead.</p>
+<p>The usual exception is an <em>optional dependency</em>, a package that Stingray can use
+but does not require (such as <code class="docutils literal notranslate"><span class="pre">numba</span></code> or <code class="docutils literal notranslate"><span class="pre">h5py</span></code>). There it can be
+reasonable to check what happens when the package is missing. If you think you
+need a mock for any other reason, explain why in the pull request.</p>
+</section>
+<section id="code-style">
+<h3>Code style<a class="headerlink" href="#code-style" title="Link to this heading">¶</a></h3>
+<p>Our style is checked automatically by <a class="reference external" href="https://docs.astral.sh/ruff/">ruff</a>,
+run through the <code class="docutils literal notranslate"><span class="pre">pre-commit</span></code> tool. Before each commit, run</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pre-commit<span class="w"> </span>run<span class="w"> </span>--all-files
+</pre></div>
+</div>
+<p>and commit any changes it makes (new files must be added with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">add</span></code>
+first, or <code class="docutils literal notranslate"><span class="pre">pre-commit</span></code> ignores them). The same check runs in CI as
+<code class="docutils literal notranslate"><span class="pre">tox</span> <span class="pre">-e</span> <span class="pre">codestyle</span></code>. Beyond that, see <a class="reference internal" href="contributing.html"><span class="doc">the coding guidelines</span></a>: in short, follow the style of the code around yours, write a
+<a class="reference external" href="https://numpydoc.readthedocs.io/en/latest/format.html">numpydoc</a> docstring
+for every public function and class, declare public names in <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, and
+do not add new required dependencies.</p>
+</section>
+<section id="commits">
+<h3>Commits<a class="headerlink" href="#commits" title="Link to this heading">¶</a></h3>
+<p>Make one commit per logical change, each with a short, one-line message saying
+what it does (for example “Keep tstart a scalar in Lightcurve.apply_gtis”).</p>
+</section>
+<section id="changelog-entry">
+<h3>Changelog entry<a class="headerlink" href="#changelog-entry" title="Link to this heading">¶</a></h3>
+<p>Each pull request adds a short file to <code class="docutils literal notranslate"><span class="pre">docs/changes/</span></code> that becomes part of
+the release notes (we use a tool called <code class="docutils literal notranslate"><span class="pre">towncrier</span></code> to collect them; see
+<code class="docutils literal notranslate"><span class="pre">docs/changes/README.rst</span></code> for file names and types).</p>
+<ul>
+<li><p>Write <strong>one sentence</strong>, for users: what changed for them, not how you
+implemented it. For example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>``Lightcurve.apply_gtis()`` keeps ``tstart`` a scalar, which previously broke ``join()``.
+</pre></div>
+</div>
+</li>
+<li><p>Only a pull request with substantial work touching several features may
+have a longer entry, such as a short list.</p></li>
+</ul>
+</section>
+<section id="documentation">
+<h3>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h3>
+<p>If your change affects what users see, update the documentation: docstrings,
+the pages in <code class="docutils literal notranslate"><span class="pre">docs/</span></code>, and the tutorial notebooks if relevant.</p>
+</section>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Using AI tools to contribute (policy)</a><ul>
+<li><a class="reference internal" href="#you-are-the-author">You are the author</a></li>
+<li><a class="reference internal" href="#how-to-work">How to work</a><ul>
+<li><a class="reference internal" href="#plan-before-coding">Plan before coding</a></li>
+<li><a class="reference internal" href="#write-the-tests-first">Write the tests first</a></li>
+<li><a class="reference internal" href="#avoid-monkeypatching-and-mocking">Avoid monkeypatching and mocking</a></li>
+<li><a class="reference internal" href="#code-style">Code style</a></li>
+<li><a class="reference internal" href="#commits">Commits</a></li>
+<li><a class="reference internal" href="#changelog-entry">Changelog entry</a></li>
+<li><a class="reference internal" href="#documentation">Documentation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/ai_policy.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 12 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>
