@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import numpy as np
 import os
 import matplotlib.pyplot as plt
@@ -279,7 +280,13 @@ class TestFITSTimeseriesReader(object):
         # If the root_file_name is not None, read the event lists and delete the file(s)
         if root_file_name is not None:
             ev_str = evs
-            evs = [EventList.read(ev, fmt=DEFAULT_FORMAT) for ev in ev_str]
+            ctx = (
+                pytest.warns(UserWarning, match="Only read pickle files")
+                if DEFAULT_FORMAT == "pickle"
+                else nullcontext()
+            )
+            with ctx:
+                evs = [EventList.read(ev, fmt=DEFAULT_FORMAT) for ev in ev_str]
             for ev in ev_str:
                 os.unlink(ev)
 
@@ -299,8 +306,14 @@ class TestFITSTimeseriesReader(object):
         # Full slice
         outfnames = list(reader.split_by_number_of_samples(500, root_file_name="test"))
         assert len(outfnames) == 2
-        ev0 = EventList.read(outfnames[0], fmt=DEFAULT_FORMAT)
-        ev1 = EventList.read(outfnames[1], fmt=DEFAULT_FORMAT)
+        ctx = (
+            pytest.warns(UserWarning, match="Only read pickle files")
+            if DEFAULT_FORMAT == "pickle"
+            else nullcontext()
+        )
+        with ctx:
+            ev0 = EventList.read(outfnames[0], fmt=DEFAULT_FORMAT)
+            ev1 = EventList.read(outfnames[1], fmt=DEFAULT_FORMAT)
         assert np.all(ev0.time < 80000512.5)
         assert np.all(ev1.time > 80000512.5)
         for fname in outfnames:
@@ -313,7 +326,13 @@ class TestFITSTimeseriesReader(object):
             reader.filter_at_time_intervals([80000100, 80001100], root_file_name="test")
         )
         assert len(outfnames) == 1
-        ev0 = EventList.read(outfnames[0], fmt=DEFAULT_FORMAT)
+        ctx = (
+            pytest.warns(UserWarning, match="Only read pickle files")
+            if DEFAULT_FORMAT == "pickle"
+            else nullcontext()
+        )
+        with ctx:
+            ev0 = EventList.read(outfnames[0], fmt=DEFAULT_FORMAT)
         assert np.all((ev0.time > 80000100) & (ev0.time < 80001100))
         assert np.all((ev0.gti >= 80000100) & (ev0.gti < 80001100))
         for fname in outfnames:
