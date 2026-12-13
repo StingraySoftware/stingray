@@ -549,3 +549,14 @@ def test_create_gti_mask_min_length_with_dt(dt):
     mask, new_gtis = create_gti_mask(time, gtis, min_length=2.0, return_new_gtis=True, dt=dt)
     assert np.array_equal(mask, np.array([False, False, False, True, True, True]))
     assert np.allclose(new_gtis, np.array([[1.5, 4.0]]))
+
+
+def test_create_gti_mask_complete_default_dt():
+    """Check that create_gti_mask_complete uses full median bin spacing when dt is None."""
+    time = np.array([0.5, 1.5, 2.5, 3.5])
+    gtis = np.array([[0.0, 2.8]])
+
+    mask_complete = create_gti_mask_complete(time, gtis)
+    mask_fast = create_gti_mask(time, gtis)
+    assert np.array_equal(mask_complete, np.array([True, True, False, False]))
+    assert np.array_equal(mask_complete, mask_fast)

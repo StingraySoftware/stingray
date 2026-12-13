@@ -551,7 +551,7 @@ def create_gti_mask_complete(
 
     if dt is None:
         if len(time) > 1:
-            dt = np.zeros_like(time) + np.median(np.diff(np.sort(time)) / 2)
+            dt = np.zeros_like(time) + np.median(np.diff(np.sort(time)))
         else:
             dt = np.zeros_like(time)
 
