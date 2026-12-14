@@ -10,6 +10,7 @@ from stingray.pulse import plot_profile
 from stingray.pulse import fold_events
 from stingray import Lightcurve
 from stingray.events import EventList
+from stingray.utils import StingrayWarning
 
 pytestmark = pytest.mark.slow
 
@@ -347,9 +348,10 @@ class TestAll(object):
         GTIs are shifted by the same amount, as happens with mission times."""
         frequencies = np.arange(9.8, 9.99, 0.1 / self.tseg)
         offset = 1000.0
-        with pytest.warns(UserWarning):
+        message = "For exposure != 1, the uncertainty might be incorrect"
+        with pytest.warns(StingrayWarning, match=message):
             _, stat = search(self.event_times, frequencies, nbin=16, expocorr=True, gti=self.gti)
-        with pytest.warns(UserWarning):
+        with pytest.warns(StingrayWarning, match=message):
             _, stat_offset = search(
                 self.event_times + offset,
                 frequencies,
