@@ -1,0 +1,1 @@
+Fixed ``create_gti_mask_complete`` halving the default ``dt`` when ``dt`` is ``None``.
