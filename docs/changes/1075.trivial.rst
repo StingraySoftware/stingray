@@ -1,0 +1,1 @@
+Stabilized ``TestCCF`` in ``test_spectroscopy.py`` by using a local random generator and strictly positive synthetic light-curve amplitudes, removing ``xfail`` and adding fast deterministic tests for ``ccf`` and ``ccf_error``.
