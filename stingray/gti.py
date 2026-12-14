@@ -1838,6 +1838,9 @@ def split_gtis_by_exposure(gtis, exposure_per_chunk, new_interval_if_gti_sep=Non
     exposure_intervals = np.arange(0, total_exposure + exposure_per_interval, exposure_per_interval)
 
     index_list = np.searchsorted(exposure_edges, exposure_intervals)
+    # Several chunk edges can fall in the same GTI, or after the last one.
+    # Repeated or out-of-range indices would produce empty GTI lists.
+    index_list = np.unique(index_list[(index_list > 0) & (index_list < len(gtis))])
 
     vals = split_gtis_at_indices(gtis, index_list)
     return vals

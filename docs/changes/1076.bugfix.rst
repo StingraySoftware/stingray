@@ -1,0 +1,1 @@
+Fixed ``split_gtis_by_exposure`` returning empty GTI lists when several chunk edges fell in the same GTI or after the last one.

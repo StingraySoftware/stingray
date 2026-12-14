@@ -419,6 +419,20 @@ class TestGTI(object):
         )
         assert np.allclose(new_gtis[4], [[86490, 86495], [86500, 86505]])
 
+    @pytest.mark.parametrize(
+        "gtis, exposure",
+        [
+            ([[3, 4], [7, 9]], 2),
+            ([[0, 2], [3, 4], [5, 9]], 3),
+        ],
+    )
+    def test_split_gtis_by_exposure_no_empty_chunks(self, gtis, exposure):
+        """Chunk edges falling in the same GTI, or after the last one, do not produce empty
+        GTI lists, and the chunks still contain all the input GTIs."""
+        new_gtis = split_gtis_by_exposure(gtis, exposure)
+        assert all(len(g) > 0 for g in new_gtis)
+        assert np.allclose(np.concatenate(new_gtis), gtis)
+
     @pytest.mark.parametrize("index_list", [[], [0], 0])
     def test_split_gtis_at_indices_no_split(self, index_list):
         gtis = [[0, 30], [50, 60], [80, 90]]
