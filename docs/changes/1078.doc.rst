@@ -1,0 +1,1 @@
+The new guide shows how to supply Gaussian uncertainties to ``Lightcurve`` and use them to estimate excess variance.
