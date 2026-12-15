@@ -1603,6 +1603,13 @@ class TestAnalyzeChunks(object):
         # Here, the total counts dominate
         assert self.ts.estimate_segment_size(min_counts=10, min_samples=3) == 4.0
 
+    def test_estimate_segment_size_min_counts_only(self):
+        """Passing only min_counts works, as the docstring says.
+
+        With 3 counts per 1-s bin, 4 bins are the fewest that reach 10 counts.
+        """
+        assert self.ts.estimate_segment_size(min_counts=10) == 4.0
+
     def test_estimate_segment_size_more_bins(self):
         # Here, the time bins dominate
         assert self.ts.estimate_segment_size(min_counts=10, min_samples=5) == 5.0
