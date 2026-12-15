@@ -694,6 +694,15 @@ class TestStingrayTimeseries:
         assert np.array_equal(lc_new.time, [6, 7, 8, 9])
         assert np.allclose(lc_new.counts, [60, 70, 80, 90])
 
+    def test_truncate_with_gti_tstart_tseg(self):
+        time = np.arange(50)
+        counts = np.ones_like(time, dtype=float)
+        gti = [[25, 30], [40, 45]]
+        ts = StingrayTimeseries(time, array_attrs={"counts": counts}, gti=gti, dt=1.0, skip_checks=True)
+        ts_new = ts.truncate(10, method="time")
+        assert np.isclose(ts_new.tstart, 9.5)
+        assert np.isclose(ts_new.tseg, 40.0)
+
     def test_truncate_not_str(self):
         with pytest.raises(TypeError, match="The method keyword argument"):
             self.sting_obj.truncate(method=1)
