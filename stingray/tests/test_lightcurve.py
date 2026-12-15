@@ -746,6 +746,22 @@ class TestLightcurve(object):
         assert np.allclose(lc[:].counts_err, np.array([0.2, 0.4, 0.6, 0.8]))
         assert lc[:].err_dist == lc.err_dist
 
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda lc: lc.rebin(2),
+            lambda lc: lc + lc,
+            lambda lc: lc - lc,
+            lambda lc: -lc,
+            lambda lc: lc[:2].join(lc[2:]),
+        ],
+    )
+    def test_operations_keep_gauss_err_dist(self, operation):
+        """Light curves built by rebin, join and arithmetic keep Gaussian statistics,
+        so power spectra of the result are not normalized as if the data were Poisson."""
+        lc = Lightcurve(self.times, self.counts, err=self.counts / 10, dt=self.dt, err_dist="gauss")
+        assert operation(lc).err_dist == "gauss"
+
     def test_slicing_out_of_range(self):
         """Slice bounds beyond the light curve are clipped, as in numpy."""
         lc = Lightcurve(self.times, self.counts, dt=self.dt, gti=self.gti)
