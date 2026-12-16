@@ -38,8 +38,8 @@ to help you. Tell us what you are using Stingray for: it helps us a lot.
 
 **Bulk contributions get low priority.** We call them "bulk" when the author
 opens many pull requests across unrelated projects, or when the author's activity
-is hidden and we cannot tell. These issues and pull requests get the
-`low-priority` label. We look at a few of them each week, and we may close the
+is hidden and we cannot tell. A bot gives these issues and pull requests
+the `low-priority` label. We look at a few of them each week, and we may close the
 others without a review.
 
 There are three exceptions, which we treat like any other contribution:
