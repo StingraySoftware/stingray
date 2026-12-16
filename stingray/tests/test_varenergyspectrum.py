@@ -170,6 +170,35 @@ class TestVarEnergySpectrum(object):
         np.testing.assert_allclose(base_lc.counts, [1, 0, 2, 1, 0, 0])
         np.testing.assert_allclose(ref_lc.counts, [0, 0, 0, 0, 1, 1])
 
+    @pytest.mark.parametrize(
+        "spec_class", [RmsSpectrum, LagSpectrum, CovarianceSpectrum, ComplexCovarianceSpectrum]
+    )
+    @pytest.mark.parametrize("pi_only", [False, True])
+    def test_use_pi_selects_pi_channels(self, spec_class, pi_only):
+        """With ``use_pi=True``, bands given in PI channels select the same events as the
+        equivalent energy bands, also when the event list has no energy column."""
+        rng = np.random.default_rng(1084)
+        times = np.sort(rng.uniform(0, 100, 40000))
+        # Add a 0.3 Hz modulation, so that all spectra have a signal to measure
+        times = times[rng.uniform(size=times.size) < 0.5 + 0.4 * np.sin(2 * np.pi * 0.3 * times)]
+        pi = rng.integers(10, 300, times.size)
+        # Energies are exactly half the PI channel, so the bands below are equivalent
+        energy = pi * 0.5
+        kwargs = dict(freq_interval=[0.1, 1], bin_time=0.1, segment_size=10)
+        if spec_class is not RmsSpectrum:
+            kwargs["ref_band"] = [10, 300]
+        ev_pi = EventList(times, pi=pi, energy=None if pi_only else energy, gti=[[0, 100]])
+        spec_pi = spec_class(ev_pi, energy_spec=[10, 100, 200, 300], use_pi=True, **kwargs)
+
+        if "ref_band" in kwargs:
+            kwargs["ref_band"] = [5, 150]
+        ev_en = EventList(times, energy=energy, gti=[[0, 100]])
+        spec_en = spec_class(ev_en, energy_spec=[5, 50, 100, 150], **kwargs)
+
+        assert np.all(np.isfinite(spec_en.spectrum))
+        np.testing.assert_allclose(spec_pi.spectrum, spec_en.spectrum)
+        np.testing.assert_allclose(spec_pi.spectrum_error, spec_en.spectrum_error)
+
 
 class TestCountSpectrum(object):
     @classmethod
