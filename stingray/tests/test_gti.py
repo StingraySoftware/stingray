@@ -8,6 +8,7 @@ from stingray.gti import create_gti_from_condition, gti_border_bins
 from stingray.gti import time_intervals_from_gtis, bin_intervals_from_gtis
 from stingray.gti import create_gti_mask_complete, join_equal_gti_boundaries
 from stingray.gti import split_gtis_at_indices, split_gtis_by_exposure
+from stingray.gti import generate_indices_of_segment_boundaries_binned
 from stingray import StingrayError
 
 curdir = os.path.abspath(os.path.dirname(__file__))
@@ -560,3 +561,24 @@ def test_create_gti_mask_complete_default_dt():
     mask_fast = create_gti_mask(time, gtis)
     assert np.array_equal(mask_complete, np.array([True, True, False, False]))
     assert np.array_equal(mask_complete, mask_fast)
+
+
+@pytest.mark.parametrize(
+    "gti, good", [([0, 7], [0, 1, 2]), ([1, 12], [1, 2, 3]), ([1, 11], [1, 2])]
+)
+def test_gti_limits_with_array_dt(gti, good):
+    """Bins of different widths are good only if completely inside the GTI."""
+    edges = np.array([0, 1, 4, 7, 12, 13, 16.0])
+    time, dt = (edges[1:] + edges[:-1]) / 2, np.diff(edges)
+    gtis = np.array([gti], dtype=float)
+    assert np.array_equal(np.flatnonzero(create_gti_mask(time, gtis, dt=dt)), good)
+    assert np.array_equal(np.flatnonzero(create_gti_mask_complete(time, gtis, dt=dt)), good)
+    start, stop = gti_border_bins(gtis, time, dt=dt)
+    assert np.array_equal(np.arange(start[0], stop[0]), good)
+
+
+def test_binned_segments_end_at_last_bin():
+    """Segments end at the edge of their last bin, also before a gap and at the end of the data."""
+    time = np.array([0.5, 1.5, 2.5, 3.5, 10.5, 11.5])
+    segments = generate_indices_of_segment_boundaries_binned(time, [[0, 4], [10, 12]], 2, dt=1)
+    assert np.allclose([s[:2] for s in segments], [[0, 2], [2, 4], [10, 12]])

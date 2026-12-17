@@ -379,6 +379,49 @@ def create_gti_mask_jit(time, gtis, mask, gti_mask, min_length=0):  # pragma: no
     return mask, gti_mask
 
 
+def _gti_from_bins(time, dt):
+    """GTI from the start of the first bin to the end of the last one.
+
+    Bins extend half their width on either side of their time stamp.
+
+    Parameters
+    ----------
+    time : array-like
+        Centers of the bins.
+    dt : float or array-like
+        Width of the bins. If an array, one value per bin.
+
+    Returns
+    -------
+    gti : ``[[start, stop]]``
+    """
+    dt_first, dt_last = (dt[0], dt[-1]) if np.ndim(dt) > 0 else (dt, dt)
+    return np.asanyarray([[time[0] - dt_first / 2, time[-1] + dt_last / 2]])
+
+
+def _bin_widths_at_gti_borders(time, gtis, dt):
+    """Widths of the first and the last bin centered inside each GTI.
+
+    Parameters
+    ----------
+    time : array-like
+        Centers of the bins, sorted.
+    gtis : ``[[g0_0, g0_1], [g1_0, g1_1], ...]``
+        The list of GTIs.
+    dt : array-like
+        Width of each bin.
+
+    Returns
+    -------
+    dt_start, dt_stop : arrays, one value per GTI
+    """
+    dt = np.asanyarray(dt)
+    first = np.searchsorted(time, gtis[:, 0], side="left")
+    last = np.searchsorted(time, gtis[:, 1], side="right") - 1
+    # GTIs outside the data contain no bins: any valid index will do
+    return dt[np.minimum(first, len(time) - 1)], dt[np.maximum(last, 0)]
+
+
 def create_gti_mask(
     time, gtis, safe_interval=None, min_length=0, return_new_gtis=False, dt=None, epsilon=0.001
 ):
@@ -471,10 +514,7 @@ def create_gti_mask(
     dt_start = dt_stop = dt
     epsilon_times_dt_start = epsilon_times_dt_stop = epsilon * dt
     if isinstance(dt, Iterable):
-        idxs = np.searchsorted(time, gtis[good])
-        idxs[idxs == time.size] = -1
-        dt_start = dt[idxs[:, 0]]
-        dt_stop = dt[idxs[:, 1]]
+        dt_start, dt_stop = _bin_widths_at_gti_borders(time, gtis_new, dt)
         epsilon_times_dt_start = epsilon * dt_start
         epsilon_times_dt_stop = epsilon * dt_stop
 
@@ -1439,10 +1479,7 @@ def gti_border_bins(gtis, time, dt=None, epsilon=0.001):
     dt_start = dt_stop = dt
     epsilon_times_dt_start = epsilon_times_dt_stop = epsilon * dt
     if isinstance(dt, Iterable):
-        idxs = np.searchsorted(time, gtis)
-        idxs[idxs == time.size] = -1
-        dt_start = dt[idxs[:, 0]]
-        dt_stop = dt[idxs[:, 1]]
+        dt_start, dt_stop = _bin_widths_at_gti_borders(time, gtis, dt)
         epsilon_times_dt_start = epsilon * dt_start
         epsilon_times_dt_stop = epsilon * dt_stop
 
@@ -1684,7 +1721,7 @@ def generate_indices_of_segment_boundaries_binned(times, gti, segment_size, dt=N
     if dt is None:
         dt = 0
     for idx0, idx1 in zip(startidx, stopidx):
-        yield times[idx0] - dt / 2, times[min(idx1, times.size - 1)] - dt / 2, idx0, idx1
+        yield times[idx0] - dt / 2, times[idx1 - 1] + dt / 2, idx0, idx1
 
 
 def split_gtis_at_indices(gtis, index_list):
