@@ -304,7 +304,7 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         self.spectrum = np.zeros(len(self.energy_intervals), dtype=dtype) + np.nan
         self.spectrum_error = np.zeros_like(self.spectrum, dtype=dtype) + np.nan
 
-    def _get_times_from_energy_range(self, events, erange, use_pi=False):
+    def _get_times_from_energy_range(self, events, erange, use_pi=None):
         """Get event times from the wanted energy range.
 
         Parameters
@@ -316,14 +316,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         Other parameters
         ----------------
-        use_pi : bool, default False
-            Use the PI channel instead of energies
+        use_pi : bool, default None
+            Use the PI channel instead of energies. If None, use ``self.use_pi``
 
         Returns
         -------
         out_ev : :class:`~stingray.events.EventList`
             The filtered event list.
         """
+        if use_pi is None:
+            use_pi = self.use_pi
         if use_pi:
             energies = events.pi
         else:

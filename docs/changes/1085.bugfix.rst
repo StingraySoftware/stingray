@@ -1,0 +1,1 @@
+``RmsSpectrum``, ``LagSpectrum``, ``CovarianceSpectrum`` and ``ComplexCovarianceSpectrum`` now select bands by PI channel when ``use_pi=True``, instead of using energies or crashing.
