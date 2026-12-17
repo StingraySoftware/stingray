@@ -1,0 +1,1 @@
+fill_bad_time_intervals no longer fails with "Empty GTIs" when every gap is longer than max_length; it returns a copy of the data, as when there are no gaps.
