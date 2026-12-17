@@ -1389,6 +1389,59 @@ class TestLightcurve(object):
             lc_empty = Lightcurve(time=[], counts=[], dt=1.0)
         assert lc_empty.split(min_gap=1.0) == []
 
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda lc: lc,
+            lambda lc: lc[20:48],
+            lambda lc: lc.truncate(10),
+            lambda lc: lc.apply_mask(lc.time >= 20),
+            lambda lc: lc.apply_gtis(inplace=False),
+            lambda lc: lc.shift(100),
+            lambda lc: lc.sort(reverse=True),
+            lambda lc: lc.concatenate(lc.shift(100)).shift(1),
+        ],
+        ids=["create", "slice", "truncate", "mask", "gtis", "shift", "reverse", "concatenate"],
+    )
+    @pytest.mark.filterwarnings("ignore:Attribute .* is different in the time series")
+    def test_tstart_tseg_follow_time_bins(self, operation):
+        """``tstart`` and ``tseg`` always describe the current time bins, not the GTIs (#910)."""
+        gti = [[24.5, 29.5], [39.5, 44.5]]
+        lc = operation(Lightcurve(np.arange(50.0), np.ones(50), gti=gti, dt=1, skip_checks=True))
+        assert lc.tstart == lc.time.min() - 0.5
+        assert lc.tseg == lc.time.max() - lc.time.min() + 1
+
+    def test_tstart_tseg_follow_new_time_array(self):
+        """Assigning a new time array updates ``tstart``, which cannot be set by hand."""
+        lc = Lightcurve(self.times, self.counts, dt=1)
+        lc.time = lc.time + 100
+        assert lc.tstart == 100.5
+        with pytest.raises(AttributeError):
+            lc.tstart = 0
+
+    def test_tstart_tseg_empty_lightcurve(self):
+        """An empty light curve has no start time and no duration."""
+        lc = Lightcurve()
+        assert lc.tstart is None
+        assert lc.tseg is None
+
+    def test_tstart_tseg_are_printed(self):
+        """``print(lc)`` still shows ``tstart`` and ``tseg``."""
+        text = str(Lightcurve(self.times, self.counts, dt=1))
+        assert "tstart " in text
+        assert "tseg " in text
+
+    @pytest.mark.parametrize("package", ["pandas", "xarray"])
+    def test_tstart_tseg_from_old_objects_are_ignored(self, package):
+        """Objects exported by Stingray < 3 contain ``tstart`` and ``tseg``; they are still read."""
+        pytest.importorskip(package)
+        lc = Lightcurve(self.times, self.counts, dt=1)
+        exported = getattr(lc, f"to_{package}")()
+        exported.attrs.update({"tstart": -1000.0, "tseg": 1.0})
+        back = getattr(Lightcurve, f"from_{package}")(exported)
+        assert back.tstart == lc.tstart
+        assert back.tseg == lc.tseg
+
     def test_shift(self):
         times = [1, 2, 3, 4, 5, 6, 7, 8]
         counts = [1, 1, 1, 1, 2, 3, 3, 2]
@@ -1932,6 +1985,16 @@ class TestArraydt(object):
                 for r in record
             ]
         )
+
+    def test_tstart_tseg_when_dt_is_array(self):
+        """After truncation, ``tstart`` and ``tseg`` use the widths of the remaining bins."""
+        with pytest.warns(UserWarning, match="Some functionalities of Stingray Lightcurve"):
+            lc = Lightcurve(
+                [1, 3, 6, 10], [1, 1, 1, 1], dt=np.array([1, 2, 4, 4]), skip_checks=True
+            )
+        lc = lc.truncate(1)
+        assert lc.tstart == 2
+        assert lc.tseg == 10
 
     def test_truncate_by_index_when_dt_is_array(self):
         """

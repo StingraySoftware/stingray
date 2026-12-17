@@ -176,10 +176,12 @@ class Lightcurve(StingrayTimeseries):
         start of the observation)
 
     tseg: float
-        The total duration of the light curve.
+        The time between the start of the first bin and the end of the last bin, including any
+        gaps. Calculated from ``time`` and ``dt``, read-only. For the good time, use ``exposure``.
 
     tstart: float
-        The start time of the light curve.
+        The start time of the first bin, regardless of the GTIs. Calculated from ``time`` and
+        ``dt``, read-only.
 
     gti: 2-d float array
         ``[[gti0_0, gti0_1], [gti1_0, gti1_1], ...]``
@@ -316,13 +318,6 @@ class Lightcurve(StingrayTimeseries):
 
         self.err_dist = err_dist
 
-        if isinstance(self.dt, Iterable):
-            self.tstart = self._time[0] - 0.5 * self.dt[0]
-            self.tseg = self._time[-1] - self._time[0] + self.dt[-1] / 2 + self.dt[0] / 2
-        else:
-            self.tstart = self._time[0] - 0.5 * self.dt
-            self.tseg = self._time[-1] - self._time[0] + self.dt
-
         self._gti = None
         if gti is not None:
             self._gti = np.asanyarray(gti)
@@ -370,6 +365,35 @@ class Lightcurve(StingrayTimeseries):
         self._time = value
         self._bin_lo = None
         self._bin_hi = None
+
+    def dict(self):
+        """Return a dictionary representation of the object, including ``tstart`` and ``tseg``."""
+        results = super().dict()
+        if self.tstart is not None:
+            results.update(tstart=self.tstart, tseg=self.tseg)
+        return results
+
+    def _first_and_last_bin(self):
+        """Centers and widths of the first and the last bin, also if times are in reverse order."""
+        dt_first, dt_last = (self.dt[0], self.dt[-1]) if np.ndim(self.dt) else (self.dt, self.dt)
+        first, last = (self._time[0], dt_first), (self._time[-1], dt_last)
+        return (first, last) if first[0] <= last[0] else (last, first)
+
+    @property
+    def tstart(self):
+        """Start time of the first bin of the light curve."""
+        if self._time is None or np.size(self._time) == 0:
+            return None
+        (time, dt), _ = self._first_and_last_bin()
+        return time - 0.5 * dt
+
+    @property
+    def tseg(self):
+        """Time between the start of the first bin and the end of the last bin."""
+        if self._time is None or np.size(self._time) == 0:
+            return None
+        (time_first, dt_first), (time_last, dt_last) = self._first_and_last_bin()
+        return time_last - time_first + 0.5 * (dt_first + dt_last)
 
     @property
     def meanrate(self):
@@ -1786,13 +1810,7 @@ class Lightcurve(StingrayTimeseries):
         check_gtis(self.gti)
 
         good = self.mask
-        newlc = self.apply_mask(good, inplace=inplace)
-        dt = newlc.dt
-        if "dt" in self.array_attrs():
-            dt = newlc.dt[0]
-        newlc.tstart = newlc.time[0] - 0.5 * dt
-        newlc.tseg = np.max(newlc.gti) - np.min(newlc.gti)
-        return newlc
+        return self.apply_mask(good, inplace=inplace)
 
     def bexvar(self):
         """

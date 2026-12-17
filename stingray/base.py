@@ -113,6 +113,11 @@ class StingrayObject(object):
             return 0
         return np.shape(np.asanyarray(getattr(self, self.main_array_attr)))[0]
 
+    def _is_read_only(self, attr) -> bool:
+        """Whether ``attr`` is a property calculated by the class, that cannot be set."""
+        prop = getattr(type(self), attr, None)
+        return isinstance(prop, property) and prop.fset is None
+
     def data_attributes(self) -> list[str]:
         """Clean up the list of attributes, only giving out those pointing to data.
 
@@ -452,10 +457,7 @@ class StingrayObject(object):
 
         attributes_left_unchanged = []
         for key, val in ts.meta.items():
-            if (
-                isinstance(getattr(cls.__class__, key.lower(), None), property)
-                and getattr(cls.__class__, key.lower(), None).fset is None
-            ):
+            if cls._is_read_only(key.lower()):
                 attributes_left_unchanged.append(key)
                 continue
 
@@ -525,7 +527,7 @@ class StingrayObject(object):
                 setattr(cls, attr, np.array(ts[attr]))
 
         for key, val in ts.attrs.items():
-            if key not in all_array_attrs:
+            if key not in all_array_attrs and not cls._is_read_only(key):
                 setattr(cls, key, val)
 
         return cls
@@ -606,7 +608,7 @@ class StingrayObject(object):
             setattr(cls, attr, make_1d_arrays_into_nd(ts, attr))
 
         for key, val in ts.attrs.items():
-            if key not in array_attrs:
+            if key not in array_attrs and not cls._is_read_only(key):
                 setattr(cls, key, val)
 
         return cls
@@ -1472,10 +1474,6 @@ class StingrayTimeseries(StingrayObject):
             # Note: GTIs are consistent with default in this case!
             new_ts = self.apply_mask(mask)
             new_ts.gti = new_gti
-            if hasattr(new_ts, "tstart") and new_ts.tstart is not None:
-                new_ts.tstart = new_gti[0, 0]
-            if hasattr(new_ts, "tseg") and new_ts.tseg is not None:
-                new_ts.tseg = new_gti[-1, 1] - new_gti[0, 0]
 
             list_of_tss.append(new_ts)
 
@@ -1588,7 +1586,7 @@ class StingrayTimeseries(StingrayObject):
         return ts
 
     def shift(self, time_shift: float, inplace=False) -> StingrayTimeseries:
-        """Shift the time, GTIs and tstart by the same amount
+        """Shift the time and GTIs by the same amount
 
         Parameters
         ----------
@@ -1616,9 +1614,6 @@ class StingrayTimeseries(StingrayObject):
         # access the property,
         if ts._gti is not None:
             ts._gti = np.asanyarray(ts._gti) + time_shift  # type: ignore
-
-        if hasattr(ts, "tstart") and ts.tstart is not None:
-            ts.tstart += time_shift
 
         return ts
 
@@ -1836,8 +1831,6 @@ class StingrayTimeseries(StingrayObject):
             new_ts = self._truncate_by_index(start, stop)
         else:
             new_ts = self._truncate_by_time(start, stop)
-        new_ts.tstart = new_ts.gti[0, 0]
-        new_ts.tseg = new_ts.gti[-1, 1] - new_ts.gti[0, 0]
         return new_ts
 
     def _truncate_by_index(self, start, stop):
