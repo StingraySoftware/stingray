@@ -1400,6 +1400,7 @@ class TestFillBTI(object):
 
     @pytest.mark.parametrize("attr", ["ev_like", "lc_like"])
     def test_only_long_btis_returns_copy(self, attr):
+        """When every gap is longer than max_length, nothing is filled and a copy is returned."""
         ts = copy.deepcopy(getattr(self, attr))
         # A single gap, longer than the default max_length (1/100 of the longest GTI)
         ts.gti = np.asanyarray([[0, 500], [600, 1000]])
