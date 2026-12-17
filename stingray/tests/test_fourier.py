@@ -628,6 +628,30 @@ class TestFourier(object):
             compare_tables(out_ev, out_ct, rtol=0.1, discard=discard)
 
 
+@pytest.mark.parametrize("binned", [True, False])
+def test_avg_pds_and_cs_accept_gti_list(binned):
+    """GTIs given as a nested list give the same averaged spectra as a numpy array."""
+    # Without segment_size, the GTIs give the length of the single segment
+    dt = 0.1
+    rng = np.random.default_rng(0)
+    times = np.sort(rng.uniform(0, 10, 1000))
+    fluxes = None
+    if binned:
+        times = np.arange(0.5 * dt, 10, dt)
+        fluxes = rng.poisson(5, times.size).astype(float)
+    gti = [[0.0, 10.0]]
+    pds_list = avg_pds_from_timeseries(times, gti, None, dt, fluxes=fluxes, silent=True)
+    pds_array = avg_pds_from_timeseries(times, np.array(gti), None, dt, fluxes=fluxes, silent=True)
+    assert np.allclose(pds_list["power"], pds_array["power"])
+    cs_list = avg_cs_from_timeseries(
+        times, times, gti, None, dt, fluxes1=fluxes, fluxes2=fluxes, silent=True
+    )
+    cs_array = avg_cs_from_timeseries(
+        times, times, np.array(gti), None, dt, fluxes1=fluxes, fluxes2=fluxes, silent=True
+    )
+    assert np.allclose(cs_list["power"], cs_array["power"])
+
+
 # The absolute scale of acceptable error for each element of the NUFFT result
 # against the FFT result
 NUFFT_ATOL_SCALE = 1e-6
