@@ -34,7 +34,12 @@ def _folding_search(
         np.asanyarray(frequencies).astype(np.float64), np.asanyarray(fdots).astype(np.float64)
     )
     stats = np.zeros_like(fgrid)
-    times = (times - times[0]).astype(np.float64)
+    # Times are measured from the first event. The GTIs used for the exposure
+    # correction must be shifted in the same way.
+    t0 = times[0]
+    times = (times - t0).astype(np.float64)
+    if kwargs.get("gti") is not None:
+        kwargs["gti"] = np.asanyarray(kwargs["gti"]) - t0
     length = times[-1]
     if length < segment_size:
         segment_size = length
