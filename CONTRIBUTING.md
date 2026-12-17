@@ -24,6 +24,35 @@ If you use AI tools to write code, also read our
 [AI policy](https://docs.stingray.science/en/latest/ai_policy.html)
 (instructions for the AI agents themselves are in [AGENTS.md](AGENTS.md)).
 
+## How we prioritize contributions
+
+---
+
+Stingray is maintained by a few researchers in their spare time, so we have to
+choose what to look at first.
+
+**If you need Stingray for your research, you are our priority.** Student
+projects count. Open as many issues and pull requests as you need. They don't
+have to be perfect: if you are new to GitHub or to Python, we will do our best
+to help you. Tell us what you are using Stingray for: it helps us a lot.
+
+**Bulk contributions get low priority.** We call them "bulk" when the author
+opens many pull requests across unrelated projects, or when the author's activity
+is hidden and we cannot tell. A bot gives these issues and pull requests
+the `low-priority` label. We look at a few of them each week, and we may close the
+others without a review.
+
+There are three exceptions, which we treat like any other contribution:
+
+- fixes for security problems;
+- fixes for wrong numerical results in commonly used functions. Include a short
+  script that shows the wrong number on the current `main` branch;
+- pull requests that solve an issue we marked with the `accepted` label.
+
+We can make mistakes. If your contribution got the `low-priority` label but you
+need Stingray for your research, write a comment describing your project and the
+data you are analyzing, and we will reconsider.
+
 ## Contribution Guidelines
 
 ---

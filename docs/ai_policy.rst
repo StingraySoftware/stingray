@@ -31,6 +31,7 @@ You are the author
   the language, but the content must be yours, and short.
 - Pull requests that look like unreviewed AI output (large, unfocused,
   untested, or whose author cannot explain them) will be closed.
+- Automated bug reports get low priority: see  :ref:`contribution-priority`.
 
 How to work
 ===========
