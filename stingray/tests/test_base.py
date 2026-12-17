@@ -709,6 +709,13 @@ class TestStingrayTimeseries:
         assert np.allclose(ts_new.time, [1, 3, 11, 13, 15])
         assert np.allclose(ts_new.gti, [[0, 4], [10, 16]])
 
+    def test_truncate_adds_no_attributes(self):
+        """Truncating without removing any bin returns an identical time series."""
+        ts = StingrayTimeseries(
+            [1, 2, 3], array_attrs={"counts": [1, 2, 3]}, dt=1, gti=[[1.5, 3.5]]
+        )
+        assert ts.truncate(0) == ts
+
     def test_truncate_not_str(self):
         with pytest.raises(TypeError, match="The method keyword argument"):
             self.sting_obj.truncate(method=1)
