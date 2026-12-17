@@ -21,6 +21,7 @@ Working with Lightcurves
    :maxdepth: 2
 
    notebooks/Lightcurve/Lightcurve tutorial.ipynb
+   gaussian_errors
    notebooks/Lightcurve/Analyze light curves chunk by chunk - an example.ipynb
 
 Fourier Analysis
