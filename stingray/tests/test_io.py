@@ -4,11 +4,13 @@ import os
 import matplotlib.pyplot as plt
 
 import pytest
+from astropy.io import fits
 from astropy.utils.exceptions import AstropyUserWarning
 
 from ..io import split_numbers
 from ..io import ref_mjd
 from ..io import high_precision_keyword_read
+from ..io import lcurve_from_fits
 from ..io import load_events_and_gtis, read_mission_info
 from ..io import read_header_key, FITSTimeseriesReader, DEFAULT_FORMAT
 from ..events import EventList
@@ -354,3 +356,18 @@ class TestFITSTimeseriesReader(object):
         ev0 = evs[0]
         assert np.all((ev0.time > 80000100) & (ev0.time < 80001100))
         assert np.all((ev0.gti >= 80000100) & (ev0.gti < 80001100))
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+def test_lcurve_from_fits_creates_gtis_from_bin_time(tmp_path):
+    """Without a GTI table, GTIs use the bin time in the file, also if the data start with a gap."""
+    columns = [
+        fits.Column(name="TIME", format="D", array=[0.5, 5.5, 6.5, 7.5]),
+        fits.Column(name="RATE", format="D", array=[1.0, 1.0, np.nan, 1.0]),
+        fits.Column(name="ERROR", format="D", array=[1.0, 1.0, 1.0, 1.0]),
+    ]
+    hdu = fits.BinTableHDU.from_columns(columns, name="RATE")
+    hdu.header.update(TIMEUNIT="s", MJDREF=55000, TSTART=0.0, TSTOP=8.0, TIMEZERO=0.0, TIMEDEL=1.0)
+    fname = tmp_path / "lc.fits"
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(fname)
+    assert np.allclose(lcurve_from_fits(fname)["gti"], [[0, 6], [7, 8]])

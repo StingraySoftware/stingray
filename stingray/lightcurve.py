@@ -18,6 +18,7 @@ from stingray.base import StingrayTimeseries, reduce_precision_if_extended
 import stingray.utils as utils
 from stingray.exceptions import StingrayError
 from stingray.gti import (
+    _gti_from_bins,
     check_gtis,
     create_gti_mask,
     cross_two_gtis,
@@ -749,19 +750,22 @@ class Lightcurve(StingrayTimeseries):
             new_counts = self.counts[start:stop:step]
             new_time = self.time[start:stop:step]
 
-            new_gti = [[self.time[start] - 0.5 * self.dt, self.time[stop - 1] + 0.5 * self.dt]]
-            new_gti = np.asanyarray(new_gti)
-            if step > 1:
-                new_gt1 = np.array(list(zip(new_time - self.dt / 2, new_time + self.dt / 2)))
-                new_gti = cross_two_gtis(new_gti, new_gt1)
-            new_gti = cross_two_gtis(self.gti, new_gti)
+            new_dt = self.dt[start:stop:step] if np.ndim(self.dt) > 0 else self.dt
+
+            new_gti = None
+            if len(new_time) > 0:
+                new_gti = _gti_from_bins(new_time, new_dt)
+                if step > 1:
+                    new_gt1 = np.array(list(zip(new_time - new_dt / 2, new_time + new_dt / 2)))
+                    new_gti = cross_two_gtis(new_gti, new_gt1)
+                new_gti = cross_two_gtis(self.gti, new_gti)
 
             lc = Lightcurve(
                 new_time,
                 new_counts,
                 mjdref=self.mjdref,
                 gti=new_gti,
-                dt=self.dt,
+                dt=new_dt,
                 skip_checks=True,
                 err_dist=self.err_dist,
             )
@@ -986,7 +990,8 @@ class Lightcurve(StingrayTimeseries):
                 bin_time.extend(bin_t)
                 bin_counts.extend(bin_c)
                 bin_err.extend(bin_e)
-                gti_new.append(g)
+                if len(bin_t) > 0:
+                    gti_new.extend(cross_two_gtis([g], _gti_from_bins(bin_t, dt_new)))
 
         if len(gti_new) == 0:
             raise ValueError("No valid GTIs after rebin.")
@@ -1297,23 +1302,13 @@ class Lightcurve(StingrayTimeseries):
         if self.time is None or len(self.time) == 0:
             return []
 
-        # calculate the difference between time bins
-        tdiff = np.diff(self.time)
-        dt = self.dt if not isinstance(self.dt, Iterable) else self.dt[0]
-        if len(tdiff) == 0:
-            epsilon = dt / 2.0
-            gap_idx = np.array([], dtype=int)
-        else:
-            # find all distances between time bins that are larger than `min_gap`
-            gap_idx = np.where(tdiff >= min_gap)[0]
+        # find all distances between time bins that are larger than `min_gap`
+        gap_idx = np.where(np.diff(self.time) >= min_gap)[0]
 
-            # tolerance for the newly created GTIs: Note that this seems to work
-            # with a tolerance of 2, but not if I substitute 10. I don't know why
-            epsilon = min(np.min(tdiff) / 2.0, dt / 2.0)
-
-        # calculate new GTIs
-        gti_start = np.hstack([self.time[0] - epsilon, self.time[gap_idx + 1] - epsilon])
-        gti_stop = np.hstack([self.time[gap_idx] + epsilon, self.time[-1] + epsilon])
+        # The new GTIs go from the start of the first bin after a gap to the end of the last bin
+        # before the next one
+        gti_start = (self.time - self.dt / 2)[np.append(0, gap_idx + 1)]
+        gti_stop = (self.time + self.dt / 2)[np.append(gap_idx, -1)]
 
         gti = np.vstack([gti_start, gti_stop]).T
         if hasattr(self, "gti") and self.gti is not None:

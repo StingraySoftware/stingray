@@ -430,6 +430,7 @@ class TestLightcurve(object):
         start, stop, res = lc.analyze_segments(func, 2)
         assert start[0] == 0.5
         assert np.allclose(start + lc.dt / 2, res)
+        assert np.allclose(stop - start, 2)
 
     def test_bin_edges(self):
         bin_lo = [0.5, 1.5, 2.5, 3.5]
@@ -1956,7 +1957,8 @@ class TestArraydt(object):
         assert np.allclose(lc1.bg_counts, np.array([0, 0, 1]))
         assert np.allclose(lc1.bg_ratio, np.array([1, 0.5, 1]))
         assert np.allclose(lc1.frac_exp, np.array([1, 1, 1]))
-        np.testing.assert_almost_equal(lc1.gti[0][0], 2.5)
+        # The first bin left is centered on 3 and is 2 s wide
+        np.testing.assert_almost_equal(lc1.gti[0][0], 2)
         assert lc1.mjdref == lc.mjdref
 
         lc2 = lc.truncate(stop=2)
@@ -1966,8 +1968,54 @@ class TestArraydt(object):
         assert np.allclose(lc2.bg_counts, np.array([1, 0]))
         assert np.allclose(lc2.bg_ratio, np.array([1, 1]))
         assert np.allclose(lc2.frac_exp, np.array([1, 1]))
-        np.testing.assert_almost_equal(lc2.gti[-1][-1], 4.5)
+        # The last bin left is centered on 3 and is 2 s wide
+        np.testing.assert_almost_equal(lc2.gti[-1][-1], 4)
         assert lc2.mjdref == lc.mjdref
+
+    def _uneven_lc(self, gti=None):
+        """Light curve with contiguous bins of different widths."""
+        edges = np.array([0, 1, 4, 7, 12, 13, 16.0])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            return Lightcurve(
+                (edges[1:] + edges[:-1]) / 2,
+                np.arange(6) + 1,
+                dt=np.diff(edges),
+                gti=gti,
+                skip_checks=True,
+            )
+
+    @pytest.mark.filterwarnings("ignore:Some functionalities of Stingray Lightcurve")
+    @pytest.mark.parametrize(
+        "operation, expected",
+        [
+            (lambda lc: lc.truncate(1, 4), [[1, 12]]),
+            (lambda lc: lc[1:4], [[1, 12]]),
+            (lambda lc: lc[1:6:2], [[1, 4], [7, 12], [13, 16]]),
+        ],
+        ids=["truncate", "slice", "slice with step"],
+    )
+    def test_gtis_are_at_bin_edges_when_dt_is_array(self, operation, expected):
+        """GTIs start and stop half a bin from the outer bin centers, using those bins' widths."""
+        lc = operation(self._uneven_lc())
+        assert np.array_equal(lc.gti, expected)
+        assert np.size(lc.dt) == lc.n
+        assert np.all(lc.mask)
+
+    @pytest.mark.filterwarnings("ignore:Some functionalities of Stingray Lightcurve")
+    def test_split_when_dt_is_array_keeps_all_bins(self):
+        """Splitting by GTI or at gaps loses no bins when the bins have different widths."""
+        lc0, lc1 = self._uneven_lc(gti=[[0, 4], [12, 16]]).split_by_gti(min_points=1)
+        assert np.array_equal(lc0.counts, [1, 2])
+        assert np.array_equal(lc1.counts, [5, 6])
+
+        lc = self._uneven_lc()
+        lc = lc.apply_mask(np.arange(lc.n) != 2)
+        lc0, lc1 = lc.split(3.5)
+        assert np.array_equal(lc0.counts, [1, 2])
+        assert np.array_equal(lc0.gti, [[0, 4]])
+        assert np.array_equal(lc1.counts, [4, 5, 6])
+        assert np.array_equal(lc1.gti, [[7, 16]])
 
     def test_split_has_correct_data_points_when_dt_is_array(self):
         """
@@ -2019,7 +2067,7 @@ class TestArraydt(object):
         bg_counts = np.array([0, 0, 0, 1, 0, 1, 2, 0])
         bg_ratio = np.array([0.1, 0.1, 0.1, 0.2, 0.1, 0.2, 0.2, 0.1])
         frac_exp = np.array([1, 0.5, 1, 1, 1, 0.5, 0.5, 1])
-        gti = np.array([[0.5, 5.5], [7.5, 10.5]])
+        gti = np.array([[0.5, 6], [7.5, 11]])
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
@@ -2040,8 +2088,8 @@ class TestArraydt(object):
         assert np.allclose(lc1.time, [8, 10])
         assert np.allclose(lc0.counts, [1, 1, 1, 1])
         assert np.allclose(lc1.counts, [3, 3])
-        assert np.allclose(lc0.gti, [[0.5, 5.5]])
-        assert np.allclose(lc1.gti, [[7.5, 10.5]])
+        assert np.allclose(lc0.gti, [[0.5, 6]])
+        assert np.allclose(lc1.gti, [[7.5, 11]])
         assert np.allclose(lc0.bg_counts, [0, 0, 0, 1])
         assert np.allclose(lc1.bg_counts, [1, 2])
         assert np.allclose(lc0.bg_ratio, [0.1, 0.1, 0.1, 0.2])
