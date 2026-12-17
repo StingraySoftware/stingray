@@ -91,6 +91,7 @@ class TestMultitaper(object):
             assert Multitaper(self.lc, norm=nonsense_norm)
 
     def test_init_with_gti_list(self):
+        """A Multitaper built with GTIs as a nested list matches one built with an array."""
         gti = [[0.0, 1.484]]
         mtp_list = Multitaper(self.lc, gti=gti)
         mtp_array = Multitaper(self.lc, gti=np.array(gti))
@@ -98,6 +99,7 @@ class TestMultitaper(object):
         assert np.allclose(mtp_list.power, mtp_array.power)
 
     def test_init_with_multiple_gtis(self):
+        """Two GTIs given as a list reach the single-GTI error instead of crashing earlier."""
         with pytest.raises(TypeError, match="single Good Time Interval"):
             Multitaper(self.lc, gti=[[0.0, 0.7], [0.8, 1.4]])
 

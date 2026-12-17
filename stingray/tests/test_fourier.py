@@ -630,6 +630,7 @@ class TestFourier(object):
 
 @pytest.mark.parametrize("binned", [True, False])
 def test_avg_pds_and_cs_accept_gti_list(binned):
+    """GTIs given as a nested list give the same averaged spectra as a numpy array."""
     # Without segment_size, the GTIs give the length of the single segment
     dt = 0.1
     rng = np.random.default_rng(0)
