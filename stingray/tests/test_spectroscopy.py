@@ -322,9 +322,18 @@ def test_load_lc_fits():
 
 
 def test_psi_distance():
-    a = np.arange(-10, 11)
-    dist = spec.psi_distance(0, a)
-    assert np.allclose(np.abs(a), dist)
+    """psi distance should return shortest distance on a circle of length pi,
+    one value per segment, for any avg_psi."""
+    psi = np.array([0.1, 0.2, 3.0])
+
+    np.testing.assert_allclose(spec.psi_distance(0.5, psi), [0.4, 0.3, np.pi - 2.5])
+
+    dist = spec.psi_distance(2.0, psi)
+    assert dist.shape == (3,)
+    np.testing.assert_allclose(dist, [np.pi - 1.9, np.pi - 1.8, 1.0])
+
+    # avg_psi + pi is the same point on circle
+    np.testing.assert_allclose(spec.psi_distance(0.5 + np.pi, psi), [0.4, 0.3, np.pi - 2.5])
 
 
 def test_get_new_df():
@@ -385,9 +394,11 @@ def test_waveform():
 
 
 def test_x_2_function():
+    """x_2 function sums squared circular distances: points farther than pi/2
+    from avg_psi count with the shorter distance around the circle."""
     a = [-2, -1, 0, 1, 2]
     y1 = spec.x_2_function(0, a)
-    y2 = np.sum(np.array(a) ** 2)
+    y2 = 2 * (np.pi - 2) ** 2 + 2 * 1**2
     assert np.allclose(y1, y2)
 
 

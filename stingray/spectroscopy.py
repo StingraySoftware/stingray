@@ -275,6 +275,10 @@ def psi_distance(avg_psi, psi):
     Return the distance between array of phase differences of the segments
     and the mean phase difference.
 
+    The phase difference is only defined modulo pi, so the distance is
+    measured on a circle of circumference pi, going the shorter way around.
+    This also holds when ``avg_psi`` is outside [0, pi).
+
     Parameters
     ----------
     avg_psi : float
@@ -286,10 +290,12 @@ def psi_distance(avg_psi, psi):
     Returns
     -------
     dm : np.array
+        Distance of each segment from ``avg_psi``, with the same shape as
+        ``psi``. Values lie between 0 and pi/2.
 
     """
-    delta = np.abs(psi - avg_psi)
-    dm = np.array([delta_i if avg_psi < np.pi / 2 else np.pi - delta for delta_i in delta])
+    delta = np.abs(psi - avg_psi) % np.pi
+    dm = np.minimum(delta, np.pi - delta)
     return dm
 
 
