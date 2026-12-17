@@ -1,0 +1,1 @@
+GTIs given as a list are now accepted by Multitaper and by single (non-averaged) power and cross spectra, as they already were by the averaged ones.
