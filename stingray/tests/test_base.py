@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
 from stingray.io import FITSTimeseriesReader
+from stingray.lightcurve import Lightcurve
 
 _HAS_XARRAY = importlib.util.find_spec("xarray") is not None
 _HAS_PANDAS = importlib.util.find_spec("pandas") is not None
@@ -694,6 +695,19 @@ class TestStingrayTimeseries:
         lc_new = lc.truncate(start=6, method="time")
         assert np.array_equal(lc_new.time, [6, 7, 8, 9])
         assert np.allclose(lc_new.counts, [60, 70, 80, 90])
+
+    @pytest.mark.parametrize("cls", [StingrayTimeseries, Lightcurve])
+    def test_rebin_gtis_end_at_last_bin(self, cls):
+        """GTIs do not include the time left out by rebinning, nor GTIs shorter than a new bin."""
+        kwargs = dict(dt=1, gti=[[0, 5], [10, 16], [18, 19]])
+        time = np.arange(20) + 0.5
+        if cls is Lightcurve:
+            ts = cls(time, np.ones(20), skip_checks=True, **kwargs)
+        else:
+            ts = cls(time, array_attrs={"a": np.ones(20), "b": np.ones(20)}, **kwargs)
+        ts_new = ts.rebin(2)
+        assert np.allclose(ts_new.time, [1, 3, 11, 13, 15])
+        assert np.allclose(ts_new.gti, [[0, 4], [10, 16]])
 
     def test_truncate_not_str(self):
         with pytest.raises(TypeError, match="The method keyword argument"):

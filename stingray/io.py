@@ -471,7 +471,7 @@ def lcurve_from_fits(
             dtype=np.longdouble,
         )
     except Exception:
-        gti_list = create_gti_from_condition(time, good_intervals)
+        gti_list = create_gti_from_condition(time, good_intervals, dt=dt)
 
     lchdulist.close()
 
