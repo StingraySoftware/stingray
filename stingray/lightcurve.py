@@ -605,6 +605,7 @@ class Lightcurve(StingrayTimeseries):
         new_time = self.time[mask_self]
         new_counts = operation(self.counts[mask_self], other.counts[mask_other])
 
+        err_dist = None
         if self.err_dist.lower() != other.err_dist.lower():
             simon(
                 "Lightcurves have different statistics!"
@@ -612,6 +613,7 @@ class Lightcurve(StingrayTimeseries):
             )
             new_counts_err = np.zeros_like(new_counts)
         elif self.err_dist.lower() in valid_statistics:
+            err_dist = self.err_dist
             new_counts_err = np.sqrt(
                 np.add(self.counts_err[mask_self] ** 2, other.counts_err[mask_other] ** 2)
             )
@@ -629,6 +631,7 @@ class Lightcurve(StingrayTimeseries):
             mjdref=self.mjdref,
             skip_checks=True,
             dt=self.dt,
+            err_dist=err_dist,
         )
 
         return lc_new
@@ -711,6 +714,7 @@ class Lightcurve(StingrayTimeseries):
             mjdref=self.mjdref,
             skip_checks=True,
             dt=self.dt,
+            err_dist=self.err_dist,
         )
 
         return lc_new
@@ -999,6 +1003,7 @@ class Lightcurve(StingrayTimeseries):
             dt=dt_new,
             gti=gti_new,
             skip_checks=True,
+            err_dist=self.err_dist,
         )
         return lc_new
 
@@ -1137,6 +1142,10 @@ class Lightcurve(StingrayTimeseries):
             first_lc = other
             second_lc = self
 
+        err_dist = None
+        if self.err_dist.lower() == other.err_dist.lower():
+            err_dist = self.err_dist
+
         if len(np.intersect1d(self.time, other.time) > 0):
             utils.simon(
                 "The two light curves have overlapping time ranges. "
@@ -1207,6 +1216,7 @@ class Lightcurve(StingrayTimeseries):
             mjdref=self.mjdref,
             dt=self.dt,
             skip_checks=skip_checks,
+            err_dist=err_dist,
         )
 
         return lc_new

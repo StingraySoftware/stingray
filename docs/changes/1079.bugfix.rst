@@ -1,0 +1,1 @@
+``Lightcurve.rebin()``, ``join()`` and arithmetic between light curves keep ``err_dist``, which previously reset Gaussian light curves to Poisson and broke the normalization of their power spectra.
