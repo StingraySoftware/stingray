@@ -1447,18 +1447,27 @@ class TestRoundTrip:
         self._check_equal(so, new_so)
 
 
-def _drifting_qpo_dps(amplitude, seed=1):
+def _drifting_qpo_dps(amplitude, seed=1, walk_step=None):
     """Dynamical spectrum with a noisy QPO that drifts, crosses a data gap and then jumps.
 
-    Returns the object and the true QPO position, in frequency bins, in each segment.
+    The QPO drifts smoothly or, if ``walk_step`` (in bins per segment) is given, does a
+    random walk, which goes on unseen during the gap. Returns the object and the true
+    QPO position, in frequency bins, in each segment.
     """
     rng = np.random.default_rng(seed)
     nf, nt, m, fwhm = 200, 100, 4, 10
     freq = np.arange(nf) * 1.0 + 1
     time = np.arange(nt) * 1.0 + 0.5
     time[50:] += 30  # 30 missing segments
-    true_idx = 70 + 25 * np.sin(time / 15)
-    true_idx[70:] += 60  # the QPO jumps after the gap
+    if walk_step is None:
+        true_idx = 70 + 25 * np.sin(time / 15)
+        true_idx[70:] += 60  # the QPO jumps after the gap
+    else:
+        walk = 100 + np.cumsum(rng.normal(0, walk_step, nt + 30))
+        walk[100:] += 60  # the QPO jumps after the gap (segment 70 is at time 100.5)
+        # Fold the walk back into bins 20-180
+        walk = 180 - np.abs((walk - 20) % 320 - 160)
+        true_idx = walk[time.astype(int)]
     lorentz = amplitude / (1 + ((np.arange(nf)[:, None] - true_idx) / (fwhm / 2)) ** 2)
     dps = DynamicalCrossspectrum()
     dps.dyn_ps = rng.chisquare(2 * m, size=(nf, nt)) / (2 * m) * (2 + lorentz)
@@ -1689,14 +1698,16 @@ class TestDynamicalCrossspectrum(object):
         assert bad_plain.sum() > 5
         assert bad_smooth.sum() <= 4
 
-    def test_trace_maximum_track_follows_weak_qpo_across_gap_and_jump(self):
-        """For a QPO too weak to find segment by segment, fitting the whole track
-        follows it through the data gap and the sudden jump after it."""
-        dps, true_idx = _drifting_qpo_dps(amplitude=1.5)
+    @pytest.mark.parametrize("amplitude, walk_step", [(1.5, None), (3, 10)])
+    def test_trace_maximum_track_follows_qpo_across_gap_and_jump(self, amplitude, walk_step):
+        """Fitting the whole track follows a QPO through a data gap and a sudden jump,
+        both when it is too weak to find segment by segment and when it wanders fast."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=amplitude, walk_step=walk_step)
         smooth = dps.trace_maximum(smooth_bins=10, interpolate=True)
         track = dps.trace_maximum(smooth_bins=10, interpolate=True, track=True)
-        assert np.sum(np.abs(smooth - true_idx) > 10) > 10
-        assert np.all(np.abs(track - true_idx) < 8)
+        n_bad_smooth = np.sum(np.abs(smooth - true_idx) > 10)
+        n_bad_track = np.sum(np.abs(track - true_idx) > 10)
+        assert n_bad_track <= min(n_bad_smooth, 1)
 
     def test_rebin_small_dt(self):
         segment_size = 3

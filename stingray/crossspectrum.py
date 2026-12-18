@@ -2705,8 +2705,13 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             Only with ``track``. Typical change of the QPO frequency, in Hz, between
             segments ``dt`` apart. Moving by ``d`` costs ``0.5 * (d / max_drift)**2``;
             across a gap of ``n * dt``, ``max_drift`` is multiplied by ``n``, so
-            the QPO can move further while no data were taken. Defaults to a quarter
-            of the smoothing width, and at least one bin.
+            the QPO can move further while no data were taken. By default, it is
+            estimated from the data: it is the scatter of the moves of the per-segment
+            maximum between consecutive segments without gaps (from the median
+            absolute deviation, so that noise peaks weigh little), and at least one
+            bin. Noise makes this estimate err on the large side, which is the safe
+            side: a smaller value than the real drift makes the track lag behind a
+            fast-moving QPO.
 
         jump_penalty: float, default 8
             Only with ``track``. Cost of a jump larger than three times the allowed
@@ -2728,7 +2733,13 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         >>> assert np.array_equal(dps.trace_maximum(), [1, 2])
         >>> assert np.allclose(dps.trace_maximum(interpolate=True), [1.5, 2.25])
         """
-        from .fourier import _best_track, _parabolic_peak, _peak_scores, _smooth_along_frequency
+        from .fourier import (
+            _best_track,
+            _drift_from_peaks,
+            _parabolic_peak,
+            _peak_scores,
+            _smooth_along_frequency,
+        )
 
         freq = np.asarray(self.freq)
         if min_freq is None:
@@ -2742,12 +2753,12 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         if track:
             df = freq[1] - freq[0]
-            if max_drift is None:
-                max_drift = max(1.0, (smooth_bins or 1) / 4) * df
             steps = np.ones(power.shape[1] - 1)
             time, dt = getattr(self, "time", None), getattr(self, "dt", None)
             if time is not None and dt is not None:
                 steps = np.maximum(np.diff(np.asarray(time, dtype=float)) / dt, 1.0)
+            if max_drift is None:
+                max_drift = _drift_from_peaks(power, steps < 1.5) * df
             sigma = max_drift / df * steps
             max_idx = _best_track(_peak_scores(power), sigma, float(jump_penalty))
         else:

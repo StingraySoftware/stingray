@@ -2283,6 +2283,35 @@ def _peak_scores(power):
     return np.where(np.isfinite(score), score, 0.0)
 
 
+def _drift_from_peaks(power, contiguous):
+    """Estimate how far a peak typically moves between consecutive columns.
+
+    The per-column maxima are found, and the robust scatter (1.4826 times the
+    median absolute deviation) of their moves is computed, using only pairs of
+    columns that are both contiguous in time and have some finite power.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    contiguous : np.array of bool
+        For each pair of consecutive columns, whether they are adjacent in time.
+
+    Returns
+    -------
+    drift : float
+        The typical move, in bins; at least 1.
+    """
+    finite = np.isfinite(power)
+    has_data = np.any(finite, axis=0)
+    peaks = np.argmax(np.where(finite, power, -np.inf), axis=0)
+    good = contiguous & has_data[1:] & has_data[:-1]
+    moves = np.diff(peaks)[good]
+    if moves.size < 2:
+        return 1.0
+    return max(1.0, 1.4826 * np.median(np.abs(moves - np.median(moves))))
+
+
 @njit()
 def _best_track(score, sigma, jump_penalty):
     """Find the path through a (frequency, time) score image with the highest total.
