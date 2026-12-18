@@ -24,7 +24,7 @@ from stingray.fourier import get_rms_from_rms_norm_periodogram, get_rms_from_unn
 from stingray.fourier import check_powers_for_intrinsic_coherence
 from stingray.fourier import _ft_iterable_from_events, _ft_iterable_from_fluxes
 from stingray.fourier import cross_detector_coherence, _cross_coherence_score_variance
-from stingray.fourier import _best_track
+from stingray.fourier import _best_track, _drift_from_peaks
 
 from stingray.utils import check_allclose_and_print, HAS_FINUFFT
 from astropy.modeling.models import Lorentz1D
@@ -1947,3 +1947,19 @@ def test_best_track_is_the_optimal_path(jump_penalty):
             return score[path, np.arange(ntime)].sum(axis=-1) - cost.sum(axis=-1)
 
         assert np.isclose(total(_best_track(score, sigma, jump_penalty)), total(paths).max())
+
+
+@pytest.mark.parametrize("step", [1.5, 8])
+def test_drift_from_peaks_when_most_peaks_are_noise(step):
+    """The typical move of a QPO is recovered, within a factor of two, even if only 30% of the
+    maxima belong to the QPO, and the others are noise peaks at random frequencies."""
+    rng = np.random.default_rng(8)
+    nbin, ntime = 200, 1000
+    walk = 100 + np.cumsum(rng.normal(0, step, ntime))
+    qpo = 180 - np.abs((walk - 20) % 320 - 160)  # fold the walk back into bins 20-180
+    is_qpo = rng.uniform(size=ntime) < 0.3
+    peaks = np.where(is_qpo, qpo, rng.integers(0, nbin, ntime)).astype(int)
+    power = np.zeros((nbin, ntime))
+    power[peaks, np.arange(ntime)] = 1
+    drift = _drift_from_peaks(power, np.ones(ntime - 1, dtype=bool))
+    assert step / 2 < drift < 2 * step

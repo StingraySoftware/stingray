@@ -2378,20 +2378,30 @@ def _drift_from_peaks(power, contiguous, n_iter=100):
         return 1.0
     nbin = power.shape[0]
     background = np.clip(nbin - np.abs(moves), 0.5, None) / nbin**2
-    # Start from a narrow core holding half of the moves
-    mean, sigma, frac_bkg = 0.0, max(1.0, 1.4826 * np.median(np.abs(moves)) / 3), 0.5
-    for _ in range(n_iter):
+
+    def likelihood_terms(mean, sigma, frac_bkg):
         core = np.exp(-0.5 * ((moves - mean) / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
-        core *= 1 - frac_bkg
-        weight = core / (core + frac_bkg * background)
-        total = weight.sum()
-        if total < 1e-3:
-            # No core at all: moves are all noise
-            return float(nbin)
-        mean = np.sum(weight * moves) / total
-        sigma = max(np.sqrt(np.sum(weight * (moves - mean) ** 2) / total), 0.5)
-        frac_bkg = 1 - total / moves.size
-    return max(1.0, sigma)
+        return (1 - frac_bkg) * core, frac_bkg * background
+
+    # With many noise peaks, the fit can get stuck in a wrong solution, with a very wide
+    # core: start from several widths and keep the solution with the highest likelihood
+    best_drift, best_likelihood = float(nbin), -np.inf
+    for sigma in 2.0 ** np.arange(max(np.log2(nbin / 3), 1)):
+        mean, frac_bkg = 0.0, 0.5
+        for _ in range(n_iter):
+            core, bkg = likelihood_terms(mean, sigma, frac_bkg)
+            weight = core / (core + bkg)
+            total = weight.sum()
+            if total < 1e-3:
+                break  # No core at all: moves are all noise
+            mean = np.sum(weight * moves) / total
+            sigma = max(np.sqrt(np.sum(weight * (moves - mean) ** 2) / total), 1.0)
+            frac_bkg = np.clip(1 - total / moves.size, 1e-6, 1 - 1e-6)
+        else:
+            likelihood = np.sum(np.log(np.add(*likelihood_terms(mean, sigma, frac_bkg))))
+            if likelihood > best_likelihood:
+                best_drift, best_likelihood = sigma, likelihood
+    return best_drift
 
 
 def _track_gain(score, path, sigma, n_null=3, seed=0):
