@@ -821,7 +821,9 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     nbins = int(_round_if_close(old_edges[-1] / dx_new, 1e-9 + x_precision / dx_new))
 
     # Edges of the new bins, in units of old bins: 2.5 is halfway through the third bin
-    edges = np.interp(np.arange(nbins + 1) * dx_new, old_edges, np.arange(old_edges.size))
+    # (np.interp does not accept long doubles)
+    new_edges = (np.arange(nbins + 1) * dx_new).astype(float)
+    edges = np.interp(new_edges, old_edges, np.arange(old_edges.size))
     edges = _round_if_close(edges, 1e-9 + x_precision / np.min(dx_old))
     step_size = np.diff(edges)
 
