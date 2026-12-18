@@ -1689,6 +1689,15 @@ class TestDynamicalCrossspectrum(object):
         assert bad_plain.sum() > 5
         assert bad_smooth.sum() <= 4
 
+    def test_trace_maximum_track_follows_weak_qpo_across_gap_and_jump(self):
+        """For a QPO too weak to find segment by segment, fitting the whole track
+        follows it through the data gap and the sudden jump after it."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=1.5)
+        smooth = dps.trace_maximum(smooth_bins=10, interpolate=True)
+        track = dps.trace_maximum(smooth_bins=10, interpolate=True, track=True)
+        assert np.sum(np.abs(smooth - true_idx) > 10) > 10
+        assert np.all(np.abs(track - true_idx) < 8)
+
     def test_rebin_small_dt(self):
         segment_size = 3
         dps = DynamicalCrossspectrum(self.lc_test, self.lc_test, segment_size=segment_size)

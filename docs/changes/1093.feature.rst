@@ -1,1 +1,1 @@
-``DynamicalCrossspectrum.trace_maximum()`` can smooth each spectrum over a few bins (``smooth_bins``) and locate the maximum to a fraction of a bin (``interpolate``), and no longer crashes on NaN powers or returns bins outside ``min_freq``–``max_freq``.
+``DynamicalCrossspectrum.trace_maximum()`` can follow a weak, drifting or jumping QPO across data gaps (``track``), smooth each spectrum over a few bins (``smooth_bins``) and locate the maximum to a fraction of a bin (``interpolate``); it also no longer crashes on NaN powers or returns bins outside ``min_freq``–``max_freq``.

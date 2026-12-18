@@ -2226,8 +2226,9 @@ def _parabolic_peak(power, idx):
     """Refine the peak index of each column of ``power`` to a fraction of a bin.
 
     A parabola is drawn through the peak bin and its two neighbours, and its
-    vertex is returned. Peaks at the edges, or next to non-finite values, are
-    returned unchanged.
+    vertex is returned. Positions that are not a local maximum, at the edges, or
+    next to non-finite values are returned unchanged, so that the refinement never
+    moves a position by more than half a bin.
 
     Parameters
     ----------
@@ -2248,10 +2249,88 @@ def _parabolic_peak(power, idx):
     mid = power[idx, cols]
     right = power[np.clip(idx + 1, 0, nbin - 1), cols]
     curvature = left - 2 * mid + right
-    ok = (idx > 0) & (idx < nbin - 1) & np.isfinite(left + mid + right) & (curvature < 0)
+    ok = (idx > 0) & (idx < nbin - 1) & np.isfinite(left + mid + right)
+    ok &= (mid >= left) & (mid >= right) & (curvature < 0)
     refined = idx.astype(float)
     refined[ok] += 0.5 * (left - right)[ok] / curvature[ok]
     return refined
+
+
+def _peak_scores(power):
+    """Express each column of ``power`` in units of its own noise scatter.
+
+    The median is subtracted and the result divided by the scatter, estimated
+    from the median absolute deviation so that a narrow peak does not inflate it.
+    NaNs get a score of 0 (no evidence either way).
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+
+    Returns
+    -------
+    score : np.array
+        The scores, same shape as ``power``.
+    """
+    with warnings.catch_warnings():
+        # All-NaN columns are expected (e.g. bad segments); they get score 0 below
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        median = np.nanmedian(power, axis=0)
+        scatter = 1.4826 * np.nanmedian(np.abs(power - median), axis=0)
+    scatter = np.where(np.isfinite(scatter) & (scatter > 0), scatter, 1.0)
+    score = (power - median) / scatter
+    return np.where(np.isfinite(score), score, 0.0)
+
+
+@njit()
+def _best_track(score, sigma, jump_penalty):
+    """Find the path through a (frequency, time) score image with the highest total.
+
+    This is the Viterbi algorithm (dynamic programming). Moving by ``d`` bins
+    between columns ``i - 1`` and ``i`` costs ``0.5 * (d / sigma[i - 1])**2`` for
+    moves within three ``sigma``; any other move is a jump and costs
+    ``jump_penalty``.
+
+    Parameters
+    ----------
+    score : np.array
+        Scores, with frequency along the first axis.
+    sigma : np.array
+        Typical move, in bins, between each pair of consecutive columns.
+    jump_penalty : float
+        Cost of a jump, in the units of ``score``.
+
+    Returns
+    -------
+    path : np.array of int
+        The frequency index of the best path in each column.
+    """
+    nbin, ntime = score.shape
+    back = np.zeros((nbin, ntime), dtype=np.int32)
+    total = score[:, 0].copy()
+    new_total = np.empty(nbin)
+    for i in range(1, ntime):
+        s = sigma[i - 1]
+        half = min(int(3 * s) + 1, nbin)
+        jump_from = np.argmax(total)
+        jump_value = total[jump_from] - jump_penalty
+        for j in range(nbin):
+            best_value = jump_value
+            best_from = jump_from
+            for k in range(max(0, j - half), min(nbin, j + half + 1)):
+                value = total[k] - 0.5 * ((k - j) / s) ** 2
+                if value > best_value:
+                    best_value = value
+                    best_from = k
+            new_total[j] = best_value + score[j, i]
+            back[j, i] = best_from
+        total[:] = new_total
+    path = np.empty(ntime, dtype=np.int64)
+    path[-1] = np.argmax(total)
+    for i in range(ntime - 1, 0, -1):
+        path[i - 1] = back[path[i], i]
+    return path
 
 
 def avg_pds_from_iterable(

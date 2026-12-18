@@ -2656,7 +2656,16 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         return new_dynspec_object
 
-    def trace_maximum(self, min_freq=None, max_freq=None, smooth_bins=None, interpolate=False):
+    def trace_maximum(
+        self,
+        min_freq=None,
+        max_freq=None,
+        smooth_bins=None,
+        interpolate=False,
+        track=False,
+        max_drift=None,
+        jump_penalty=8.0,
+    ):
         """
         Return the indices of the maximum powers in each segment
         :class:`~stingray.Powerspectrum` between specified frequencies.
@@ -2684,6 +2693,27 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             the peak bin and its two neighbours. The returned indices are then
             floats; the frequency is ``freq[0] + index * df``.
 
+        track: bool, default ``False``
+            Instead of taking each segment on its own, find the single track through
+            all segments that collects the most power, with a cost for moving between
+            segments. This follows a QPO that is too weak to find in single segments.
+            Each segment's (smoothed) powers are first expressed in units of their
+            scatter around the median, so ``min_freq`` and ``max_freq`` should leave
+            out any steep red-noise continuum, which would otherwise attract the track.
+
+        max_drift: float, default ``None``
+            Only with ``track``. Typical change of the QPO frequency, in Hz, between
+            segments ``dt`` apart. Moving by ``d`` costs ``0.5 * (d / max_drift)**2``;
+            across a gap of ``n * dt``, ``max_drift`` is multiplied by ``n``, so
+            the QPO can move further while no data were taken. Defaults to a quarter
+            of the smoothing width, and at least one bin.
+
+        jump_penalty: float, default 8
+            Only with ``track``. Cost of a jump larger than three times the allowed
+            drift, in units of the power scatter. The track jumps only if the power
+            gained at the new frequency over the next segments exceeds this cost, so
+            real jumps of the QPO are followed while single noise peaks are not.
+
         Returns
         -------
         max_positions : np.array
@@ -2698,7 +2728,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         >>> assert np.array_equal(dps.trace_maximum(), [1, 2])
         >>> assert np.allclose(dps.trace_maximum(interpolate=True), [1.5, 2.25])
         """
-        from .fourier import _parabolic_peak, _smooth_along_frequency
+        from .fourier import _best_track, _parabolic_peak, _peak_scores, _smooth_along_frequency
 
         freq = np.asarray(self.freq)
         if min_freq is None:
@@ -2710,10 +2740,21 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         power = np.real(np.asarray(self.dyn_ps)[band]).astype(float)
         power = _smooth_along_frequency(power, smooth_bins)
 
-        finite = np.isfinite(power)
-        if not np.all(np.any(finite, axis=0)):
-            raise ValueError("Some segments have no finite power between min_freq and max_freq")
-        max_idx = np.argmax(np.where(finite, power, -np.inf), axis=0)
+        if track:
+            df = freq[1] - freq[0]
+            if max_drift is None:
+                max_drift = max(1.0, (smooth_bins or 1) / 4) * df
+            steps = np.ones(power.shape[1] - 1)
+            time, dt = getattr(self, "time", None), getattr(self, "dt", None)
+            if time is not None and dt is not None:
+                steps = np.maximum(np.diff(np.asarray(time, dtype=float)) / dt, 1.0)
+            sigma = max_drift / df * steps
+            max_idx = _best_track(_peak_scores(power), sigma, float(jump_penalty))
+        else:
+            finite = np.isfinite(power)
+            if not np.all(np.any(finite, axis=0)):
+                raise ValueError("Some segments have no finite power between min_freq and max_freq")
+            max_idx = np.argmax(np.where(finite, power, -np.inf), axis=0)
 
         if interpolate:
             return band[0] + _parabolic_peak(power, max_idx)
