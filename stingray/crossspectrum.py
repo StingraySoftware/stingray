@@ -2743,7 +2743,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             also fitted through copies of the data in which each segment is shifted
             in frequency by a random amount, so that no continuous track exists; if
             the median power along the real track exceeds that along these copies by
-            less than once the noise scatter (``dz < 1``), the track probably follows
+            less than once the noise scatter (a gain below 1), the track probably follows
             noise in a good fraction of the segments.
 
             Neither check is done in bands narrower than ten smoothing widths, where
@@ -2770,7 +2770,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             _peak_scores,
             _smooth_along_frequency,
             _standardize_over_time,
-            _track_contrast,
+            _track_gain,
         )
 
         freq = np.asarray(self.freq)
@@ -2809,15 +2809,16 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             sigma = max_drift / df * steps
             score = np.nan_to_num(score)
             max_idx = _best_track(score, sigma, float(jump_penalty))
-            dz, null_scatter = _track_contrast(score, max_idx, sigma) if wide_band else (np.inf, 0)
-            if dz < 1:
-                noise = ", consistent with noise" if dz < 3 * null_scatter else ""
+            gain, null_scatter = _track_gain(score, max_idx, sigma) if wide_band else (np.inf, 0)
+            if gain < 1:
+                noise = ", consistent with noise" if gain < 3 * null_scatter else ""
                 warnings.warn(
-                    f"The track may not follow a QPO: the power along it is only dz = {dz:.2f} "
-                    "(in units of the noise scatter) above that along tracks through scrambled "
-                    f"data{noise}. Below dz = 1, the track often follows noise. Average more "
+                    f"The track may not follow a QPO: its gain over chance is only {gain:.2f}{noise}. "
+                    "The gain is the power along the track minus that along tracks through "
+                    "scrambled data, in units of the noise scatter; below 1, the track often "
+                    "follows noise. Average more "
                     "spectra per segment (e.g. rebin_time() or a longer segment_size: n times "
-                    "more multiply dz by about sqrt(n) or more), increase smooth_bins up to "
+                    "more multiply the gain by about sqrt(n) or more), increase smooth_bins up to "
                     "about the QPO width, or try continuum='median' if there is red noise. If "
                     "the band is narrower than about ten QPO widths, widen it.",
                     UserWarning,

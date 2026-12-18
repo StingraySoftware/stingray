@@ -1759,18 +1759,24 @@ class TestDynamicalCrossspectrum(object):
         dps.dyn_ps = rng.chisquare(8, size=(200, 400)) / 8
         dps.freq, dps.time, dps.dt = np.arange(200) + 1.0, np.arange(400) + 0.5, 1.0
         # In pure noise, the track also warns that it may not follow a QPO
-        with pytest.warns(UserWarning, match="dz") if track else contextlib.nullcontext():
+        with (
+            pytest.warns(UserWarning, match="gain over chance")
+            if track
+            else contextlib.nullcontext()
+        ):
             pos = dps.trace_maximum(smooth_bins=10, track=track)
         assert np.mean((pos < 10) | (pos >= 190)) < 0.15
 
     def test_trace_maximum_track_warns_when_no_better_than_noise(self):
         """In pure noise the track still returns a path: it must warn that this path
-        collects no more power than paths through scrambled data (dz close to 0)."""
+        collects no more power than paths through scrambled data (gain close to 0)."""
         rng = np.random.default_rng(0)
         dps = DynamicalCrossspectrum()
         dps.dyn_ps = rng.chisquare(8, size=(100, 60)) / 8
         dps.freq, dps.time, dps.dt = np.arange(100) + 1.0, np.arange(60) + 0.5, 1.0
-        with pytest.warns(UserWarning, match=r"dz = -?0\.\d+.*consistent with noise"):
+        with pytest.warns(
+            UserWarning, match=r"gain over chance is only -?0\.\d+, consistent with noise"
+        ):
             dps.trace_maximum(smooth_bins=5, track=True)
 
     def test_trace_maximum_track_no_noise_warning_in_narrow_band(self):

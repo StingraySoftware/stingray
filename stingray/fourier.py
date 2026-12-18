@@ -2385,13 +2385,13 @@ def _drift_from_peaks(power, contiguous, n_iter=100):
     return max(1.0, sigma)
 
 
-def _track_contrast(score, path, sigma, n_null=3, seed=0):
+def _track_gain(score, path, sigma, n_null=3, seed=0):
     """Compare the score collected by a track with that of tracks through scrambled data.
 
     Each column of ``score`` is rolled along frequency by a random offset, so that no
     continuous track exists, and the best track through it is found without jumps
     (with jumps it would just collect a strong feature, wherever the roll put it).
-    ``dz`` is the median score along ``path`` minus the average of the same quantity
+    The gain is the median score along ``path`` minus the average of the same quantity
     along these null tracks: in pure noise it is close to zero.
 
     Parameters
@@ -2412,7 +2412,7 @@ def _track_contrast(score, path, sigma, n_null=3, seed=0):
 
     Returns
     -------
-    dz : float
+    gain : float
         The excess median score of the track over the null tracks.
     null_scatter : float
         The standard deviation of the median score along the null tracks.
