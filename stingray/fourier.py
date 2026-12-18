@@ -2222,11 +2222,20 @@ def _smooth_along_frequency(power, smooth_bins):
     from scipy.ndimage import uniform_filter1d
 
     width = int(smooth_bins)
+
+    def boxcar(array):
+        smooth = uniform_filter1d(array, width, axis=0, mode="constant")
+        if width % 2 == 0:
+            # An even window is half a bin off center: average it with its mirror image
+            mirror = uniform_filter1d(array, width, axis=0, mode="constant", origin=-1)
+            smooth = 0.5 * (smooth + mirror)
+        return smooth
+
     good = np.isfinite(power)
-    total = uniform_filter1d(np.where(good, power, 0.0), width, axis=0, mode="constant")
-    fraction = uniform_filter1d(good.astype(float), width, axis=0, mode="constant")
+    total = boxcar(np.where(good, power, 0.0))
+    fraction = boxcar(good.astype(float))
     # A threshold well below 1/width avoids rounding residuals of empty windows
-    has_data = fraction > 0.5 / width
+    has_data = fraction > 0.25 / width
     with np.errstate(invalid="ignore", divide="ignore"):
         smoothed = np.where(has_data, total / fraction, np.nan)
     return smoothed, np.sqrt(np.where(has_data, fraction, 0.0))

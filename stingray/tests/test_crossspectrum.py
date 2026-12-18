@@ -1719,7 +1719,7 @@ class TestDynamicalCrossspectrum(object):
         dps.dyn_ps = np.array([[5.0, 1, 2, 5, 1, np.nan]]).T
         assert np.array_equal(dps.trace_maximum(min_freq=1.5), [3])
 
-    @pytest.mark.parametrize("smooth_bins", [None, 9])
+    @pytest.mark.parametrize("smooth_bins", [None, 9, 10])
     def test_trace_maximum_interpolates_between_bins(self, smooth_bins):
         """On a noiseless Lorentzian centred between two bins, interpolation finds the
         centre to a small fraction of a bin, with or without smoothing."""
