@@ -2520,12 +2520,17 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         resolution, be aware that if this is the case, the last time bin will be cut
         off by the fraction left over by the integer division
 
+        If there are gaps in the data, the binning starts again after each gap, and the
+        incomplete bin before the gap is dropped. This way, all new bins average the same
+        number of spectra, and there are no bins inside the gaps. Stretches of data shorter
+        than ``dt_new`` are lost: to combine them, use :meth:`rebin_by_n_intervals`.
+
         Parameters
         ----------
         dt_new: float
             The new time resolution of the dynamical power spectrum.
             Must be larger than the time resolution of the old dynamical power
-            spectrum!
+            spectrum, and not longer than the longest stretch of data without gaps!
 
         method: {"sum" | "mean" | "average"}, optional, default "average"
             This keyword argument sets whether the powers in the new bins
@@ -2533,40 +2538,46 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         Returns
         -------
-        time_new: numpy.ndarray
-            Time axis with new rebinned time resolution.
-
-        dynspec_new: numpy.ndarray
-            New rebinned Dynamical Cross Spectrum.
+        new_dynspec_object: :class:`DynamicalCrossspectrum` or :class:`DynamicalPowerspectrum`
+            A new object, rebinned to the new time resolution.
         """
         if dt_new < self.dt:
             raise ValueError("New time resolution must be larger than old time resolution!")
 
-        new_dynspec_object = copy.deepcopy(self)
-
-        dynspec_new = []
-        for data in self.dyn_ps:
-            time_new, bin_counts, _, step = rebin_data(
-                self.time, data, dt_new, method=method, dx=self.dt
+        # Uninterrupted stretches of data, at least as long as the new bins.
+        # Time is measured in segments, so that all stretches have the same exact bin size.
+        segments_per_bin = np.round(dt_new / self.dt, 9)
+        gaps = np.flatnonzero(np.diff(self.time) > 1.01 * self.dt) + 1
+        stretches = np.split(np.arange(len(self.time)), gaps)
+        stretches = [s for s in stretches if s.size >= segments_per_bin]
+        if len(stretches) == 0:
+            raise ValueError(
+                "No stretch of data without gaps is as long as the new time resolution!"
             )
-            dynspec_new.append(bin_counts)
 
-        new_dynspec_object.time = time_new
-        new_dynspec_object.dyn_ps = np.array(dynspec_new)
+        def rebin(data, method):
+            """Rebin each stretch by itself. Return bin centers, new data, segments per bin."""
+            data = np.asanyarray(data)
+            results = [
+                rebin_data(s, data[..., s], segments_per_bin, method=method, dx=1)
+                for s in stretches
+            ]
+            centers, values, _, steps = zip(*results)
+            return centers, np.concatenate(values, axis=-1), steps[0]
+
+        new_dynspec_object = copy.deepcopy(self)
+        centers, new_dynspec_object.dyn_ps, step = rebin(self.dyn_ps, method)
+        new_dynspec_object.time = np.concatenate(
+            [self.time[s[0]] + (c - s[0]) * self.dt for c, s in zip(centers, stretches)]
+        )
         new_dynspec_object.dt = dt_new
         new_dynspec_object.m = int(step) * self.m
         if np.size(getattr(self, "unnorm_conversion", 1)) > 1:
-            new_dynspec_object.unnorm_conversion = rebin_data(
-                self.time, self.unnorm_conversion, dt_new, method="average", dx=self.dt
-            )[1]
+            new_dynspec_object.unnorm_conversion = rebin(self.unnorm_conversion, "average")[1]
         if self.nphots_all is not None:
-            new_dynspec_object.nphots_all = rebin_data(
-                self.time, self.nphots_all, dt_new, method="average", dx=self.dt
-            )[1]
+            new_dynspec_object.nphots_all = rebin(self.nphots_all, "average")[1]
         if getattr(self, "poisson_power", None) is not None:
-            new_dynspec_object.poisson_power = rebin_data(
-                self.time, self.poisson_power, dt_new, method=method, dx=self.dt
-            )[1]
+            new_dynspec_object.poisson_power = rebin(self.poisson_power, method)[1]
         return new_dynspec_object
 
     def rebin_by_n_intervals(self, n, method="average"):
