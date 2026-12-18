@@ -2770,7 +2770,9 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             power = _standardize_over_time(power)
         elif continuum is not None:
             power = _standardize_over_time(power, np.real(np.asarray(continuum))[band])
-        power = _smooth_along_frequency(power, smooth_bins)
+        power, weight = _smooth_along_frequency(power, smooth_bins)
+        finite = np.isfinite(power)
+        score = np.where(finite, _peak_scores(power) * weight, np.nan)
 
         if track:
             df = freq[1] - freq[0]
@@ -2779,14 +2781,13 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             if time is not None and dt is not None:
                 steps = np.maximum(np.diff(np.asarray(time, dtype=float)) / dt, 1.0)
             if max_drift is None:
-                max_drift = _drift_from_peaks(power, steps < 1.5) * df
+                max_drift = _drift_from_peaks(score, steps < 1.5) * df
             sigma = max_drift / df * steps
-            max_idx = _best_track(_peak_scores(power), sigma, float(jump_penalty))
+            max_idx = _best_track(np.nan_to_num(score), sigma, float(jump_penalty))
         else:
-            finite = np.isfinite(power)
             if not np.all(np.any(finite, axis=0)):
                 raise ValueError("Some segments have no finite power between min_freq and max_freq")
-            max_idx = np.argmax(np.where(finite, power, -np.inf), axis=0)
+            max_idx = np.argmax(np.where(finite, score, -np.inf), axis=0)
 
         if interpolate:
             return band[0] + _parabolic_peak(power, max_idx)

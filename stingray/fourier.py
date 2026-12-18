@@ -2197,6 +2197,12 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
 def _smooth_along_frequency(power, smooth_bins):
     """Boxcar-average a (frequency, time) array along frequency, ignoring NaNs.
 
+    Near the band edges, and next to NaNs, fewer bins enter the average, so its
+    noise scatters more. The returned ``weight`` (the square root of the fraction
+    of the boxcar that had data) makes up for this: multiplying deviations from
+    the typical level by ``weight`` gives them the same noise scatter everywhere,
+    so that noise peaks do not gather at the edges.
+
     Parameters
     ----------
     power : np.array
@@ -2208,18 +2214,22 @@ def _smooth_along_frequency(power, smooth_bins):
     -------
     smoothed : np.array
         The smoothed powers. A bin with no finite value in its window is NaN.
+    weight : np.array
+        The square root of the fraction of each window that had data.
     """
     if smooth_bins is None or int(smooth_bins) < 2:
-        return power
+        return power, np.ones_like(power)
     from scipy.ndimage import uniform_filter1d
 
     width = int(smooth_bins)
     good = np.isfinite(power)
-    total = uniform_filter1d(np.where(good, power, 0.0), width, axis=0, mode="nearest")
-    fraction = uniform_filter1d(good.astype(float), width, axis=0, mode="nearest")
+    total = uniform_filter1d(np.where(good, power, 0.0), width, axis=0, mode="constant")
+    fraction = uniform_filter1d(good.astype(float), width, axis=0, mode="constant")
+    # A threshold well below 1/width avoids rounding residuals of empty windows
+    has_data = fraction > 0.5 / width
     with np.errstate(invalid="ignore", divide="ignore"):
-        # A threshold well below 1/width avoids rounding residuals of empty windows
-        return np.where(fraction > 0.5 / width, total / fraction, np.nan)
+        smoothed = np.where(has_data, total / fraction, np.nan)
+    return smoothed, np.sqrt(np.where(has_data, fraction, 0.0))
 
 
 def _parabolic_peak(power, idx):

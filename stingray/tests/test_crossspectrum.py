@@ -1747,6 +1747,17 @@ class TestDynamicalCrossspectrum(object):
         n_bad_track = np.sum(np.abs(track - true_idx) > 10)
         assert n_bad_track <= max(n_bad_smooth // 5, 1)
 
+    @pytest.mark.parametrize("track", [False, True])
+    def test_trace_maximum_smoothing_does_not_favour_band_edges(self, track):
+        """In pure noise, smoothing must not make the maxima land near the band edges
+        more often than their share of the band (10% here)."""
+        rng = np.random.default_rng(0)
+        dps = DynamicalCrossspectrum()
+        dps.dyn_ps = rng.chisquare(8, size=(200, 400)) / 8
+        dps.freq, dps.time, dps.dt = np.arange(200) + 1.0, np.arange(400) + 0.5, 1.0
+        pos = dps.trace_maximum(smooth_bins=10, track=track)
+        assert np.mean((pos < 10) | (pos >= 190)) < 0.15
+
     @pytest.mark.parametrize(
         "kind, continuum",
         [("power", "median"), ("scaled", "median"), ("cospectrum", "median"), ("power", "model")],
