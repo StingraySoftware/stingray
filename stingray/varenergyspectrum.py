@@ -661,20 +661,32 @@ class RmsSpectrum(VarEnergySpectrum):
             # and Poisson noise level.
             sub_events = self._get_times_from_energy_range(self.events1, eint)
             countrate_sub = get_average_ctrate(sub_events, self.gti, self.segment_size)
-            sub_power_noise = poisson_level(norm="abs", meanrate=countrate_sub)
             if not self.check_phot_per_segment(countrate_sub * self.segment_size, eint):
                 continue
+
+            # Calculate the PDS
+            results = avg_pds_from_timeseries(
+                sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
+            )
+            if results is None:
+                continue
+            mean_sub_power = np.mean(results["power"][good])
 
             # If we provided the `events2` array, calculate the rms from the
             # cospectrum, otherwise from the PDS
             if not self.same_events:
                 # Extract events from the subject band in the other array, and
-                # calculate the count rate and Poisson noise level.
+                # calculate the count rate and the PDS.
                 sub_events2 = self._get_times_from_energy_range(self.events2, eint)
                 countrate_sub2 = get_average_ctrate(sub_events2, self.gti, self.segment_size)
-                sub2_power_noise = poisson_level(norm="abs", meanrate=countrate_sub2)
                 if not self.check_phot_per_segment(countrate_sub2 * self.segment_size, eint):
                     continue
+                results2 = avg_pds_from_timeseries(
+                    sub_events2, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
+                )
+                if results2 is None:
+                    continue
+                mean_sub_power2 = np.mean(results2["power"][good])
 
                 # Calculate the cross spectrum
                 results = avg_cs_from_timeseries(
@@ -688,36 +700,26 @@ class RmsSpectrum(VarEnergySpectrum):
                 )
                 if results is None:
                     continue
-                cross = results["power"]
-
-                m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
-                mean_power = np.mean(cross[good])
-                power_noise = 0
-                rmsnoise = np.sqrt(
-                    delta_nu_after_mean * np.sqrt(sub_power_noise * sub2_power_noise)
-                )
+                # The noise of the two detectors is independent, and it is not in the cospectrum
+                signal_power = np.abs(np.mean(results["power"][good]))
+                # Variance of the cospectrum, before averaging (Ingram 2019, eq. 13)
+                power_var = (mean_sub_power * mean_sub_power2 + signal_power**2) / 2
             else:
-                results = avg_pds_from_timeseries(
-                    sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-                )
-                if results is None:
-                    continue
-                sub_power = results["power"]
-                m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
+                power_noise = poisson_level(norm="abs", meanrate=countrate_sub)
+                signal_power = np.abs(mean_sub_power - power_noise)
+                # The standard deviation of the power is the power itself, noise included
+                # (Ingram 2019, eq. 20 with zero coherence. Note that eq. 22, for the rms, has a
+                # misprint: the last term should be 2 * rms**2 * rms_noise**2)
+                power_var = mean_sub_power**2
 
-                mean_power = np.mean(sub_power[good])
-                power_noise = sub_power_noise
-                rmsnoise = np.sqrt(delta_nu_after_mean * power_noise)
-
+            m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
             meanrate = mean / self.bin_time
 
-            rms = np.sqrt(np.abs(mean_power - power_noise) * delta_nu_after_mean)
+            rms = np.sqrt(signal_power * delta_nu_after_mean)
 
-            # Assume coherence 0, use Ingram+2019
-            num = rms**4 + rmsnoise**4 + 2 * rms * rmsnoise
-            den = 4 * m_ave * n_ave_bin * rms**2
-
-            rms_err = np.sqrt(num / den)
+            # Propagate the error of the averaged power to the rms
+            power_err = np.sqrt(power_var / (m_ave * n_ave_bin))
+            rms_err = power_err * delta_nu_after_mean / (2 * rms)
             if self.norm == "frac":
                 rms, rms_err = rms / meanrate, rms_err / meanrate
 
