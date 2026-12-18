@@ -302,7 +302,7 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         self.spectrum = np.zeros(len(self.energy_intervals), dtype=dtype) + np.nan
         self.spectrum_error = np.zeros_like(self.spectrum, dtype=dtype) + np.nan
 
-    def _get_times_from_energy_range(self, events, erange, use_pi=False):
+    def _get_times_from_energy_range(self, events, erange):
         """Get event times from the wanted energy range.
 
         Parameters
@@ -310,19 +310,14 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         events : `EventList`
             Input event list
         erange : [e0, e1]
-            Energy range in keV
-
-        Other parameters
-        ----------------
-        use_pi : bool, default False
-            Use the PI channel instead of energies
+            Energy range in keV, or PI channel range if ``self.use_pi`` is True
 
         Returns
         -------
         out_ev : `EventList`
             The filtered event list.
         """
-        if use_pi:
+        if self.use_pi:
             energies = events.pi
         else:
             energies = events.energy
@@ -867,7 +862,7 @@ class CountSpectrum(VarEnergySpectrum):
         events = self.events1
 
         for i, eint in show_progress(enumerate(self.energy_intervals)):
-            sub_events = self._get_times_from_energy_range(events, eint, use_pi=self.use_pi)
+            sub_events = self._get_times_from_energy_range(events, eint)
 
             sp = sub_events.size
             self.spectrum[i] = sp

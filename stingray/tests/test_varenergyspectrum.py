@@ -187,6 +187,35 @@ class TestCountSpectrum(object):
         assert np.allclose(ctsspec.spectrum, 2)
 
 
+@pytest.mark.parametrize("two_detectors", [False, True])
+@pytest.mark.parametrize("func", [RmsSpectrum, LagSpectrum, CovarianceSpectrum])
+def test_use_pi_gives_same_results_as_energy(func, two_detectors):
+    """Spectra in PI channels are the same as in the corresponding energies."""
+    rng = np.random.default_rng(1234)
+
+    def simulate_events():
+        times = np.sort(rng.uniform(0, 40, 20000))
+        times = times[rng.uniform(size=times.size) < 0.5 + 0.4 * np.sin(2 * np.pi * times)]
+        pi = rng.integers(30, 200, times.size)
+        return EventList(time=times, pi=pi, energy=1.6 + 0.04 * pi, gti=[[0, 40]])
+
+    events = simulate_events()
+    kwargs = dict(freq_interval=[0.5, 1.5], bin_time=0.1, segment_size=4)
+    if two_detectors:
+        kwargs["events2"] = simulate_events()
+
+    pi_edges, pi_ref = np.array([29.5, 79.5, 199.5]), np.array([49.5, 149.5])
+    from_pi = func(events, energy_spec=pi_edges, ref_band=pi_ref, use_pi=True, **kwargs)
+    from_energy = func(
+        events, energy_spec=1.6 + 0.04 * pi_edges, ref_band=1.6 + 0.04 * pi_ref, **kwargs
+    )
+
+    assert np.all(np.isfinite(from_energy.spectrum))
+    assert np.allclose(from_pi.spectrum, from_energy.spectrum)
+    # The error on a lag can be NaN in both, when the two bands are almost perfectly coherent
+    assert np.allclose(from_pi.spectrum_error, from_energy.spectrum_error, equal_nan=True)
+
+
 @pytest.mark.slow
 class TestRmsAndCovSpectrum(object):
     @classmethod
