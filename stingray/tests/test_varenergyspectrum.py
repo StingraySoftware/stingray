@@ -216,6 +216,39 @@ def test_use_pi_gives_same_results_as_energy(func, two_detectors):
     assert np.allclose(from_pi.spectrum_error, from_energy.spectrum_error, equal_nan=True)
 
 
+@pytest.mark.parametrize("two_detectors, variability", [(False, 0.3), (True, 0.1)])
+def test_rms_errors_match_scatter(two_detectors, variability):
+    """The error bars of the rms are the same as its scatter over many simulations, also when the
+    signal and the noise are comparable, with one detector or with two."""
+    rng = np.random.default_rng(20261218)
+    n_sims, n_bins, bin_time = 200, 2048, 1 / 16
+    length = n_bins * bin_time
+
+    def simulate_events(rate):
+        counts = rng.poisson(rate * bin_time)
+        times = np.repeat(np.arange(n_bins), counts) + rng.uniform(size=counts.sum())
+        return EventList(
+            time=np.sort(times) * bin_time, energy=np.full(times.size, 5.0), gti=[[0, length]]
+        )
+
+    rms, rms_err = [], []
+    for _ in range(n_sims):
+        rate = 100 * np.clip(1 + variability * rng.normal(size=n_bins), 0, None)
+        spec = RmsSpectrum(
+            simulate_events(rate),
+            energy_spec=[3, 10],
+            freq_interval=[1, 5],
+            bin_time=bin_time,
+            segment_size=16,
+            events2=simulate_events(rate) if two_detectors else None,
+            norm="abs",
+        )
+        rms.append(spec.spectrum[0])
+        rms_err.append(spec.spectrum_error[0])
+
+    assert np.isclose(np.median(rms_err), np.std(rms), rtol=0.15)
+
+
 @pytest.mark.slow
 class TestRmsAndCovSpectrum(object):
     @classmethod
