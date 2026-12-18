@@ -2656,10 +2656,22 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         return new_dynspec_object
 
-    def trace_maximum(self, min_freq=None, max_freq=None):
+    def trace_maximum(
+        self,
+        min_freq=None,
+        max_freq=None,
+        smooth_bins=None,
+        interpolate=False,
+        track=False,
+        max_drift=None,
+        jump_penalty=8.0,
+        continuum=None,
+    ):
         """
         Return the indices of the maximum powers in each segment
         :class:`~stingray.Powerspectrum` between specified frequencies.
+
+        For cross spectra, the real part of the power is used. NaN powers are ignored.
 
         Parameters
         ----------
@@ -2669,24 +2681,168 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         max_freq: float, default ``None``
             The upper frequency bound.
 
+        Other Parameters
+        ----------------
+        smooth_bins: int, default ``None``
+            Before looking for the maximum, average the powers of each segment over
+            this many neighbouring frequency bins. A width close to that of the QPO
+            makes a broad QPO stand out against single-bin noise peaks, which
+            otherwise are often picked when the signal is weak.
+
+        interpolate: bool, default ``False``
+            Refine each maximum to a fraction of a bin by drawing a parabola through
+            the peak bin and its two neighbours. The returned indices are then
+            floats; the frequency is ``freq[0] + index * df``.
+
+        track: bool, default ``False``
+            Instead of taking each segment on its own, find the single track through
+            all segments that collects the most power, with a cost for moving between
+            segments. This follows a QPO that is too weak to find in single segments.
+            Each segment's (smoothed) powers are first expressed in units of their
+            scatter around the median, so ``min_freq`` and ``max_freq`` should leave
+            out any steep red-noise continuum, which would otherwise attract the track.
+
+        max_drift: float, default ``None``
+            Only with ``track``. Typical change of the QPO frequency, in Hz, between
+            segments ``dt`` apart. Moving by ``d`` costs ``0.5 * (d / max_drift)**2``;
+            across a gap of ``n * dt``, ``max_drift`` is multiplied by ``n``, so
+            the QPO can move further while no data were taken. By default, it is
+            estimated from the data, from how far the per-segment maximum moves
+            between consecutive segments without gaps: these moves are separated
+            into small moves of the QPO and large hops between unrelated noise peaks,
+            and the scatter of the small moves is used (at least one bin). This
+            works even when most per-segment maxima are noise.
+
+        jump_penalty: float, default 8
+            Only with ``track``. Cost of a jump, in units of the power scatter. A move
+            that would cost more than this (with the default, more than four times
+            ``max_drift``) counts as a jump. The track jumps only if the power
+            gained at the new frequency over the next segments exceeds this cost, so
+            real jumps of the QPO are followed while single noise peaks are not.
+
+        continuum: ``None``, ``"median"`` or array, default ``None``
+            Remove a continuum (e.g. red noise) before looking for the maximum.
+            Otherwise, a continuum that rises towards low frequencies attracts the
+            maximum to ``min_freq``. With ``"median"``, the continuum is the median
+            power over time at each frequency; an array (with the shape of ``dyn_ps``,
+            or one value per frequency) is used as the continuum model instead. The
+            continuum is subtracted, and the result divided by its scatter over time
+            at each frequency, which works for any normalization and also for
+            cospectra, whose powers scatter around zero. This costs some sensitivity
+            to weak QPOs, especially if they stay at the same frequency for long,
+            so use it only when there is a continuum to remove.
+
+        Warns
+        -----
+        UserWarning
+            If the maximum sits at the edge of the band (within one smoothing width
+            of ``min_freq`` or ``max_freq``) in more than half of the segments, which
+            usually means that it follows a continuum rather than a QPO.
+        UserWarning
+            With ``track=True``, if the track is barely better than chance. Tracks are
+            also fitted through copies of the data in which each segment is shifted
+            in frequency by a random amount, so that no continuous track exists; if
+            the median power along the real track exceeds that along these copies by
+            less than once the noise scatter (a gain below 1), the track probably follows
+            noise in a good fraction of the segments.
+
+            Neither check is done in bands narrower than ten smoothing widths, where
+            there is too little noise to compare with.
+
         Returns
         -------
         max_positions : np.array
-            The array of indices of the maximum power in each segment having
-            frequency between ``min_freq`` and ``max_freq``.
+            The array of indices (into ``freq``) of the maximum power in each segment
+            having frequency between ``min_freq`` and ``max_freq``.
+
+        Examples
+        --------
+        >>> dps = DynamicalCrossspectrum()
+        >>> dps.freq = np.arange(5) * 1.0
+        >>> dps.dyn_ps = np.array([[1, 4, 4, 1, 1], [1, 1, 4, 3, 1]]).T
+        >>> assert np.array_equal(dps.trace_maximum(), [1, 2])
+        >>> assert np.allclose(dps.trace_maximum(interpolate=True), [1.5, 2.25])
         """
+        from .fourier import (
+            _best_track,
+            _drift_from_peaks,
+            _parabolic_peak,
+            _peak_scores,
+            _smooth_along_frequency,
+            _standardize_over_time,
+            _track_gain,
+        )
+
+        freq = np.asarray(self.freq)
         if min_freq is None:
-            min_freq = np.min(self.freq)
+            min_freq = np.min(freq)
         if max_freq is None:
-            max_freq = np.max(self.freq)
+            max_freq = np.max(freq)
 
-        max_positions = []
-        for ps in self.dyn_ps.T:
-            indices = np.logical_and(self.freq <= max_freq, min_freq <= self.freq)
-            max_power = np.max(ps[indices])
-            max_positions.append(np.where(ps == max_power)[0][0])
+        band = np.flatnonzero((freq >= min_freq) & (freq <= max_freq))
+        power = np.real(np.asarray(self.dyn_ps)[band]).astype(float)
+        if isinstance(continuum, str):
+            if continuum != "median":
+                raise ValueError(f"Unknown continuum option '{continuum}': use 'median'")
+            if power.shape[1] < 3:
+                raise ValueError("continuum='median' needs at least 3 segments")
+            power = _standardize_over_time(power)
+        elif continuum is not None:
+            power = _standardize_over_time(power, np.real(np.asarray(continuum))[band])
+        power, weight = _smooth_along_frequency(power, smooth_bins)
+        finite = np.isfinite(power)
+        score = np.where(finite, _peak_scores(power) * weight, np.nan)
 
-        return np.array(max_positions)
+        # The warnings below need a band much wider than the smoothing window
+        edge = max(int(smooth_bins or 1), 1)
+        nband = band.size
+        wide_band = nband >= 10 * edge
+
+        if track:
+            df = freq[1] - freq[0]
+            steps = np.ones(power.shape[1] - 1)
+            time, dt = getattr(self, "time", None), getattr(self, "dt", None)
+            if time is not None and dt is not None:
+                steps = np.maximum(np.diff(np.asarray(time, dtype=float)) / dt, 1.0)
+            if max_drift is None:
+                max_drift = _drift_from_peaks(score, steps < 1.5) * df
+            sigma = max_drift / df * steps
+            score = np.nan_to_num(score)
+            max_idx = _best_track(score, sigma, float(jump_penalty))
+            gain, null_scatter = _track_gain(score, max_idx, sigma) if wide_band else (np.inf, 0)
+            if gain < 1:
+                noise = ", consistent with noise" if gain < 3 * null_scatter else ""
+                warnings.warn(
+                    f"The track may not follow a QPO: its gain over chance is only {gain:.2f}{noise}. "
+                    "The gain is the power along the track minus that along tracks through "
+                    "scrambled data, in units of the noise scatter; below 1, the track often "
+                    "follows noise. Average more "
+                    "spectra per segment (e.g. rebin_time() or a longer segment_size: n times "
+                    "more multiply the gain by about sqrt(n) or more), increase smooth_bins up to "
+                    "about the QPO width, or try continuum='median' if there is red noise. If "
+                    "the band is narrower than about ten QPO widths, widen it.",
+                    UserWarning,
+                )
+        else:
+            if not np.all(np.any(finite, axis=0)):
+                raise ValueError("Some segments have no finite power between min_freq and max_freq")
+            max_idx = np.argmax(np.where(finite, score, -np.inf), axis=0)
+
+        if wide_band:
+            at_edge = np.mean((max_idx < edge) | (max_idx >= nband - edge))
+            if at_edge > 0.5:
+                warnings.warn(
+                    f"The maximum is within {edge} bin(s) of the band edge (min_freq or "
+                    f"max_freq) in {at_edge:.0%} of the segments: it is probably following a "
+                    "continuum, such as red noise, rather than a QPO. Try continuum='median', "
+                    "or move min_freq and max_freq away from the continuum. If the QPO is "
+                    "really at the edge, widen the band.",
+                    UserWarning,
+                )
+
+        if interpolate:
+            return band[0] + _parabolic_peak(power, max_idx)
+        return band[max_idx]
 
     def shift_and_add(self, f0_list, nbins=100, output_obj_type=AveragedCrossspectrum, rebin=None):
         """Shift and add the dynamical cross spectrum.

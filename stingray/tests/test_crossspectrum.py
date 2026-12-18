@@ -1,3 +1,4 @@
+import contextlib
 import os
 import importlib
 import shutil
@@ -1447,6 +1448,71 @@ class TestRoundTrip:
         self._check_equal(so, new_so)
 
 
+def _drifting_qpo_dps(amplitude, seed=1, walk_step=None):
+    """Dynamical spectrum with a noisy QPO that drifts, crosses a data gap and then jumps.
+
+    The QPO drifts smoothly or, if ``walk_step`` (in bins per segment) is given, does a
+    random walk, which goes on unseen during the gap. Returns the object and the true
+    QPO position, in frequency bins, in each segment.
+    """
+    rng = np.random.default_rng(seed)
+    nf, nt, m, fwhm = 200, 100, 4, 10
+    freq = np.arange(nf) * 1.0 + 1
+    time = np.arange(nt) * 1.0 + 0.5
+    time[50:] += 30  # 30 missing segments
+    if walk_step is None:
+        true_idx = 70 + 25 * np.sin(time / 15)
+        true_idx[70:] += 60  # the QPO jumps after the gap
+    else:
+        walk = 100 + np.cumsum(rng.normal(0, walk_step, nt + 30))
+        walk[100:] += 60  # the QPO jumps after the gap (segment 70 is at time 100.5)
+        # Fold the walk back into bins 20-180
+        walk = 180 - np.abs((walk - 20) % 320 - 160)
+        true_idx = walk[time.astype(int)]
+    lorentz = amplitude / (1 + ((np.arange(nf)[:, None] - true_idx) / (fwhm / 2)) ** 2)
+    dps = DynamicalCrossspectrum()
+    dps.dyn_ps = rng.chisquare(2 * m, size=(nf, nt)) / (2 * m) * (2 + lorentz)
+    dps.freq, dps.df, dps.time, dps.dt, dps.m = freq, 1.0, time, 1.0, m
+    return dps, true_idx
+
+
+def _red_noise_qpo_dps(kind, seed=1):
+    """Dynamical spectrum with a drifting QPO on top of steep red noise.
+
+    ``kind`` is "power" (power spectrum), "scaled" (each segment multiplied by a
+    different factor, as fractional or absolute normalization do with a variable count
+    rate) or "cospectrum" (real part of the cross spectrum of two detectors with
+    independent Poisson noise, which scatters around zero). Returns the object, the
+    true QPO position in bins and the continuum (red noise plus Poisson level, if any).
+    """
+    rng = np.random.default_rng(seed)
+    nf, nt, m = 200, 100, 4
+    freq = np.arange(nf) * 1.0 + 1
+    time = np.arange(nt) * 1.0 + 0.5
+    true_idx = 100 + 50 * np.sin(time / 15)
+    red = 10 * (freq[:, None] / 10) ** -2 * np.ones(nt)
+    qpo = 3 / (1 + ((np.arange(nf)[:, None] - true_idx) / 5) ** 2)
+    if kind == "cospectrum":
+
+        def amplitudes(var):
+            shape = (m, nf, nt)
+            return np.sqrt(var / 2) * (rng.normal(size=shape) + 1j * rng.normal(size=shape))
+
+        shared = amplitudes(red + qpo)
+        x1, x2 = shared + amplitudes(2.0), shared + amplitudes(2.0)
+        dyn_ps, continuum = np.real(x1 * np.conj(x2)).mean(axis=0), red
+    else:
+        continuum = red + 2
+        dyn_ps = rng.chisquare(2 * m, size=(nf, nt)) / (2 * m) * (continuum + qpo)
+        if kind == "scaled":
+            factors = np.exp(rng.normal(0, 0.5, nt))
+            dyn_ps, continuum = dyn_ps * factors, continuum * factors
+    dps = DynamicalCrossspectrum()
+    dps.dyn_ps = dyn_ps
+    dps.freq, dps.df, dps.time, dps.dt, dps.m = freq, 1.0, time, 1.0, m
+    return dps, true_idx, continuum
+
+
 class TestDynamicalCrossspectrum(object):
     def setup_class(cls):
         # generate timestamps
@@ -1630,7 +1696,9 @@ class TestDynamicalCrossspectrum(object):
             dps = DynamicalCrossspectrum(self.lc, self.lc, segment_size=3)
         minfreq = 21
         maxfreq = 24
-        max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
+        # The signal (25 Hz) is just above the band, so the maximum is at its edge
+        with pytest.warns(UserWarning, match="band edge"):
+            max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
 
         assert np.max(dps.freq[max_pos]) <= maxfreq
         assert np.min(dps.freq[max_pos]) >= minfreq
@@ -1642,6 +1710,111 @@ class TestDynamicalCrossspectrum(object):
         max_pos = dps.trace_maximum()
         nsegs = int(self.lc.tseg / dps.segment_size)
         assert len(max_pos) == nsegs
+
+    def test_trace_maximum_stays_in_band_and_skips_nans(self):
+        """A value equal to the in-band maximum outside the band, or a NaN inside it,
+        must not change the result."""
+        dps = DynamicalCrossspectrum()
+        dps.freq = np.arange(6) * 1.0
+        dps.dyn_ps = np.array([[5.0, 1, 2, 5, 1, np.nan]]).T
+        assert np.array_equal(dps.trace_maximum(min_freq=1.5), [3])
+
+    @pytest.mark.parametrize("smooth_bins", [None, 9, 10])
+    def test_trace_maximum_interpolates_between_bins(self, smooth_bins):
+        """On a noiseless Lorentzian centred between two bins, interpolation finds the
+        centre to a small fraction of a bin, with or without smoothing."""
+        dps = DynamicalCrossspectrum()
+        dps.freq = np.arange(100) * 1.0
+        dps.dyn_ps = 1 / (1 + ((dps.freq[:, None] - [40.3, 60.7]) / 5) ** 2)
+        pos = dps.trace_maximum(smooth_bins=smooth_bins, interpolate=True)
+        assert np.allclose(pos, [40.3, 60.7], atol=0.05)
+
+    def test_trace_maximum_smoothing_rejects_noise_peaks(self):
+        """Smoothing over about the QPO width cuts the number of segments where a
+        single-bin noise spike beats a weak QPO."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=3)
+        bad_plain = np.abs(dps.trace_maximum() - true_idx) > 10
+        bad_smooth = np.abs(dps.trace_maximum(smooth_bins=10) - true_idx) > 10
+        assert bad_plain.sum() > 5
+        assert bad_smooth.sum() <= 4
+
+    @pytest.mark.parametrize("amplitude, walk_step", [(1.5, None), (3, 10), (1.0, 2)])
+    def test_trace_maximum_track_follows_qpo_across_gap_and_jump(self, amplitude, walk_step):
+        """Fitting the whole track follows a QPO through a data gap and a sudden jump, when
+        it is too weak to find segment by segment, when it wanders fast, and when it is so
+        weak that most per-segment maxima are noise (which must not inflate the drift)."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=amplitude, walk_step=walk_step)
+        smooth = dps.trace_maximum(smooth_bins=10, interpolate=True)
+        track = dps.trace_maximum(smooth_bins=10, interpolate=True, track=True)
+        n_bad_smooth = np.sum(np.abs(smooth - true_idx) > 10)
+        n_bad_track = np.sum(np.abs(track - true_idx) > 10)
+        assert n_bad_track <= max(n_bad_smooth // 5, 1)
+
+    @pytest.mark.parametrize("track", [False, True])
+    def test_trace_maximum_smoothing_does_not_favour_band_edges(self, track):
+        """In pure noise, smoothing must not make the maxima land near the band edges
+        more often than their share of the band (10% here)."""
+        rng = np.random.default_rng(0)
+        dps = DynamicalCrossspectrum()
+        dps.dyn_ps = rng.chisquare(8, size=(200, 400)) / 8
+        dps.freq, dps.time, dps.dt = np.arange(200) + 1.0, np.arange(400) + 0.5, 1.0
+        # In pure noise, the track also warns that it may not follow a QPO
+        with (
+            pytest.warns(UserWarning, match="gain over chance")
+            if track
+            else contextlib.nullcontext()
+        ):
+            pos = dps.trace_maximum(smooth_bins=10, track=track)
+        assert np.mean((pos < 10) | (pos >= 190)) < 0.15
+
+    def test_trace_maximum_track_warns_when_no_better_than_noise(self):
+        """In pure noise the track still returns a path: it must warn that this path
+        collects no more power than paths through scrambled data (gain close to 0)."""
+        rng = np.random.default_rng(0)
+        dps = DynamicalCrossspectrum()
+        dps.dyn_ps = rng.chisquare(8, size=(100, 60)) / 8
+        dps.freq, dps.time, dps.dt = np.arange(100) + 1.0, np.arange(60) + 0.5, 1.0
+        with pytest.warns(
+            UserWarning, match=r"gain over chance is only -?0\.\d+, consistent with noise"
+        ):
+            dps.trace_maximum(smooth_bins=5, track=True)
+
+    def test_trace_maximum_track_no_noise_warning_in_narrow_band(self):
+        """A strong QPO that fills a good part of the band leaves too little noise to
+        compare the track with: it must not be reported as noise."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=3)
+        good = slice(0, 50)  # before the gap and the jump
+        dps.dyn_ps, dps.time = dps.dyn_ps[:, good], dps.time[good]
+        track = dps.trace_maximum(min_freq=64, max_freq=98, smooth_bins=10, track=True)
+        assert np.all(np.abs(track - true_idx[good]) < 10)
+
+    @pytest.mark.parametrize(
+        "kind, continuum",
+        [("power", "median"), ("scaled", "median"), ("cospectrum", "median"), ("power", "model")],
+    )
+    def test_trace_maximum_continuum(self, kind, continuum):
+        """With red noise the track sticks to the lowest frequencies, with a warning;
+        removing the continuum, estimated from the data or given as a model, lets it
+        follow the QPO (and no warning is raised), for any normalization and for
+        cospectra that scatter around zero."""
+        dps, true_idx, model = _red_noise_qpo_dps(kind)
+        kw = dict(smooth_bins=10, track=True)
+        if kind == "power":
+            with pytest.warns(UserWarning, match="band edge"):
+                assert np.all(dps.trace_maximum(**kw) < 10)
+        if continuum == "model":
+            continuum = model
+        track = dps.trace_maximum(continuum=continuum, **kw)
+        assert np.sum(np.abs(track - true_idx) > 10) <= 2
+
+    def test_trace_maximum_continuum_invalid(self):
+        """An unknown continuum option, or a median over too few segments, is refused."""
+        dps, _, _ = _red_noise_qpo_dps("power")
+        with pytest.raises(ValueError, match="continuum"):
+            dps.trace_maximum(continuum="mean")
+        dps.dyn_ps = dps.dyn_ps[:, :2]
+        with pytest.raises(ValueError, match="at least 3"):
+            dps.trace_maximum(continuum="median")
 
     def test_rebin_small_dt(self):
         segment_size = 3

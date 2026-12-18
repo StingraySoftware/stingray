@@ -1097,7 +1097,9 @@ class TestDynamicalPowerspectrum(object):
             dps = DynamicalPowerspectrum(self.lc, segment_size=3)
         minfreq = 21
         maxfreq = 24
-        max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
+        # The signal (25 Hz) is just above the band, so the maximum is at its edge
+        with pytest.warns(UserWarning, match="band edge"):
+            max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
 
         assert np.max(dps.freq[max_pos]) <= maxfreq
         assert np.min(dps.freq[max_pos]) >= minfreq
