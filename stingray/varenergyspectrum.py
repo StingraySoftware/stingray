@@ -309,20 +309,37 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         ----------
         events : `EventList`
             Input event list
-        erange : [e0, e1]
-            Energy range in keV, or PI channel range if ``self.use_pi`` is True
+        erange : [e0, e1] or [[e0, e1], [e2, e3], ...]
+            Energy range(s) in keV, or PI channel range(s) if ``self.use_pi`` is True
 
         Returns
         -------
         out_ev : `EventList`
             The filtered event list.
         """
-        if self.use_pi:
-            energies = events.pi
-        else:
-            energies = events.energy
-        mask = (energies >= erange[0]) & (energies < erange[1])
-        return events.time[mask]
+        return events.time[self._get_energy_mask(events, erange)]
+
+    def _get_energy_mask(self, events, erange):
+        """Select the events in one or more energy (or PI channel) ranges."""
+        energies = events.pi if self.use_pi else events.energy
+        mask = np.zeros(len(energies), dtype=bool)
+        for emin, emax in np.atleast_2d(erange):
+            mask |= (energies >= emin) & (energies < emax)
+        return mask
+
+    def _get_shared_count_rate(self, erange):
+        """Count rate of the photons that are both in the subject and in the reference band.
+
+        The Poisson noise of these photons is the same in the two bands, so that it does
+        not average out in the cross spectrum.
+        """
+        if not self.same_events:
+            return 0.0
+        mask = self._get_energy_mask(self.events1, erange)
+        mask &= self._get_energy_mask(self.events1, self.ref_band)
+        if not np.any(mask):
+            return 0.0
+        return get_average_ctrate(self.events1.time[mask], self.gti, self.segment_size)
 
     def _get_good_frequency_bins(self, freq=None):
         """Get frequency mask corresponding to the wanted frequency interval
@@ -875,8 +892,8 @@ class LagSpectrum(VarEnergySpectrum):
     """Calculate the lag-energy spectrum.
 
     For each energy interval, calculate the lag between two bands.
-    If ``events2`` is specified, the energy bands are chosen from this second
-    event list, while the reference band from ``events``.
+    If ``events2`` is specified, the reference band is chosen from this second
+    event list, while the energy bands from ``events``.
 
     Parameters
     ----------
@@ -893,9 +910,10 @@ class LagSpectrum(VarEnergySpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy
@@ -951,7 +969,7 @@ class LagSpectrum(VarEnergySpectrum):
 
     def _spectrum_function(self):
         # Extract the photon arrival times from the reference band
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band[0])
+        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
 
         # Calculate the PDS in the reference band. Needed to calculate errors.
         results = avg_pds_from_timeseries(
@@ -1003,14 +1021,16 @@ class LagSpectrum(VarEnergySpectrum):
             cross = results_cross["power"]
             sub_power = results_ps["power"]
 
+            # Do the subject and the reference band share photons? If so, subtract their noise
+            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            shared_rate = self._get_shared_count_rate(eint)
+            common_ref = shared_rate > 0
+            if common_ref:
+                cross = cross - poisson_level(norm="none", n_ph=shared_rate * self.segment_size)
+
             Cmean = np.mean(cross[good])
 
             mean_sub_power = np.mean(sub_power[good])
-
-            # Is the subject band overlapping with the reference band?
-            # This will be used to correct the error bars, following
-            # Ingram 2019.
-            common_ref = self.same_events and len(cross_two_gtis([eint], self.ref_band)) > 0
 
             _, _, phi_e, _ = error_on_averaged_cross_spectrum(
                 Cmean,
@@ -1040,8 +1060,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     """Calculate the complex covariance spectrum.
 
     For each energy interval, calculate the covariance between two bands.
-    If ``events2`` is specified, the energy bands are chosen from this second
-    event list, while the reference band from ``events``.
+    If ``events2`` is specified, the reference band is chosen from this second
+    event list, while the energy bands from ``events``.
 
     Mastroserio et al. 2018, MNRAS, 475, 4027
 
@@ -1063,9 +1083,10 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy
@@ -1130,7 +1151,7 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     def _spectrum_function(self):
         # Extract events from the reference band and calculate the PDS and
         # the Poisson noise level.
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band[0])
+        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
         countrate_ref = get_average_ctrate(ref_events, self.gti, self.segment_size)
         ref_power_noise = poisson_level(norm="abs", meanrate=countrate_ref)
 
@@ -1181,14 +1202,13 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
             sub_power = results_ps["power"]
             mean = results_ps.meta["mean"]
 
-            # Is the subject band overlapping with the reference band?
-            # This will be used to correct the error bars, following
-            # Ingram 2019.
-            common_ref = self.same_events and len(cross_two_gtis([eint], self.ref_band)) > 0
+            # Do the subject and the reference band share photons? If so, subtract their noise
+            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            shared_rate = self._get_shared_count_rate(eint)
+            common_ref = shared_rate > 0
             Cmean = np.mean(cross[good])
             if common_ref:
-                # Equation 6 from Ingram+2019
-                Cmean -= sub_power_noise
+                Cmean -= poisson_level(norm="abs", meanrate=shared_rate)
 
             Cmean_real = np.abs(Cmean)
 
@@ -1245,9 +1265,10 @@ class CovarianceSpectrum(ComplexCovarianceSpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy
