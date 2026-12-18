@@ -2714,8 +2714,9 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             works even when most per-segment maxima are noise.
 
         jump_penalty: float, default 8
-            Only with ``track``. Cost of a jump larger than three times the allowed
-            drift, in units of the power scatter. The track jumps only if the power
+            Only with ``track``. Cost of a jump, in units of the power scatter. A move
+            that would cost more than this (with the default, more than four times
+            ``max_drift``) counts as a jump. The track jumps only if the power
             gained at the new frequency over the next segments exceeds this cost, so
             real jumps of the QPO are followed while single noise peaks are not.
 

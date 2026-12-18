@@ -2386,13 +2386,43 @@ def _drift_from_peaks(power, contiguous, n_iter=100):
 
 
 @njit()
+def _best_quadratic_move(total, curvature, best_from):
+    """For each bin ``j``, find the ``k`` maximizing ``total[k] - curvature * (k - j)**2``.
+
+    Seen as a function of ``j``, each ``k`` is a parabola with the same width. Only the
+    parabolas on the upper envelope can win, and they are found in a single pass
+    (Felzenszwalb & Huttenlocher 2012, Theory of Computing 8, 415), so that the time
+    does not depend on ``curvature``. The result is written to ``best_from``.
+    """
+    nbin = total.size
+    peak = np.zeros(nbin, dtype=np.int64)  # centers of the parabolas on the envelope
+    start = np.empty(nbin)  # position from which each of them is the highest
+    last = 0
+    start[0] = -np.inf
+    for k in range(1, nbin):
+        while True:
+            p = peak[last]
+            cross = 0.5 * (k + p) + (total[p] - total[k]) / (2 * curvature * (k - p))
+            if cross > start[last]:
+                break
+            last -= 1
+        last += 1
+        peak[last] = k
+        start[last] = cross
+    i = 0
+    for j in range(nbin):
+        while i < last and start[i + 1] < j:
+            i += 1
+        best_from[j] = peak[i]
+
+
+@njit()
 def _best_track(score, sigma, jump_penalty):
     """Find the path through a (frequency, time) score image with the highest total.
 
     This is the Viterbi algorithm (dynamic programming). Moving by ``d`` bins
-    between columns ``i - 1`` and ``i`` costs ``0.5 * (d / sigma[i - 1])**2`` for
-    moves within three ``sigma``; any other move is a jump and costs
-    ``jump_penalty``.
+    between columns ``i - 1`` and ``i`` costs ``0.5 * (d / sigma[i - 1])**2``, or
+    ``jump_penalty`` if this is cheaper.
 
     Parameters
     ----------
@@ -2412,21 +2442,20 @@ def _best_track(score, sigma, jump_penalty):
     back = np.zeros((nbin, ntime), dtype=np.int32)
     total = score[:, 0].copy()
     new_total = np.empty(nbin)
+    best_from = np.empty(nbin, dtype=np.int64)
     for i in range(1, ntime):
-        s = sigma[i - 1]
-        half = min(int(3 * s) + 1, nbin)
+        curvature = 0.5 / sigma[i - 1] ** 2
+        _best_quadratic_move(total, curvature, best_from)
         jump_from = np.argmax(total)
         jump_value = total[jump_from] - jump_penalty
         for j in range(nbin):
-            best_value = jump_value
-            best_from = jump_from
-            for k in range(max(0, j - half), min(nbin, j + half + 1)):
-                value = total[k] - 0.5 * ((k - j) / s) ** 2
-                if value > best_value:
-                    best_value = value
-                    best_from = k
-            new_total[j] = best_value + score[j, i]
-            back[j, i] = best_from
+            k = best_from[j]
+            value = total[k] - curvature * (k - j) ** 2
+            if value < jump_value:
+                value = jump_value
+                k = jump_from
+            new_total[j] = value + score[j, i]
+            back[j, i] = k
         total[:] = new_total
     path = np.empty(ntime, dtype=np.int64)
     path[-1] = np.argmax(total)
