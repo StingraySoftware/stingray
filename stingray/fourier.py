@@ -2283,12 +2283,18 @@ def _peak_scores(power):
     return np.where(np.isfinite(score), score, 0.0)
 
 
-def _drift_from_peaks(power, contiguous):
+def _drift_from_peaks(power, contiguous, n_iter=100):
     """Estimate how far a peak typically moves between consecutive columns.
 
-    The per-column maxima are found, and the robust scatter (1.4826 times the
-    median absolute deviation) of their moves is computed, using only pairs of
-    columns that are both contiguous in time and have some finite power.
+    The per-column maxima are found, and their moves between columns that are
+    contiguous in time are modelled as a mix of two populations: a Gaussian
+    "core", from a feature (e.g. a QPO) that moves little, and a "background"
+    of moves between unrelated noise peaks, which follows the triangular
+    distribution of the difference of two random positions in the band. The
+    two are separated by expectation-maximization (alternately giving each move
+    a probability of belonging to the core, and refitting the core with these
+    weights). Unlike a median-based scatter, this keeps working when most
+    maxima are noise.
 
     Parameters
     ----------
@@ -2297,19 +2303,39 @@ def _drift_from_peaks(power, contiguous):
     contiguous : np.array of bool
         For each pair of consecutive columns, whether they are adjacent in time.
 
+    Other Parameters
+    ----------------
+    n_iter : int, default 100
+        Number of expectation-maximization iterations.
+
     Returns
     -------
     drift : float
-        The typical move, in bins; at least 1.
+        The standard deviation of the core, in bins; at least 1.
     """
     finite = np.isfinite(power)
     has_data = np.any(finite, axis=0)
     peaks = np.argmax(np.where(finite, power, -np.inf), axis=0)
     good = contiguous & has_data[1:] & has_data[:-1]
-    moves = np.diff(peaks)[good]
-    if moves.size < 2:
+    moves = np.diff(peaks)[good].astype(float)
+    if moves.size < 3:
         return 1.0
-    return max(1.0, 1.4826 * np.median(np.abs(moves - np.median(moves))))
+    nbin = power.shape[0]
+    background = np.clip(nbin - np.abs(moves), 0.5, None) / nbin**2
+    # Start from a narrow core holding half of the moves
+    mean, sigma, frac_bkg = 0.0, max(1.0, 1.4826 * np.median(np.abs(moves)) / 3), 0.5
+    for _ in range(n_iter):
+        core = np.exp(-0.5 * ((moves - mean) / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
+        core *= 1 - frac_bkg
+        weight = core / (core + frac_bkg * background)
+        total = weight.sum()
+        if total < 1e-3:
+            # No core at all: moves are all noise
+            return float(nbin)
+        mean = np.sum(weight * moves) / total
+        sigma = max(np.sqrt(np.sum(weight * (moves - mean) ** 2) / total), 0.5)
+        frac_bkg = 1 - total / moves.size
+    return max(1.0, sigma)
 
 
 @njit()

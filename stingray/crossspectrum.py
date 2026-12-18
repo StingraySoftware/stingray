@@ -2706,12 +2706,11 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             segments ``dt`` apart. Moving by ``d`` costs ``0.5 * (d / max_drift)**2``;
             across a gap of ``n * dt``, ``max_drift`` is multiplied by ``n``, so
             the QPO can move further while no data were taken. By default, it is
-            estimated from the data: it is the scatter of the moves of the per-segment
-            maximum between consecutive segments without gaps (from the median
-            absolute deviation, so that noise peaks weigh little), and at least one
-            bin. Noise makes this estimate err on the large side, which is the safe
-            side: a smaller value than the real drift makes the track lag behind a
-            fast-moving QPO.
+            estimated from the data, from how far the per-segment maximum moves
+            between consecutive segments without gaps: these moves are separated
+            into small moves of the QPO and large hops between unrelated noise peaks,
+            and the scatter of the small moves is used (at least one bin). This
+            works even when most per-segment maxima are noise.
 
         jump_penalty: float, default 8
             Only with ``track``. Cost of a jump larger than three times the allowed
