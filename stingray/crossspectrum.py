@@ -2530,15 +2530,12 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             should be summed or averaged.
         """
         new_dynspec_object = copy.deepcopy(self)
-        dynspec_new = []
-        for data in self.dyn_ps.T:
-            freq_new, bin_counts, bin_err, step = rebin_data(
-                self.freq, data, dx_new=df_new, method=method
-            )
-            dynspec_new.append(bin_counts)
+        freq_new, dynspec_new, _, step = rebin_data(
+            self.freq, np.asanyarray(self.dyn_ps).T, dx_new=df_new, method=method
+        )
 
         new_dynspec_object.freq = freq_new
-        new_dynspec_object.dyn_ps = np.array(dynspec_new).T
+        new_dynspec_object.dyn_ps = dynspec_new.T
         new_dynspec_object.df = df_new
         new_dynspec_object.m = int(step) * self.m
 
