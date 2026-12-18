@@ -1695,7 +1695,9 @@ class TestDynamicalCrossspectrum(object):
             dps = DynamicalCrossspectrum(self.lc, self.lc, segment_size=3)
         minfreq = 21
         maxfreq = 24
-        max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
+        # The signal (25 Hz) is just above the band, so the maximum is at its edge
+        with pytest.warns(UserWarning, match="band edge"):
+            max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
 
         assert np.max(dps.freq[max_pos]) <= maxfreq
         assert np.min(dps.freq[max_pos]) >= minfreq
@@ -1763,13 +1765,15 @@ class TestDynamicalCrossspectrum(object):
         [("power", "median"), ("scaled", "median"), ("cospectrum", "median"), ("power", "model")],
     )
     def test_trace_maximum_continuum(self, kind, continuum):
-        """With red noise the track sticks to the lowest frequencies; removing the
-        continuum, estimated from the data or given as a model, lets it follow the QPO,
-        for any normalization and for cospectra that scatter around zero."""
+        """With red noise the track sticks to the lowest frequencies, with a warning;
+        removing the continuum, estimated from the data or given as a model, lets it
+        follow the QPO (and no warning is raised), for any normalization and for
+        cospectra that scatter around zero."""
         dps, true_idx, model = _red_noise_qpo_dps(kind)
         kw = dict(smooth_bins=10, track=True)
         if kind == "power":
-            assert np.all(dps.trace_maximum(**kw) < 10)
+            with pytest.warns(UserWarning, match="band edge"):
+                assert np.all(dps.trace_maximum(**kw) < 10)
         if continuum == "model":
             continuum = model
         track = dps.trace_maximum(continuum=continuum, **kw)

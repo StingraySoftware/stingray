@@ -2731,6 +2731,14 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             to weak QPOs, especially if they stay at the same frequency for long,
             so use it only when there is a continuum to remove.
 
+        Warns
+        -----
+        UserWarning
+            If the maximum sits at the edge of the band (within one smoothing width
+            of ``min_freq`` or ``max_freq``) in more than half of the segments, which
+            usually means that it follows a continuum rather than a QPO. Not checked
+            for bands narrower than ten smoothing widths.
+
         Returns
         -------
         max_positions : np.array
@@ -2788,6 +2796,20 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             if not np.all(np.any(finite, axis=0)):
                 raise ValueError("Some segments have no finite power between min_freq and max_freq")
             max_idx = np.argmax(np.where(finite, score, -np.inf), axis=0)
+
+        edge = max(int(smooth_bins or 1), 1)
+        nband = band.size
+        if nband >= 10 * edge:
+            at_edge = np.mean((max_idx < edge) | (max_idx >= nband - edge))
+            if at_edge > 0.5:
+                warnings.warn(
+                    f"The maximum is within {edge} bin(s) of the band edge (min_freq or "
+                    f"max_freq) in {at_edge:.0%} of the segments: it is probably following a "
+                    "continuum, such as red noise, rather than a QPO. Try continuum='median', "
+                    "or move min_freq and max_freq away from the continuum. If the QPO is "
+                    "really at the edge, widen the band.",
+                    UserWarning,
+                )
 
         if interpolate:
             return band[0] + _parabolic_peak(power, max_idx)
