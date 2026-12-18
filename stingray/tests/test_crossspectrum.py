@@ -1447,6 +1447,25 @@ class TestRoundTrip:
         self._check_equal(so, new_so)
 
 
+def _drifting_qpo_dps(amplitude, seed=1):
+    """Dynamical spectrum with a noisy QPO that drifts, crosses a data gap and then jumps.
+
+    Returns the object and the true QPO position, in frequency bins, in each segment.
+    """
+    rng = np.random.default_rng(seed)
+    nf, nt, m, fwhm = 200, 100, 4, 10
+    freq = np.arange(nf) * 1.0 + 1
+    time = np.arange(nt) * 1.0 + 0.5
+    time[50:] += 30  # 30 missing segments
+    true_idx = 70 + 25 * np.sin(time / 15)
+    true_idx[70:] += 60  # the QPO jumps after the gap
+    lorentz = amplitude / (1 + ((np.arange(nf)[:, None] - true_idx) / (fwhm / 2)) ** 2)
+    dps = DynamicalCrossspectrum()
+    dps.dyn_ps = rng.chisquare(2 * m, size=(nf, nt)) / (2 * m) * (2 + lorentz)
+    dps.freq, dps.df, dps.time, dps.dt, dps.m = freq, 1.0, time, 1.0, m
+    return dps, true_idx
+
+
 class TestDynamicalCrossspectrum(object):
     def setup_class(cls):
         # generate timestamps
@@ -1642,6 +1661,33 @@ class TestDynamicalCrossspectrum(object):
         max_pos = dps.trace_maximum()
         nsegs = int(self.lc.tseg / dps.segment_size)
         assert len(max_pos) == nsegs
+
+    def test_trace_maximum_stays_in_band_and_skips_nans(self):
+        """A value equal to the in-band maximum outside the band, or a NaN inside it,
+        must not change the result."""
+        dps = DynamicalCrossspectrum()
+        dps.freq = np.arange(6) * 1.0
+        dps.dyn_ps = np.array([[5.0, 1, 2, 5, 1, np.nan]]).T
+        assert np.array_equal(dps.trace_maximum(min_freq=1.5), [3])
+
+    @pytest.mark.parametrize("smooth_bins", [None, 9])
+    def test_trace_maximum_interpolates_between_bins(self, smooth_bins):
+        """On a noiseless Lorentzian centred between two bins, interpolation finds the
+        centre to a small fraction of a bin, with or without smoothing."""
+        dps = DynamicalCrossspectrum()
+        dps.freq = np.arange(100) * 1.0
+        dps.dyn_ps = 1 / (1 + ((dps.freq[:, None] - [40.3, 60.7]) / 5) ** 2)
+        pos = dps.trace_maximum(smooth_bins=smooth_bins, interpolate=True)
+        assert np.allclose(pos, [40.3, 60.7], atol=0.05)
+
+    def test_trace_maximum_smoothing_rejects_noise_peaks(self):
+        """Smoothing over about the QPO width cuts the number of segments where a
+        single-bin noise spike beats a weak QPO."""
+        dps, true_idx = _drifting_qpo_dps(amplitude=3)
+        bad_plain = np.abs(dps.trace_maximum() - true_idx) > 10
+        bad_smooth = np.abs(dps.trace_maximum(smooth_bins=10) - true_idx) > 10
+        assert bad_plain.sum() > 5
+        assert bad_smooth.sum() <= 4
 
     def test_rebin_small_dt(self):
         segment_size = 3

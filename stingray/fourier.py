@@ -2194,6 +2194,66 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
     return final_freqs, final_powers, count
 
 
+def _smooth_along_frequency(power, smooth_bins):
+    """Boxcar-average a (frequency, time) array along frequency, ignoring NaNs.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    smooth_bins : int or None
+        Width of the boxcar, in bins. ``None`` or values below 2 do nothing.
+
+    Returns
+    -------
+    smoothed : np.array
+        The smoothed powers. A bin with no finite value in its window is NaN.
+    """
+    if smooth_bins is None or int(smooth_bins) < 2:
+        return power
+    from scipy.ndimage import uniform_filter1d
+
+    width = int(smooth_bins)
+    good = np.isfinite(power)
+    total = uniform_filter1d(np.where(good, power, 0.0), width, axis=0, mode="nearest")
+    fraction = uniform_filter1d(good.astype(float), width, axis=0, mode="nearest")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        # A threshold well below 1/width avoids rounding residuals of empty windows
+        return np.where(fraction > 0.5 / width, total / fraction, np.nan)
+
+
+def _parabolic_peak(power, idx):
+    """Refine the peak index of each column of ``power`` to a fraction of a bin.
+
+    A parabola is drawn through the peak bin and its two neighbours, and its
+    vertex is returned. Peaks at the edges, or next to non-finite values, are
+    returned unchanged.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    idx : np.array of int
+        Index of the peak in each column.
+
+    Returns
+    -------
+    refined : np.array of float
+        The refined peak positions, in bins.
+    """
+    idx = np.asarray(idx)
+    nbin = power.shape[0]
+    cols = np.arange(power.shape[1])
+    left = power[np.clip(idx - 1, 0, nbin - 1), cols]
+    mid = power[idx, cols]
+    right = power[np.clip(idx + 1, 0, nbin - 1), cols]
+    curvature = left - 2 * mid + right
+    ok = (idx > 0) & (idx < nbin - 1) & np.isfinite(left + mid + right) & (curvature < 0)
+    refined = idx.astype(float)
+    refined[ok] += 0.5 * (left - right)[ok] / curvature[ok]
+    return refined
+
+
 def avg_pds_from_iterable(
     flux_iterable,
     dt,

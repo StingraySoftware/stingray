@@ -2656,10 +2656,12 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         return new_dynspec_object
 
-    def trace_maximum(self, min_freq=None, max_freq=None):
+    def trace_maximum(self, min_freq=None, max_freq=None, smooth_bins=None, interpolate=False):
         """
         Return the indices of the maximum powers in each segment
         :class:`~stingray.Powerspectrum` between specified frequencies.
+
+        For cross spectra, the real part of the power is used. NaN powers are ignored.
 
         Parameters
         ----------
@@ -2669,24 +2671,53 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         max_freq: float, default ``None``
             The upper frequency bound.
 
+        Other Parameters
+        ----------------
+        smooth_bins: int, default ``None``
+            Before looking for the maximum, average the powers of each segment over
+            this many neighbouring frequency bins. A width close to that of the QPO
+            makes a broad QPO stand out against single-bin noise peaks, which
+            otherwise are often picked when the signal is weak.
+
+        interpolate: bool, default ``False``
+            Refine each maximum to a fraction of a bin by drawing a parabola through
+            the peak bin and its two neighbours. The returned indices are then
+            floats; the frequency is ``freq[0] + index * df``.
+
         Returns
         -------
         max_positions : np.array
-            The array of indices of the maximum power in each segment having
-            frequency between ``min_freq`` and ``max_freq``.
+            The array of indices (into ``freq``) of the maximum power in each segment
+            having frequency between ``min_freq`` and ``max_freq``.
+
+        Examples
+        --------
+        >>> dps = DynamicalCrossspectrum()
+        >>> dps.freq = np.arange(5) * 1.0
+        >>> dps.dyn_ps = np.array([[1, 4, 4, 1, 1], [1, 1, 4, 3, 1]]).T
+        >>> assert np.array_equal(dps.trace_maximum(), [1, 2])
+        >>> assert np.allclose(dps.trace_maximum(interpolate=True), [1.5, 2.25])
         """
+        from .fourier import _parabolic_peak, _smooth_along_frequency
+
+        freq = np.asarray(self.freq)
         if min_freq is None:
-            min_freq = np.min(self.freq)
+            min_freq = np.min(freq)
         if max_freq is None:
-            max_freq = np.max(self.freq)
+            max_freq = np.max(freq)
 
-        max_positions = []
-        for ps in self.dyn_ps.T:
-            indices = np.logical_and(self.freq <= max_freq, min_freq <= self.freq)
-            max_power = np.max(ps[indices])
-            max_positions.append(np.where(ps == max_power)[0][0])
+        band = np.flatnonzero((freq >= min_freq) & (freq <= max_freq))
+        power = np.real(np.asarray(self.dyn_ps)[band]).astype(float)
+        power = _smooth_along_frequency(power, smooth_bins)
 
-        return np.array(max_positions)
+        finite = np.isfinite(power)
+        if not np.all(np.any(finite, axis=0)):
+            raise ValueError("Some segments have no finite power between min_freq and max_freq")
+        max_idx = np.argmax(np.where(finite, power, -np.inf), axis=0)
+
+        if interpolate:
+            return band[0] + _parabolic_peak(power, max_idx)
+        return band[max_idx]
 
     def shift_and_add(self, f0_list, nbins=100, output_obj_type=AveragedCrossspectrum, rebin=None):
         """Shift and add the dynamical cross spectrum.
