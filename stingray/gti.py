@@ -736,9 +736,10 @@ def cross_two_gtis(gti0, gti1):
             continue
         # 2. Check that there is no closing before e in the "other series",
         # from intervals starting either after s, or starting and ending
-        # between the last closed interval and this one
+        # between the last closed interval and this one. An interval that ends exactly at s
+        # only touches this one: they have no time in common.
         cond1 = (gti_end[other_series] > s) * (gti_end[other_series] < e)
-        cond2 = gti_end[other_series][so_pos] < s
+        cond2 = gti_end[other_series][so_pos] <= s
         condition = np.any(np.logical_or(cond1, cond2))
         if e > max_end:
             condition = True

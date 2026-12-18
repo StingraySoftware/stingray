@@ -128,6 +128,22 @@ class TestGTI(object):
             _ = get_btis(gti)
         assert "Empty GTI" in str(excinfo.value)
 
+    @pytest.mark.parametrize(
+        "gti1,gti2,expected",
+        [
+            ([[10, 20]], [[0, 10], [20, 30]], []),
+            ([[0, 10], [20, 30]], [[10, 20], [30, 40]], []),
+            ([[10, 19]], [[0, 10], [20, 30]], []),
+            ([[10, 20], [22, 25]], [[0, 10], [20, 30]], [[22, 25]]),
+        ],
+    )
+    def test_crossgti_touching_intervals(self, gti1, gti2, expected):
+        """Intervals that only touch have no time in common, whatever the order of the lists."""
+        for gtis in ([gti1, gti2], [gti2, gti1]):
+            assert np.array_equal(
+                np.reshape(cross_gtis(gtis), (-1, 2)), np.reshape(expected, (-1, 2))
+            )
+
     def test_gti_mask(self):
         arr = np.array([0, 1, 2, 3, 4, 5, 6])
         gti = np.array([[0, 2.1], [3.9, 5]])
