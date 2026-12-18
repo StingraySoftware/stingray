@@ -2665,6 +2665,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         track=False,
         max_drift=None,
         jump_penalty=8.0,
+        continuum=None,
     ):
         """
         Return the indices of the maximum powers in each segment
@@ -2718,6 +2719,18 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             gained at the new frequency over the next segments exceeds this cost, so
             real jumps of the QPO are followed while single noise peaks are not.
 
+        continuum: ``None``, ``"median"`` or array, default ``None``
+            Remove a continuum (e.g. red noise) before looking for the maximum.
+            Otherwise, a continuum that rises towards low frequencies attracts the
+            maximum to ``min_freq``. With ``"median"``, the continuum is the median
+            power over time at each frequency; an array (with the shape of ``dyn_ps``,
+            or one value per frequency) is used as the continuum model instead. The
+            continuum is subtracted, and the result divided by its scatter over time
+            at each frequency, which works for any normalization and also for
+            cospectra, whose powers scatter around zero. This costs some sensitivity
+            to weak QPOs, especially if they stay at the same frequency for long,
+            so use it only when there is a continuum to remove.
+
         Returns
         -------
         max_positions : np.array
@@ -2738,6 +2751,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             _parabolic_peak,
             _peak_scores,
             _smooth_along_frequency,
+            _standardize_over_time,
         )
 
         freq = np.asarray(self.freq)
@@ -2748,6 +2762,14 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         band = np.flatnonzero((freq >= min_freq) & (freq <= max_freq))
         power = np.real(np.asarray(self.dyn_ps)[band]).astype(float)
+        if isinstance(continuum, str):
+            if continuum != "median":
+                raise ValueError(f"Unknown continuum option '{continuum}': use 'median'")
+            if power.shape[1] < 3:
+                raise ValueError("continuum='median' needs at least 3 segments")
+            power = _standardize_over_time(power)
+        elif continuum is not None:
+            power = _standardize_over_time(power, np.real(np.asarray(continuum))[band])
         power = _smooth_along_frequency(power, smooth_bins)
 
         if track:

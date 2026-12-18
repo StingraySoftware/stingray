@@ -1475,6 +1475,43 @@ def _drifting_qpo_dps(amplitude, seed=1, walk_step=None):
     return dps, true_idx
 
 
+def _red_noise_qpo_dps(kind, seed=1):
+    """Dynamical spectrum with a drifting QPO on top of steep red noise.
+
+    ``kind`` is "power" (power spectrum), "scaled" (each segment multiplied by a
+    different factor, as fractional or absolute normalization do with a variable count
+    rate) or "cospectrum" (real part of the cross spectrum of two detectors with
+    independent Poisson noise, which scatters around zero). Returns the object, the
+    true QPO position in bins and the continuum (red noise plus Poisson level, if any).
+    """
+    rng = np.random.default_rng(seed)
+    nf, nt, m = 200, 100, 4
+    freq = np.arange(nf) * 1.0 + 1
+    time = np.arange(nt) * 1.0 + 0.5
+    true_idx = 100 + 50 * np.sin(time / 15)
+    red = 10 * (freq[:, None] / 10) ** -2 * np.ones(nt)
+    qpo = 3 / (1 + ((np.arange(nf)[:, None] - true_idx) / 5) ** 2)
+    if kind == "cospectrum":
+
+        def amplitudes(var):
+            shape = (m, nf, nt)
+            return np.sqrt(var / 2) * (rng.normal(size=shape) + 1j * rng.normal(size=shape))
+
+        shared = amplitudes(red + qpo)
+        x1, x2 = shared + amplitudes(2.0), shared + amplitudes(2.0)
+        dyn_ps, continuum = np.real(x1 * np.conj(x2)).mean(axis=0), red
+    else:
+        continuum = red + 2
+        dyn_ps = rng.chisquare(2 * m, size=(nf, nt)) / (2 * m) * (continuum + qpo)
+        if kind == "scaled":
+            factors = np.exp(rng.normal(0, 0.5, nt))
+            dyn_ps, continuum = dyn_ps * factors, continuum * factors
+    dps = DynamicalCrossspectrum()
+    dps.dyn_ps = dyn_ps
+    dps.freq, dps.df, dps.time, dps.dt, dps.m = freq, 1.0, time, 1.0, m
+    return dps, true_idx, continuum
+
+
 class TestDynamicalCrossspectrum(object):
     def setup_class(cls):
         # generate timestamps
@@ -1709,6 +1746,32 @@ class TestDynamicalCrossspectrum(object):
         n_bad_smooth = np.sum(np.abs(smooth - true_idx) > 10)
         n_bad_track = np.sum(np.abs(track - true_idx) > 10)
         assert n_bad_track <= max(n_bad_smooth // 5, 1)
+
+    @pytest.mark.parametrize(
+        "kind, continuum",
+        [("power", "median"), ("scaled", "median"), ("cospectrum", "median"), ("power", "model")],
+    )
+    def test_trace_maximum_continuum(self, kind, continuum):
+        """With red noise the track sticks to the lowest frequencies; removing the
+        continuum, estimated from the data or given as a model, lets it follow the QPO,
+        for any normalization and for cospectra that scatter around zero."""
+        dps, true_idx, model = _red_noise_qpo_dps(kind)
+        kw = dict(smooth_bins=10, track=True)
+        if kind == "power":
+            assert np.all(dps.trace_maximum(**kw) < 10)
+        if continuum == "model":
+            continuum = model
+        track = dps.trace_maximum(continuum=continuum, **kw)
+        assert np.sum(np.abs(track - true_idx) > 10) <= 2
+
+    def test_trace_maximum_continuum_invalid(self):
+        """An unknown continuum option, or a median over too few segments, is refused."""
+        dps, _, _ = _red_noise_qpo_dps("power")
+        with pytest.raises(ValueError, match="continuum"):
+            dps.trace_maximum(continuum="mean")
+        dps.dyn_ps = dps.dyn_ps[:, :2]
+        with pytest.raises(ValueError, match="at least 3"):
+            dps.trace_maximum(continuum="median")
 
     def test_rebin_small_dt(self):
         segment_size = 3

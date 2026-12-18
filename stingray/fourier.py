@@ -2256,6 +2256,43 @@ def _parabolic_peak(power, idx):
     return refined
 
 
+def _standardize_over_time(power, center=None):
+    """Remove the continuum from a (frequency, time) array of powers.
+
+    At each frequency, ``center`` (by default the median over time) is
+    subtracted, and the result is divided by its robust scatter over time
+    (1.4826 times the median absolute deviation). Unlike a division by the
+    continuum, this works for any normalization and for powers that scatter
+    around zero, like the real part of a cross spectrum.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+
+    Other Parameters
+    ----------------
+    center : np.array, optional
+        Continuum model, with the shape of ``power`` or with one value per frequency.
+
+    Returns
+    -------
+    standardized : np.array
+        The powers in units of the noise scatter at each frequency.
+    """
+    with warnings.catch_warnings():
+        # All-NaN frequencies are left as NaN
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        if center is None:
+            center = np.nanmedian(power, axis=1, keepdims=True)
+        elif np.ndim(center) == 1:
+            center = np.asarray(center)[:, None]
+        residual = power - center
+        scatter = 1.4826 * np.nanmedian(np.abs(residual), axis=1, keepdims=True)
+    scatter = np.where(np.isfinite(scatter) & (scatter > 0), scatter, 1.0)
+    return residual / scatter
+
+
 def _peak_scores(power):
     """Express each column of ``power`` in units of its own noise scatter.
 
