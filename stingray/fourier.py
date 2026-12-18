@@ -2385,6 +2385,49 @@ def _drift_from_peaks(power, contiguous, n_iter=100):
     return max(1.0, sigma)
 
 
+def _track_contrast(score, path, sigma, n_null=3, seed=0):
+    """Compare the score collected by a track with that of tracks through scrambled data.
+
+    Each column of ``score`` is rolled along frequency by a random offset, so that no
+    continuous track exists, and the best track through it is found without jumps
+    (with jumps it would just collect a strong feature, wherever the roll put it).
+    ``dz`` is the median score along ``path`` minus the average of the same quantity
+    along these null tracks: in pure noise it is close to zero.
+
+    Parameters
+    ----------
+    score : np.array
+        Scores (no NaNs), with frequency along the first axis.
+    path : np.array of int
+        The frequency index of the track in each column.
+    sigma : np.array
+        Typical move, in bins, between each pair of consecutive columns.
+
+    Other Parameters
+    ----------------
+    n_null : int
+        Number of scrambled copies.
+    seed : int
+        Seed of the random offsets, so that the result is reproducible.
+
+    Returns
+    -------
+    dz : float
+        The excess median score of the track over the null tracks.
+    null_scatter : float
+        The standard deviation of the median score along the null tracks.
+    """
+    rng = np.random.default_rng(seed)
+    nbin, ntime = score.shape
+    cols = np.arange(ntime)
+    null = []
+    for _ in range(n_null):
+        shift = rng.integers(0, nbin, ntime)
+        rolled = score[(np.arange(nbin)[:, None] - shift) % nbin, cols]
+        null.append(np.median(rolled[_best_track(rolled, sigma, np.inf), cols]))
+    return np.median(score[path, cols]) - np.mean(null), np.std(null)
+
+
 @njit()
 def _best_quadratic_move(total, curvature, best_from):
     """For each bin ``j``, find the ``k`` maximizing ``total[k] - curvature * (k - j)**2``.

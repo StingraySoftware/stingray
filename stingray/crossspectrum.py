@@ -2737,8 +2737,17 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         UserWarning
             If the maximum sits at the edge of the band (within one smoothing width
             of ``min_freq`` or ``max_freq``) in more than half of the segments, which
-            usually means that it follows a continuum rather than a QPO. Not checked
-            for bands narrower than ten smoothing widths.
+            usually means that it follows a continuum rather than a QPO.
+        UserWarning
+            With ``track=True``, if the track is barely better than chance. Tracks are
+            also fitted through copies of the data in which each segment is shifted
+            in frequency by a random amount, so that no continuous track exists; if
+            the median power along the real track exceeds that along these copies by
+            less than once the noise scatter (``dz < 1``), the track probably follows
+            noise in a good fraction of the segments.
+
+            Neither check is done in bands narrower than ten smoothing widths, where
+            there is too little noise to compare with.
 
         Returns
         -------
@@ -2761,6 +2770,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             _peak_scores,
             _smooth_along_frequency,
             _standardize_over_time,
+            _track_contrast,
         )
 
         freq = np.asarray(self.freq)
@@ -2783,6 +2793,11 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         finite = np.isfinite(power)
         score = np.where(finite, _peak_scores(power) * weight, np.nan)
 
+        # The warnings below need a band much wider than the smoothing window
+        edge = max(int(smooth_bins or 1), 1)
+        nband = band.size
+        wide_band = nband >= 10 * edge
+
         if track:
             df = freq[1] - freq[0]
             steps = np.ones(power.shape[1] - 1)
@@ -2792,15 +2807,27 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             if max_drift is None:
                 max_drift = _drift_from_peaks(score, steps < 1.5) * df
             sigma = max_drift / df * steps
-            max_idx = _best_track(np.nan_to_num(score), sigma, float(jump_penalty))
+            score = np.nan_to_num(score)
+            max_idx = _best_track(score, sigma, float(jump_penalty))
+            dz, null_scatter = _track_contrast(score, max_idx, sigma) if wide_band else (np.inf, 0)
+            if dz < 1:
+                noise = ", consistent with noise" if dz < 3 * null_scatter else ""
+                warnings.warn(
+                    f"The track may not follow a QPO: the power along it is only dz = {dz:.2f} "
+                    "(in units of the noise scatter) above that along tracks through scrambled "
+                    f"data{noise}. Below dz = 1, the track often follows noise. Average more "
+                    "spectra per segment (e.g. rebin_time() or a longer segment_size: n times "
+                    "more multiply dz by about sqrt(n) or more), increase smooth_bins up to "
+                    "about the QPO width, or try continuum='median' if there is red noise. If "
+                    "the band is narrower than about ten QPO widths, widen it.",
+                    UserWarning,
+                )
         else:
             if not np.all(np.any(finite, axis=0)):
                 raise ValueError("Some segments have no finite power between min_freq and max_freq")
             max_idx = np.argmax(np.where(finite, score, -np.inf), axis=0)
 
-        edge = max(int(smooth_bins or 1), 1)
-        nband = band.size
-        if nband >= 10 * edge:
+        if wide_band:
             at_edge = np.mean((max_idx < edge) | (max_idx >= nband - edge))
             if at_edge > 0.5:
                 warnings.warn(
