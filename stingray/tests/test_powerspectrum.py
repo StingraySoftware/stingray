@@ -1359,6 +1359,68 @@ class TestDynamicalPowerspectrum(object):
         assert np.allclose(rebinned.poisson_power, expected)
         assert np.allclose(by_n.poisson_power, expected)
 
+    @staticmethod
+    def _dps_with_gap(scale=1.0, gti=((0, 50), (200, 247))):
+        """White noise in two GTIs, with 50 and 47 segments, 150 segments apart.
+        Segments last ``scale`` seconds, and ``gti`` is in units of segments."""
+        times = np.arange(0.05, 247, 0.1) * scale
+        counts = np.random.default_rng(1).poisson(100, times.size)
+        gti = np.array(gti) * scale
+        lc = Lightcurve(times, counts, dt=0.1 * scale, gti=gti, skip_checks=True)
+        return DynamicalPowerspectrum(lc, segment_size=scale, norm="leahy", use_common_mean=False)
+
+    @pytest.mark.parametrize("method", ["average", "sum"])
+    def test_rebin_time_with_gap(self, method):
+        """Each rebinned spectrum only combines segments from the same side of a
+        gap, and no spectra are created inside the gap."""
+        dps = self._dps_with_gap()
+        new = dps.rebin_time(dt_new=8.0, method=method)
+
+        # Six full bins before the gap, five after; the incomplete ones are dropped
+        good = np.r_[0:48, 50:90]
+        func = np.mean if method == "average" else np.sum
+        assert np.allclose(new.time, np.r_[4:48:8, 204:240:8])
+        assert np.allclose(new.dyn_ps, func(dps.dyn_ps[:, good].reshape(-1, 11, 8), axis=2))
+        assert np.allclose(new.poisson_power, func(dps.poisson_power[good].reshape(11, 8), axis=1))
+        for attr in ["nphots_all", "unnorm_conversion"]:
+            expected = getattr(dps, attr)[good].reshape(11, 8).mean(axis=1)
+            assert np.allclose(getattr(new, attr), expected)
+        assert new.m == 8
+
+    @pytest.mark.parametrize("gti", [[[0, 50], [200, 247]], [[0, 48]]])
+    def test_rebin_time_rounding(self, gti):
+        """Segment sizes that are not exact in binary do not add or lose bins
+        at the end of each stretch of data, with or without gaps."""
+        dps = self._dps_with_gap(scale=0.1, gti=gti)
+        for n in range(2, 48):
+            new = dps.rebin_time(dt_new=n * 0.1)
+            assert new.time.size == new.dyn_ps.shape[1] == sum((b - a) // n for a, b in gti)
+            assert new.m == n
+            assert np.all(np.isfinite(new.dyn_ps))
+
+    def test_rebin_time_longer_than_data(self):
+        """If no stretch of data is long enough to fill a bin, the error says so."""
+        with pytest.raises(ValueError, match="No stretch of data"):
+            self._dps_with_gap().rebin_time(dt_new=51.0)
+
+    def test_rebin_by_n_intervals_does_not_change_original(self):
+        """Rebinning returns a new object, with an array of times, and leaves the
+        powers of the original object as they were."""
+        dps = self._dps_with_gap()
+        original = dps.dyn_ps.copy()
+        new = dps.rebin_by_n_intervals(8)
+        assert isinstance(new.time, np.ndarray)
+        assert np.array_equal(dps.dyn_ps, original)
+
+    @pytest.mark.parametrize("n", [3, 7, 8, 47])
+    def test_rebin_by_n_intervals_bins_do_not_overlap(self, n):
+        """Bins that combine data across a gap do not overlap with the others, so
+        that ``time - dt / 2`` and ``time + dt / 2`` can be used as edges in plots."""
+        new = self._dps_with_gap().rebin_by_n_intervals(n)
+        start, end = new.time - new.dt / 2, new.time + new.dt / 2
+        assert new.time.size == new.dyn_ps.shape[1] == 97 // n
+        assert np.all(start[1:] > end[:-1] - 1e-6)
+
     def test_shift_and_add(self):
         power_list = [[2, 5, 2, 2, 2], [1, 1, 5, 1, 1], [3, 3, 3, 5, 3]]
         power_list = np.array(power_list).T
