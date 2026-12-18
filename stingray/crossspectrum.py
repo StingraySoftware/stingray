@@ -2584,9 +2584,11 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         """
         Rebin the Dynamic Power Spectrum to a new time resolution, by summing contiguous intervals.
 
-        This is different from meth:`DynamicalPowerspectrum.rebin_time` in that it averages ``n``
-        consecutive intervals regardless of their distance in time. ``rebin_time`` will instead
-        average intervals that are separated at most by a time ``dt_new``.
+        This is different from :meth:`rebin_time` in that it averages ``n`` consecutive
+        intervals regardless of their distance in time, so it also combines intervals on
+        opposite sides of a gap. The time of each new bin is the mean time of its intervals,
+        which can fall inside a gap, and ``dt`` is the total duration of the ``n`` intervals,
+        without the gap. ``rebin_time`` never combines data across gaps.
 
         Parameters
         ----------
@@ -2599,11 +2601,8 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
 
         Returns
         -------
-        time_new: numpy.ndarray
-            Time axis with new rebinned time resolution.
-
-        dynspec_new: numpy.ndarray
-            New rebinned Dynamical Cross Spectrum.
+        new_dynspec_object: :class:`DynamicalCrossspectrum` or :class:`DynamicalPowerspectrum`
+            A new object, rebinned to the new time resolution.
         """
         if not np.issubdtype(type(n), np.integer):
             warnings.warn("n must be an integer. Casting to int")
@@ -2622,7 +2621,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         for i, data in enumerate(self.dyn_ps.T):
             if i % n == 0:
                 count = 1
-                bin_counts = data
+                bin_counts = data.copy()
                 bin_times = self.time[i]
             else:
                 count += 1
@@ -2635,7 +2634,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
                 bin_times /= n
                 time_new.append(bin_times)
 
-        new_dynspec_object.time = time_new
+        new_dynspec_object.time = np.array(time_new)
         new_dynspec_object.dyn_ps = np.array(dynspec_new).T
         new_dynspec_object.dt *= n
         new_dynspec_object.m = n * self.m

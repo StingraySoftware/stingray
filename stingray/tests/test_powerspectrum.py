@@ -1403,6 +1403,24 @@ class TestDynamicalPowerspectrum(object):
         with pytest.raises(ValueError, match="No stretch of data"):
             self._dps_with_gap().rebin_time(dt_new=51.0)
 
+    def test_rebin_by_n_intervals_does_not_change_original(self):
+        """Rebinning returns a new object, with an array of times, and leaves the
+        powers of the original object as they were."""
+        dps = self._dps_with_gap()
+        original = dps.dyn_ps.copy()
+        new = dps.rebin_by_n_intervals(8)
+        assert isinstance(new.time, np.ndarray)
+        assert np.array_equal(dps.dyn_ps, original)
+
+    @pytest.mark.parametrize("n", [3, 7, 8, 47])
+    def test_rebin_by_n_intervals_bins_do_not_overlap(self, n):
+        """Bins that combine data across a gap do not overlap with the others, so
+        that ``time - dt / 2`` and ``time + dt / 2`` can be used as edges in plots."""
+        new = self._dps_with_gap().rebin_by_n_intervals(n)
+        start, end = new.time - new.dt / 2, new.time + new.dt / 2
+        assert new.time.size == new.dyn_ps.shape[1] == 97 // n
+        assert np.all(start[1:] > end[:-1] - 1e-6)
+
     def test_shift_and_add(self):
         power_list = [[2, 5, 2, 2, 2], [1, 1, 5, 1, 1], [3, 3, 3, 5, 3]]
         power_list = np.array(power_list).T
