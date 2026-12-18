@@ -1419,6 +1419,15 @@ class TestFillBTI(object):
         ts_new = ts.fill_bad_time_intervals()
         assert ts == ts_new
 
+    @pytest.mark.parametrize("attr", ["ev_like", "lc_like"])
+    def test_only_long_btis_returns_copy(self, attr):
+        """When every gap is longer than max_length, nothing is filled and a copy is returned."""
+        ts = copy.deepcopy(getattr(self, attr))
+        # A single gap, longer than the default max_length (1/100 of the longest GTI)
+        ts.gti = np.asanyarray([[0, 500], [600, 1000]])
+        ts_new = ts.fill_bad_time_intervals()
+        assert ts == ts_new
+
     def test_event_like_small_gtis_eliminated(self):
         ev_like_filt = copy.deepcopy(self.ev_like)
         # I introduce a small gap in the GTIs
