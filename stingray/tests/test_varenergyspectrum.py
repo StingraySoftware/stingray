@@ -249,6 +249,40 @@ def test_rms_errors_match_scatter(two_detectors, variability):
     assert np.isclose(np.median(rms_err), np.std(rms), rtol=0.15)
 
 
+@pytest.mark.parametrize("ref_band", [None, [3, 4], [[3, 5], [7, 9]]])
+def test_shared_photons_do_not_bias_lag_and_covariance(ref_band):
+    """The lags and the covariance are correct when some or all photons of the subject bands are
+    also in the reference band, and when the reference band is split."""
+    rng = np.random.default_rng(20261218)
+    n_bins, bin_time, rate, variability, lag_bins = 65536, 1 / 16, 60, 0.35, 2
+    freq_interval = [0.5, 2]
+
+    # The same variable signal in three energy bands, the third one with a delay
+    signal = rate * np.clip(1 + variability * rng.normal(size=n_bins), 0, None)
+    times, energies = [], []
+    for emin, shift in [(3, 0), (5, 0), (7, lag_bins)]:
+        counts = rng.poisson(np.roll(signal, shift) * bin_time)
+        times.append(np.repeat(np.arange(n_bins), counts) + rng.uniform(size=counts.sum()))
+        energies.append(rng.uniform(emin, emin + 2, counts.sum()))
+    times, energies = np.concatenate(times) * bin_time, np.concatenate(energies)
+    order = np.argsort(times)
+    events = EventList(time=times[order], energy=energies[order], gti=[[0, n_bins * bin_time]])
+
+    kwargs = dict(
+        freq_interval=freq_interval,
+        energy_spec=[3, 5, 7, 9],
+        ref_band=ref_band,
+        bin_time=bin_time,
+        segment_size=16,
+    )
+    lag = LagSpectrum(events, **kwargs).spectrum
+    assert np.allclose(lag - lag[0], [0, 0, lag_bins * bin_time], atol=0.02)
+
+    expected_cov = rate * variability * np.sqrt(2 * bin_time * np.diff(freq_interval))
+    cov = CovarianceSpectrum(events, norm="abs", **kwargs).spectrum
+    assert np.allclose(cov, expected_cov, rtol=0.12)
+
+
 @pytest.mark.slow
 class TestRmsAndCovSpectrum(object):
     @classmethod
