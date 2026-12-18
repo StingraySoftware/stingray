@@ -466,19 +466,34 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             return False
         return True
 
+    @property
+    def _is_integrated_over_bins(self):
+        """Whether the values are totals in each energy bin, like counts or absolute rms."""
+        return getattr(self, "norm", "frac") != "frac"
+
     def save_as_xspec(self, outroot, header_keywords=None):
-        """Save the cross spectrum in a format that can be read by XSPEC.
+        """Save the spectrum in a format that can be read by XSPEC.
 
-        For power spectra (``self.type == "powerspectrum"``), the method will
-        produce three files using ``outroot`` as the base name:
+        XSPEC works with the total in each energy bin. Counts, and rms and covariance
+        in absolute units, are already totals and are saved unchanged. Fractional
+        quantities and lags are multiplied by the bin width: XSPEC divides by it when
+        plotting, so that the plot shows the original values.
 
-        * ``outroot.txt``: a plain-text file containing the frequency, power,
-          and error columns used as input to XSPEC.
+        The response file is flat: it contains no effective area or energy resolution.
+        This is a good approximation for fractional quantities and lags, where the
+        effective area cancels out. For counts and absolute units, it means that a fit
+        describes the *detected* counts, not the spectrum emitted by the source.
+
+        For real-valued spectra, the method will produce three files using
+        ``outroot`` as the base name:
+
+        * ``outroot.txt``: a plain-text file containing the energy edges, the
+          spectrum and its error, used as input to create the XSPEC files.
         * ``outroot.pha``: the spectral file.
         * ``outroot.rsp``: the corresponding response file.
 
-        For non-powerspectrum cross spectra, the method will produce six files,
-        corresponding to the real and imaginary parts of the cross spectrum:
+        For complex spectra, the method will produce six files, corresponding to the
+        real and imaginary parts of the spectrum:
 
         * ``outroot_real.txt``, ``outroot_real.pha``, ``outroot_real.rsp`` for
           the real part.
@@ -494,9 +509,6 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         Raises
         ------
-        ValueError
-            If the object has no ``df`` attribute or ``power_err`` attribute, or
-            if either of them is ``None``.
         RuntimeError
             If the underlying XSPEC/HEASOFT tools needed to create the XSPEC
             files are not available. This is raised by :func:`stingray.io.save_as_xspec`.
@@ -507,6 +519,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         energies = np.sum(eints, axis=1) / 2
         de = np.diff(eints, axis=1).flatten()
 
+        spectrum, spectrum_error = self.spectrum, self.spectrum_error
+        if self._is_integrated_over_bins:
+            # `stingray.io.save_as_xspec` expects densities, and multiplies them by the bin width
+            spectrum, spectrum_error = spectrum / de, spectrum_error / de
+            warnings.warn(
+                "Counts and absolute-norm spectra are saved with a flat response, without the "
+                "effective area and energy resolution of the instrument. Fits in XSPEC will "
+                "describe the detected counts, not the spectrum of the source."
+            )
+
         simon(
             "The XSPEC-compatible files created by the mission pipelines often include "
             "corrections that we cannot reproduce here. When comparing or simultaneously "
@@ -515,12 +537,12 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             "necessary keywords using the `header_keywords` keyword argument if needed. "
         )
 
-        if "complex" not in str(self.spectrum.dtype):
+        if "complex" not in str(spectrum.dtype):
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum,
-                self.spectrum_error,
+                spectrum,
+                spectrum_error,
                 outroot,
                 header_keywords=header_keywords,
             )
@@ -528,16 +550,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum.real,
-                self.spectrum_error.real,
+                spectrum.real,
+                spectrum_error.real,
                 outroot + "_real",
                 header_keywords=header_keywords,
             )
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum.imag,
-                self.spectrum_error.imag,
+                spectrum.imag,
+                spectrum_error.imag,
                 outroot + "_imag",
                 header_keywords=header_keywords,
             )
@@ -829,6 +851,8 @@ class CountSpectrum(VarEnergySpectrum):
     spectrum_error : array-like
         the errorbars corresponding to spectrum
     """
+
+    _is_integrated_over_bins = True
 
     def __init__(self, events, energy_spec, use_pi=False):
         VarEnergySpectrum.__init__(

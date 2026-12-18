@@ -1607,9 +1607,10 @@ def save_as_xspec(x, dx, y, yerr, outroot, header_keywords=None):
         The width of the energy/frequency bins. If a scalar is given,
         it is interpreted as a constant bin width for all values in ``x``.
     y: float array
-        The flux/power of the spectrum in each bin
+        The flux/power density (i.e. per unit energy/frequency) in each bin. It is multiplied
+        by ``dx`` before saving, because XSPEC works with the total in each bin.
     yerr: float array
-        The error on the flux/power in each bin
+        The error on the flux/power density in each bin
     outroot: str
         The root name of the output files. The file name will be appended with
         ".txt", ".pha" and ".rsp" for the different files that will be created

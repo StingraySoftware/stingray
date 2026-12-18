@@ -1,7 +1,9 @@
+import contextlib
 import copy
 from multiprocessing import Event
 import os
 import shutil
+import warnings
 import numpy as np
 from astropy.io import fits
 from stingray.events import EventList
@@ -417,6 +419,48 @@ class TestRmsAndCovSpectrum(object):
         assert np.all(np.isnan(rms.spectrum_error))
 
 
+@pytest.mark.parametrize(
+    "func,norm,integrated",
+    [
+        (CountSpectrum, None, True),
+        (RmsSpectrum, "abs", True),
+        (CovarianceSpectrum, "abs", True),
+        (ComplexCovarianceSpectrum, "abs", True),
+        (RmsSpectrum, "frac", False),
+        (CovarianceSpectrum, "frac", False),
+        (LagSpectrum, None, False),
+    ],
+)
+def test_save_as_xspec_bin_width(func, norm, integrated, tmp_path):
+    """Counts and absolute-norm spectra are totals in each bin: they reach XSPEC unchanged.
+
+    Fractional quantities and lags are multiplied by the bin width, that XSPEC divides by in plots.
+    Only the former need an instrument response, so only they warn that it is missing.
+    """
+    kwargs = {} if norm is None else {"norm": norm}
+    spec = func(None, energy_spec=[3, 5, 10], **kwargs)
+    values, errors = np.array([4.0, 6.0]), np.array([0.4, 0.6])
+    spec.spectrum, spec.spectrum_error = values, errors
+    if func is ComplexCovarianceSpectrum:
+        spec.spectrum, spec.spectrum_error = values * (1 + 1j), errors * (1 + 1j)
+
+    # The text file is written before the conversion, which fails without HEASOFT. For complex
+    # spectra, this means that the imaginary part is only written if HEASOFT is available.
+    expected_error = contextlib.nullcontext() if _HAS_FLX2XSP else pytest.raises(RuntimeError)
+    with warnings.catch_warnings(record=True) as record, expected_error:
+        warnings.simplefilter("always")
+        spec.save_as_xspec(str(tmp_path / "spec"))
+    assert any("flat response" in str(w.message) for w in record) == integrated
+
+    factor = 1 if integrated else np.array([2, 5])
+    text_files = list(tmp_path.glob("*.txt"))
+    assert len(text_files) > 0
+    for text_file in text_files:
+        _, _, flux, flux_err = np.loadtxt(text_file, unpack=True)
+        assert np.allclose(flux, values * factor)
+        assert np.allclose(flux_err, errors * factor)
+
+
 import abc
 
 
@@ -572,6 +616,7 @@ class BaseTestIO(abc.ABC):
 
         assert so == new_so
 
+    @pytest.mark.filterwarnings("ignore:Counts and absolute-norm spectra:UserWarning")
     def test_save_as_xspec_without_xspec(self):
         from unittest.mock import patch
 
@@ -588,6 +633,7 @@ class BaseTestIO(abc.ABC):
             self.full_xspec_tst()
 
     @pytest.mark.skipif("not _HAS_FLX2XSP", reason="ftflx2xsp is not available")
+    @pytest.mark.filterwarnings("ignore:Counts and absolute-norm spectra:UserWarning")
     def test_save_as_xspec_with_xspec(self):
         from unittest.mock import patch
 
