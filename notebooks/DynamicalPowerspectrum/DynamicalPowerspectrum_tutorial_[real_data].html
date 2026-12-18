@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Dynamical Power Spectra (on real data) &#8212; stingray v2.3.3.dev444+g76774012b</title>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/nbsphinx-code-cells.css?v=2aa19091" />
+    <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=018b9f9c"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Cross Spectra" href="../Crossspectrum/Crossspectrum_tutorial.html" />
+    <link rel="prev" title="Dynamical Power Spectra (on fake data)" href="DynamicalPowerspectrum_tutorial_%5Bfake_data%5D.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="../Crossspectrum/Crossspectrum_tutorial.html" title="Cross Spectra">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="DynamicalPowerspectrum_tutorial_%5Bfake_data%5D.html" title="Dynamical Power Spectra (on fake data)">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="../../index.html">stingray v2.3.3.dev444+g76774012b</a>
+	 &#187;
+      </li>
+      <li><a href="../../core.html" accesskey="U">Core Stingray Functionality</a> &#187;</li>
+      
+      <li>Dynamical Power Spectra (on real data)</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="Dynamical-Power-Spectra-(on-real-data)">
+<h1>Dynamical Power Spectra (on real data)<a class="headerlink" href="#Dynamical-Power-Spectra-(on-real-data)" title="Link to this heading">¶</a></h1>
+<p>Here, we use an RXTE observation of the LMXB 4U 1636-536 (e.g. <a class="reference external" href="https://doi.org/10.1111/j.1365-2966.2007.11943.x">Belloni et al. 2007</a>). This source shows strong kHz QPOs, and this notebook will demonstrate how to detect and track the QPO frequency.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">matplotlib</span> inline
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># load auxiliary libraries</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">astropy.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">fits</span>
+
+<span class="c1"># import stingray</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">stingray</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">style</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="s1">'seaborn-v0_8-talk'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</section>
+<section id="All-starts-with-a-lightcurve..">
+<h1>All starts with a lightcurve..<a class="headerlink" href="#All-starts-with-a-lightcurve.." title="Link to this heading">¶</a></h1>
+<p>Open the example file. It can be downloaded from <a class="reference external" href="https://drive.google.com/file/d/1frt_3ETYA0ehgHFiOhroBHUs3-mgw9OB/view?usp=sharing">here</a></p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">events</span> <span class="o">=</span> <span class="n">stingray</span><span class="o">.</span><span class="n">EventList</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"SE1_7ceb190-7cec25b.evt.gz"</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"ogip"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>Let’s create a Lightcurve from the Events time of arrival witha a given time resolution</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">lc</span> <span class="o">=</span> <span class="n">events</span><span class="o">.</span><span class="n">to_lc</span><span class="p">(</span><span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">lc</span><span class="o">.</span><span class="n">plot</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+&lt;Axes: xlabel=&#39;Time (s)&#39;, ylabel=&#39;counts&#39;&gt;
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_8_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_8_1.png" />
+</div>
+</div>
+<p>Let’s see what the periodogram looks like:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Note the use of a power of 2 for dt. RXTE data can behave badly if we don't do that.</span>
+<span class="n">ps</span> <span class="o">=</span> <span class="n">stingray</span><span class="o">.</span><span class="n">AveragedPowerspectrum</span><span class="p">(</span><span class="n">events</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="o">/</span><span class="mi">4096</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s1">'leahy'</span><span class="p">)</span>
+<span class="n">ps</span><span class="o">.</span><span class="n">plot</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+4296it [00:01, 4040.91it/s]
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+&lt;Axes: xlabel=&#39;Frequency (Hz)&#39;, ylabel=&#39;Power (leahy)&#39;&gt;
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_10_2.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_10_2.png" />
+</div>
+</div>
+<p>A QPO!</p>
+</section>
+<section id="DynamicPowerspectrum">
+<h1>DynamicPowerspectrum<a class="headerlink" href="#DynamicPowerspectrum" title="Link to this heading">¶</a></h1>
+<p>Let’s create a dynamic powerspectrum with the a segment size of 16s and the powers with a “leahy” normalization. We will use this to see if the frequency of the QPO is stable or it changes over time.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">dynspec</span> <span class="o">=</span> <span class="n">stingray</span><span class="o">.</span><span class="n">DynamicalPowerspectrum</span><span class="p">(</span><span class="n">events</span><span class="p">,</span> <span class="n">sample_time</span><span class="o">=</span><span class="mi">1</span><span class="o">/</span><span class="mi">4096</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s1">'leahy'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+4296it [00:00, 12031.73it/s]
+</pre></div></div>
+</div>
+<p>The dyn_ps attribute stores the power matrix, each column corresponds to the powerspectrum of each segment of the light curve</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">dynspec</span><span class="o">.</span><span class="n">dyn_ps</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([[1.75222478e+00, 1.84156466e+00, 1.28186008e+00, ...,
+        4.26396328e-01, 9.53822465e+00, 8.66513632e+00],
+       [1.48386243e+00, 8.34737946e-01, 1.33425740e-01, ...,
+        1.26576122e+00, 5.07672067e+00, 1.22148841e+01],
+       [1.60527100e-01, 2.13146756e+00, 2.33354199e+00, ...,
+        3.57335310e+00, 4.62557669e-01, 1.30285130e+00],
+       ...,
+       [1.15389672e+00, 6.33507171e-01, 2.50969910e-01, ...,
+        2.63311530e-01, 1.01685291e+00, 6.93380519e-01],
+       [9.84664321e-02, 1.85738831e+00, 1.15215188e-02, ...,
+        6.61991084e-01, 1.18010264e+00, 6.51655575e-01],
+       [4.93637602e-01, 1.18957425e+00, 2.50686102e+00, ...,
+        2.15669035e+00, 1.95141484e+00, 2.30633361e+00]],
+      shape=(2047, 4296))
+</pre></div></div>
+</div>
+<p>To plot the DynamicalPowerspectrum matrix, we write a small function that uses the attributes <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">dt</span></code>, <code class="docutils literal notranslate"><span class="pre">freq</span></code> and <code class="docutils literal notranslate"><span class="pre">df</span></code>. Have a look at the documentation of matplotlib’s <code class="docutils literal notranslate"><span class="pre">pcolormesh()</span></code>. <code class="docutils literal notranslate"><span class="pre">pcolormesh</span></code> needs the edges of each time and frequency bin. This is more work than <code class="docutils literal notranslate"><span class="pre">imshow()</span></code>, which only needs the limits of the image, but <code class="docutils literal notranslate"><span class="pre">imshow()</span></code> assumes that all segments follow each other without interruptions: with gaps in the data, the times on the axis would be wrong.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">plot_dynspec</span><span class="p">(</span><span class="n">dps</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Plot a dynamical power spectrum, leaving the gaps in the data empty."""</span>
+    <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="n">dps</span><span class="o">.</span><span class="n">time</span> <span class="o">-</span> <span class="n">dps</span><span class="o">.</span><span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">dps</span><span class="o">.</span><span class="n">time</span> <span class="o">+</span> <span class="n">dps</span><span class="o">.</span><span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="c1"># Where there is a gap between two segments, insert an empty column that fills it</span>
+    <span class="n">gaps</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">dps</span><span class="o">.</span><span class="n">time</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1.01</span> <span class="o">*</span> <span class="n">dps</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="n">power</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="n">dps</span><span class="o">.</span><span class="n">dyn_ps</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">time_edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">gaps</span><span class="p">,</span> <span class="n">end</span><span class="p">[</span><span class="n">gaps</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]),</span> <span class="n">end</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+    <span class="n">freq_edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">dps</span><span class="o">.</span><span class="n">freq</span> <span class="o">-</span> <span class="n">dps</span><span class="o">.</span><span class="n">df</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">dps</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">dps</span><span class="o">.</span><span class="n">df</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">plt</span><span class="o">.</span><span class="n">pcolormesh</span><span class="p">(</span><span class="n">time_edges</span><span class="p">,</span> <span class="n">freq_edges</span><span class="p">,</span> <span class="n">power</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[10]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">1.98</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="mi">2000</span><span class="p">)</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[10]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_19_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_19_1.png" />
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">1.98</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span><span class="mi">1000</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_20_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_20_1.png" />
+</div>
+</div>
+<p>Mh. There is just a hint of something around 800 Hz. Let’s try to rebin data a little, to get a better signal-to-noise ratio.</p>
+<hr class="docutils" />
+<p># Rebinning in Frequency</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[12]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"The current frequency resolution is </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">df</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+The current frequency resolution is 1.0
+</pre></div></div>
+</div>
+<p>Let’s rebin to a frequency resolution of 2 Hz and using the average of the power</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[13]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">dynspec</span> <span class="o">=</span> <span class="n">dynspec</span><span class="o">.</span><span class="n">rebin_frequency</span><span class="p">(</span><span class="n">df_new</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"average"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"The new frequency resolution is </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">df</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+The new frequency resolution is 2.0
+</pre></div></div>
+</div>
+<p>Let’s see how the Dynamical Powerspectrum looks now</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">1.98</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_29_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_29_1.png" />
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">700</span><span class="p">,</span><span class="mi">850</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_30_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_30_1.png" />
+</div>
+</div>
+<p>Something appears! It looks like the QPO is changing its frequency. Let’s now try to also rebin a little in time!</p>
+</section>
+<section id="Rebin-time">
+<h1>Rebin time<a class="headerlink" href="#Rebin-time" title="Link to this heading">¶</a></h1>
+<p>Let’s try to improve the visualization by rebinnin our matrix in the time axis</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[17]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"The current time resolution is </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">dt</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+The current time resolution is 1
+</pre></div></div>
+</div>
+<p>Let’s rebin to a time resolution of 64 s</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Keep the 1-s spectra: we will need them again later</span>
+<span class="n">dynspec_1s</span> <span class="o">=</span> <span class="n">dynspec</span>
+<span class="n">dynspec</span> <span class="o">=</span> <span class="n">dynspec</span><span class="o">.</span><span class="n">rebin_time</span><span class="p">(</span><span class="n">dt_new</span><span class="o">=</span><span class="mf">64.0</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"average"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"The new time resolution is </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">dt</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+The new time resolution is 64.0
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">700</span><span class="p">,</span><span class="mi">900</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_38_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_38_1.png" />
+</div>
+</div>
+<p>Now the change of the QPO frequency is clear. Erratic, but clear.</p>
+</section>
+<section id="Trace-maximun">
+<h1>Trace maximun<a class="headerlink" href="#Trace-maximun" title="Link to this heading">¶</a></h1>
+<p>Let’s use the method <code class="docutils literal notranslate"><span class="pre">trace_maximum()</span></code> to find the index of the maximum on each powerspectrum in a certain frequency range. Here we look between 700 and 900 Hz.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">tracing</span> <span class="o">=</span> <span class="n">dynspec</span><span class="o">.</span><span class="n">trace_maximum</span><span class="p">(</span><span class="n">min_freq</span><span class="o">=</span><span class="mi">700</span><span class="p">,</span> <span class="n">max_freq</span><span class="o">=</span><span class="mi">900</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>This is how the trace function looks like</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracing</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s1">'red'</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_44_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_44_1.png" />
+</div>
+</div>
+<p>Let’s plot it on top of the dynamic spectrum</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[23]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">740</span><span class="p">,</span><span class="mi">870</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracing</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s1">'red'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[23]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Text(0, 0.5, &#39;Frequency (Hz)&#39;)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_46_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_46_1.png" />
+</div>
+</div>
+<section id="Following-a-weaker-signal">
+<h2>Following a weaker signal<a class="headerlink" href="#Following-a-weaker-signal" title="Link to this heading">¶</a></h2>
+<p>After averaging over 64 s, the QPO is the strongest feature in every segment, and taking the maximum is enough. With shorter segments we could follow faster changes of the frequency, but the QPO is weaker in each of them, and the maximum is often just a noise peak. Let’s rebin the 1-s spectra to 16 s instead, and look in a wider band.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[24]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">dynspec_16s</span> <span class="o">=</span> <span class="n">dynspec_1s</span><span class="o">.</span><span class="n">rebin_time</span><span class="p">(</span><span class="n">dt_new</span><span class="o">=</span><span class="mf">16.0</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"average"</span><span class="p">)</span>
+
+<span class="c1"># The maximum of each segment, on its own</span>
+<span class="n">simple</span> <span class="o">=</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">trace_maximum</span><span class="p">(</span><span class="n">min_freq</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span> <span class="n">max_freq</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+
+<span class="c1"># The best track through all segments</span>
+<span class="n">tracked</span> <span class="o">=</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">trace_maximum</span><span class="p">(</span><span class="n">min_freq</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span> <span class="n">max_freq</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">smooth_bins</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">track</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="n">plot_dynspec</span><span class="p">(</span><span class="n">dynspec_16s</span><span class="p">,</span> <span class="n">vmin</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">vmax</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.7</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">colorbar</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec_16s</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">simple</span><span class="p">],</span> <span class="s1">'.'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'k'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'maximum of each segment'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec_16s</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracked</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s1">'red'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'track'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">600</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[24]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+&lt;matplotlib.legend.Legend at 0x3b0766490&gt;
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_48_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_48_1.png" />
+</div>
+</div>
+<p>Many of the single maxima (black dots) are noise peaks, scattered all over the band. The red track follows the QPO, thanks to two options:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">smooth_bins=4</span></code> averages each spectrum over 4 frequency bins (8 Hz) before looking for the maximum. A QPO is several bins wide, while a noise peak is usually one bin wide, so the noise peaks get lower. A good choice is about the width of the QPO.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">track=True</span></code> looks at all segments together, and chooses the path with the highest total power, where large changes of frequency between one segment and the next have a cost. One high noise peak is not worth the trip, but if the QPO really jumps to another frequency and stays there, the track jumps too. If there are gaps in the data, the QPO is allowed to move further during the gap. How fast the QPO usually moves (<code class="docutils literal notranslate"><span class="pre">max_drift</span></code>) is estimated from the data, unless you set it.</p></li>
+</ul>
+<p>If the spectrum also contains red noise, the maximum tends to stick to the lowest frequencies. In that case, <code class="docutils literal notranslate"><span class="pre">continuum=&quot;median&quot;</span></code> removes the average shape of the spectrum first.</p>
+<section id="How-far-can-we-go?">
+<h3>How far can we go?<a class="headerlink" href="#How-far-can-we-go?" title="Link to this heading">¶</a></h3>
+<p>There is always <em>some</em> path with the highest power, even if there is only noise. So, <code class="docutils literal notranslate"><span class="pre">trace_maximum</span></code> scrambles the data, by shifting each spectrum by a random amount so that there is no QPO left to follow, and measures how much power a track collects there. The <em>gain over chance</em> is how much better the real track does, in units of the scatter of the noise. If it is lower than 1, we get a warning.</p>
+<p>This is what happens if we use the original 1-s spectra, without averaging them and without <code class="docutils literal notranslate"><span class="pre">smooth_bins</span></code>:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+
+<span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">caught</span><span class="p">:</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"always"</span><span class="p">)</span>
+    <span class="n">tracked_1s</span> <span class="o">=</span> <span class="n">dynspec_1s</span><span class="o">.</span><span class="n">trace_maximum</span><span class="p">(</span><span class="n">min_freq</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span> <span class="n">max_freq</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">track</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">caught</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec_1s</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec_1s</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracked_1s</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s1">'grey'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'1 s, no smoothing: not reliable'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dynspec_16s</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracked</span><span class="p">],</span> <span class="n">color</span><span class="o">=</span><span class="s1">'red'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'16 s, smoothed'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylim</span><span class="p">(</span><span class="mi">600</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Time"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+The track may not follow a QPO: its gain over chance is only 0.01, consistent with noise. The gain is the power along the track minus that along tracks through scrambled data, in units of the noise scatter; below 1, the track often follows noise. Average more spectra per segment (e.g. rebin_time() or a longer segment_size: n times more multiply the gain by about sqrt(n) or more), increase smooth_bins up to about the QPO width, or try continuum=&#39;median&#39; if there is red noise. If the band is narrower than about ten QPO widths, widen it.
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+&lt;matplotlib.legend.Legend at 0x3b07eefd0&gt;
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_51_2.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_51_2.png" />
+</div>
+</div>
+<p>The warning is right: this track wanders through the noise. The QPO is the same, but in each 1-s spectrum it is too weak. We have to average more spectra together and smooth over the width of the QPO, as we did above.</p>
+</section>
+</section>
+</section>
+<section id="Shifting-and-adding">
+<h1>Shifting-and-adding<a class="headerlink" href="#Shifting-and-adding" title="Link to this heading">¶</a></h1>
+<p>Shift-and-add is a technique used to improve the detection of QPOs (<a class="reference external" href="https://doi.org/10.1086/311600">Méndez et al. 1998</a>). Basically, the spectrum is calculated in many segments, just as in the dynamical power spectrum above, but then the single spectra are shifted so that they are centered in the variable frequency of the followed feature. This technique is implemented in Stingray’s Dynamic Cross- and Powerspectrum. We can apply it here, using the track from the 16-s spectra above.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[26]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new_spec</span> <span class="o">=</span> <span class="n">dynspec_16s</span><span class="o">.</span><span class="n">shift_and_add</span><span class="p">(</span><span class="n">dynspec_16s</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">tracked</span><span class="p">],</span> <span class="n">nbins</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+
+<span class="c1"># Let's compare it to the original power spectrum.</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">ps</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">ps</span><span class="o">.</span><span class="n">power</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'power spectrum'</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"k"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">new_spec</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">new_spec</span><span class="o">.</span><span class="n">power</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Shifted-and-added'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"k"</span><span class="p">)</span>
+
+<span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Power"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlim</span><span class="p">([</span><span class="mi">500</span><span class="p">,</span> <span class="mi">1000</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[26]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(500.0, 1000.0)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_54_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_54_1.png" />
+</div>
+</div>
+<p>Ta da!</p>
+<section id="Is-the-peak-real?">
+<h2>Is the peak real?<a class="headerlink" href="#Is-the-peak-real?" title="Link to this heading">¶</a></h2>
+<p>Shift-and-add can fool us. If we line up the <em>maximum</em> of each segment, we always get a peak at the center, even if those maxima are just noise! A simple way to check is to follow the QPO in one half of the data, and shift-and-add the other half, where the noise is different. Here we use the even 1-s spectra to find the frequency, and the odd ones for the shift-and-add.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[27]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">every_other_spectrum</span><span class="p">(</span><span class="n">dps</span><span class="p">,</span> <span class="n">start</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Take one 1-s spectrum every two, then average them over 16 s."""</span>
+    <span class="n">new</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="n">dps</span><span class="p">)</span>
+    <span class="n">new</span><span class="o">.</span><span class="n">dyn_ps</span> <span class="o">=</span> <span class="n">dps</span><span class="o">.</span><span class="n">dyn_ps</span><span class="p">[:,</span> <span class="n">start</span><span class="p">::</span><span class="mi">2</span><span class="p">]</span>
+    <span class="n">new</span><span class="o">.</span><span class="n">time</span> <span class="o">=</span> <span class="n">dps</span><span class="o">.</span><span class="n">time</span><span class="p">[</span><span class="n">start</span><span class="p">::</span><span class="mi">2</span><span class="p">]</span>
+    <span class="n">new</span><span class="o">.</span><span class="n">dt</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dps</span><span class="o">.</span><span class="n">dt</span>
+    <span class="k">return</span> <span class="n">new</span><span class="o">.</span><span class="n">rebin_time</span><span class="p">(</span><span class="n">dt_new</span><span class="o">=</span><span class="mf">16.0</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"average"</span><span class="p">)</span>
+
+
+<span class="n">even</span> <span class="o">=</span> <span class="n">every_other_spectrum</span><span class="p">(</span><span class="n">dynspec_1s</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">odd</span> <span class="o">=</span> <span class="n">every_other_spectrum</span><span class="p">(</span><span class="n">dynspec_1s</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="n">fig</span><span class="p">,</span> <span class="n">axes</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">14</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="n">sharex</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">sharey</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ax</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">options</span> <span class="ow">in</span> <span class="p">[</span>
+    <span class="p">(</span><span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"Maximum of each segment"</span><span class="p">,</span> <span class="p">{}),</span>
+    <span class="p">(</span><span class="n">axes</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"Track"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"smooth_bins"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"track"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}),</span>
+<span class="p">]:</span>
+    <span class="n">f0_list</span> <span class="o">=</span> <span class="n">even</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">even</span><span class="o">.</span><span class="n">trace_maximum</span><span class="p">(</span><span class="n">min_freq</span><span class="o">=</span><span class="mi">600</span><span class="p">,</span> <span class="n">max_freq</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">data</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">color</span> <span class="ow">in</span> <span class="p">[(</span><span class="n">even</span><span class="p">,</span> <span class="s2">"same data"</span><span class="p">,</span> <span class="s2">"C0"</span><span class="p">),</span> <span class="p">(</span><span class="n">odd</span><span class="p">,</span> <span class="s2">"other half of the data"</span><span class="p">,</span> <span class="s2">"red"</span><span class="p">)]:</span>
+        <span class="n">spec</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">shift_and_add</span><span class="p">(</span><span class="n">f0_list</span><span class="p">,</span> <span class="n">nbins</span><span class="o">=</span><span class="mi">500</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">spec</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">spec</span><span class="o">.</span><span class="n">power</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="n">title</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Power"</span><span class="p">)</span>
+<span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlim</span><span class="p">([</span><span class="mi">700</span><span class="p">,</span> <span class="mi">900</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[27]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(700.0, 900.0)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_56_1.png" src="../../_images/notebooks_DynamicalPowerspectrum_DynamicalPowerspectrum_tutorial_%5Breal_data%5D_56_1.png" />
+</div>
+</div>
+<p>With the maximum of each segment, the high and narrow peak loses about three quarters of its height in the other half of the data: most of it was noise peaks, lined up. With the track, the two halves agree: this is the real QPO, and it is also higher.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Dynamical Power Spectra (on real data)</a></li>
+<li><a class="reference internal" href="#All-starts-with-a-lightcurve..">All starts with a lightcurve..</a></li>
+<li><a class="reference internal" href="#DynamicPowerspectrum">DynamicPowerspectrum</a></li>
+<li><a class="reference internal" href="#Rebin-time">Rebin time</a></li>
+<li><a class="reference internal" href="#Trace-maximun">Trace maximun</a><ul>
+<li><a class="reference internal" href="#Following-a-weaker-signal">Following a weaker signal</a><ul>
+<li><a class="reference internal" href="#How-far-can-we-go?">How far can we go?</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Shifting-and-adding">Shifting-and-adding</a><ul>
+<li><a class="reference internal" href="#Is-the-peak-real?">Is the peak real?</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="../../_sources/notebooks/DynamicalPowerspectrum/DynamicalPowerspectrum_tutorial_[real_data].ipynb.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 18 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>
