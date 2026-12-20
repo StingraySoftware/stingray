@@ -1316,10 +1316,16 @@ class GtiCorrPowerspectrum(Powerspectrum):
        the number of bins in GTIs. Only the bins in GTIs contain noise and variability,
        so without this factor the noise level and the rms would be too low.
     3. On request (:meth:`clean_gti_features`), it removes ("notch filters") the
-       frequencies where the periodogram of the observing window alone has strong peaks.
+       frequencies where the gaps are expected to add the most power: those where the
+       periodogram of the observing window, scaled by the measured variability of the
+       source, would look like a significant signal.
 
     The method is described in Appendix A of
-    `El Byad et al. 2025 <https://arxiv.org/pdf/2505.16921>`__
+    `El Byad et al. 2025 <https://arxiv.org/pdf/2505.16921>`__. The threshold of the notch
+    filter differs from the paper's: there, the observing window was scaled by the mean
+    count rate, which is appropriate for gaps filled with zeros. With gaps filled with the
+    mean, it is scaled by the fractional rms of the source instead (see
+    :meth:`clean_gti_features`), which removes far fewer frequencies.
 
     After the correction, the white noise level is the one expected from the count rate
     in GTIs, and the rms of broad features (red noise, QPOs wider than about
@@ -1359,9 +1365,9 @@ class GtiCorrPowerspectrum(Powerspectrum):
         Recommended. If False, the BTIs are filled with zeros, which leaves much stronger
         window features in the periodogram.
     sigma_threshold : float, default ``3``
-        Used by :meth:`clean_gti_features`: a frequency is removed when the power of the
-        observing window is above the single-trial detection level of white noise with
-        this significance, in Gaussian sigmas.
+        Used by :meth:`clean_gti_features`: a frequency is removed when the (scaled) power
+        of the observing window is above the single-trial detection level of white noise
+        with this significance, in Gaussian sigmas.
     skip_checks : bool, default False
         Skip the checks on the input data.
     ft_method : str, default "fft"
@@ -1410,13 +1416,18 @@ class GtiCorrPowerspectrum(Powerspectrum):
         False for the frequencies removed by :meth:`clean_gti_features`, after it is
         called.
 
+    fvar: float
+        The fractional rms of the variability in GTIs, slower than ``fvar_bin_time``,
+        measured by :meth:`clean_gti_features`.
+
     Examples
     --------
     >>> import numpy as np
     >>> from stingray import Lightcurve
-    >>> time = np.arange(10000) + 0.5
-    >>> gti = [[0, 3100], [5800, 8900]]
-    >>> counts = np.random.default_rng(0).poisson(20, time.size)
+    >>> time = np.arange(20000) + 0.5
+    >>> gti = [[0, 3100], [5800, 8900], [11600, 14700], [17400, 20000]]
+    >>> flux = 20 * (1 + 0.2 * np.sin(2 * np.pi * time / 20000))  # 20 ct/s, slowly varying
+    >>> counts = np.random.default_rng(0).poisson(flux)
     >>> lc = Lightcurve(time, counts, dt=1, gti=gti, skip_checks=True)
     >>> pds = GtiCorrPowerspectrum(lc, norm="frac")
 
@@ -1425,10 +1436,13 @@ class GtiCorrPowerspectrum(Powerspectrum):
     >>> bool(np.isclose(np.mean(pds.power[pds.freq > 0.1]), 2 / 20, rtol=0.05))
     True
 
-    Remove the frequencies most affected by the gaps, then rebin.
+    Remove the frequencies most affected by the gaps, then rebin. The threshold scales
+    with the fractional rms of the variability, here about 0.2 / sqrt(2).
 
     >>> clean = pds.clean_gti_features()
     >>> clean.freq.size < pds.freq.size
+    True
+    >>> bool(np.isclose(pds.fvar, 0.2 / np.sqrt(2), rtol=0.1))
     True
     >>> clean_reb = clean.rebin_log(0.05)
     """
@@ -1547,16 +1561,26 @@ class GtiCorrPowerspectrum(Powerspectrum):
         self.lc.counts = self.lc.counts.astype(float)
         self.lc.counts[~mask] = np.mean(self.lc.counts[mask])
 
-    def clean_gti_features(self, plot=False, figname="gti_features"):
+    def clean_gti_features(self, plot=False, figname="gti_features", fvar_bin_time=10):
         """Remove the frequencies most affected by the gaps (notch filtering).
 
         This method creates a "visibility" light curve, equal to the mean counts per bin
         of the data inside GTIs and zero outside, and calculates its Leahy-normalized
-        periodogram. This periodogram has no noise, only the peaks produced by the gaps.
-        Frequencies where it exceeds the detection level of white noise at
-        ``sigma_threshold`` sigma (single trial) are removed from the power spectrum.
-        Since the visibility periodogram scales with the count rate, more frequencies
-        are removed for brighter sources, where the window features are more visible.
+        periodogram. This periodogram has no noise, only the peaks produced by the gaps,
+        at the orbital frequency and its harmonics.
+
+        If the gaps were filled with zeros (``fill_lc=False``), the light curve jumps by
+        the mean level at every gap, and the visibility periodogram is the expected
+        contribution of the gaps. If the gaps were filled with the mean (the default),
+        the jumps are only as large as the variations of the source around its mean.
+        The visibility periodogram is then multiplied by :math:`F_{\rm var}^2`, the
+        squared fractional rms of the source variability (Vaughan et al. 2003),
+        measured inside GTIs on bins of ``fvar_bin_time``. A constant source has no
+        jumps, and nothing is removed.
+
+        Frequencies where the (scaled) visibility periodogram exceeds the detection level
+        of white noise at ``sigma_threshold`` sigma (single trial) are removed from the
+        power spectrum. Brighter and more variable sources lose more frequencies.
 
         Call this method before rebinning. Rebin with :meth:`rebin_log` or :meth:`rebin`
         afterwards: both average only the frequencies that are left.
@@ -1567,12 +1591,20 @@ class GtiCorrPowerspectrum(Powerspectrum):
             If True, save a plot of the visibility periodogram and of the threshold.
         figname : str, default "gti_features"
             The name of the figure file, without the ``.jpg`` extension.
+        fvar_bin_time : float, default 10
+            The bin time, in seconds, of the light curve used to measure
+            :math:`F_{\rm var}`. Only variability slower than this is counted. The default
+            also catches changes of the count rate along each orbit (e.g. from the
+            background near Earth occultations), which add power at the same frequencies
+            as the gaps. Bin times as long as the GTIs measure only the variations from one
+            GTI to the next, and remove fewer frequencies. Ignored if ``fill_lc=False``.
 
         Returns
         -------
         new_ps : :class:`GtiCorrPowerspectrum`
             A new power spectrum, without the removed frequencies. The ``mask`` attribute
-            of the original object marks them as False.
+            of the original object marks them as False, and its ``fvar`` attribute
+            contains the measured :math:`F_{\rm var}`.
         """
         import scipy.stats
 
@@ -1592,6 +1624,9 @@ class GtiCorrPowerspectrum(Powerspectrum):
             skip_checks=True,
         )
         ps_gti = Powerspectrum(visibility, norm="leahy")
+        self.fvar = self._gti_fvar(fvar_bin_time)
+        if self.fill_lc:
+            ps_gti.power = ps_gti.power * self.fvar**2
 
         thresh = pds_detection_level(scipy.stats.norm.sf(self.sigma_threshold))
         bad = ps_gti.power > thresh
@@ -1611,10 +1646,60 @@ class GtiCorrPowerspectrum(Powerspectrum):
 
         self.mask = self.mask & keep
         new_ps = self.apply_mask(keep)
-        for attr in ["lc", "sigma_threshold", "fill_lc", "exposure", "mjdref"]:
+        for attr in ["lc", "sigma_threshold", "fill_lc", "exposure", "mjdref", "fvar"]:
             setattr(new_ps, attr, getattr(self, attr))
         new_ps.mask = np.ones(new_ps.freq.size, dtype=bool)
         return new_ps
+
+    def _gti_fvar(self, bin_time):
+        """Fractional rms of the variability in GTIs, on bins of ``bin_time`` seconds.
+
+        Each stretch of consecutive light curve bins inside GTIs is cut in groups of
+        ``bin_time / dt`` bins, which are summed. The excess variance of these sums gives
+        :math:`F_{\rm var}` (see :func:`stingray.utils.excess_variance`). Negative excess
+        variances, expected for a constant source, give zero.
+
+        Parameters
+        ----------
+        bin_time : float
+            The bin time, in seconds.
+
+        Returns
+        -------
+        fvar : float
+            The fractional rms of the variability slower than ``bin_time``.
+        """
+        from .utils import excess_variance
+
+        lc = self.lc
+        n_bin = int(np.rint(bin_time / lc.dt))
+        if n_bin < 1:
+            raise ValueError("fvar_bin_time must be at least as long as the light curve bins.")
+        good = create_gti_mask(lc.time, lc.gti, dt=lc.dt)
+        # Start and end of each stretch of consecutive good bins
+        edges = np.diff(np.concatenate([[0], good.astype(int), [0]]))
+        starts, stops = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+        counts, errs = [], []
+        for start, stop in zip(starts, stops):
+            n = (stop - start) // n_bin
+            if n == 0:
+                continue
+            sel = slice(start, start + n * n_bin)
+            counts.append(lc.counts[sel].reshape(n, n_bin).sum(1))
+            errs.append(np.sqrt((lc.counts_err[sel] ** 2).reshape(n, n_bin).sum(1)))
+        if len(counts) == 0 or np.concatenate(counts).size < 2:
+            raise ValueError("fvar_bin_time is longer than the GTIs.")
+        counts = np.concatenate(counts)
+        binned = Lightcurve(
+            np.arange(counts.size) * bin_time,
+            counts,
+            err=np.concatenate(errs),
+            dt=bin_time,
+            err_dist=lc.err_dist,
+            skip_checks=True,
+        )
+        norm_xs, _ = excess_variance(binned, normalization="norm_xs")
+        return np.sqrt(max(norm_xs, 0))
 
     def _plot_gti_features(self, ps_gti, thresh, figname):
         """Plot the features in the power spectrum of the GTI-corrected light curve.
@@ -1625,7 +1710,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
         ----------
         ps_gti : Powerspectrum
             The power spectrum of the synthetic light curve having the mean counts inside GTIs
-            and 0 outside.
+            and 0 outside, multiplied by Fvar squared if the gaps were filled with the mean.
         thresh : float
             The threshold value for the power spectrum, above which features are considered significant.
         figname : str
@@ -1634,8 +1719,12 @@ class GtiCorrPowerspectrum(Powerspectrum):
         import matplotlib.pyplot as plt
 
         fig = plt.figure(figname)
-        plt.loglog(ps_gti.freq, ps_gti.power)
+        positive = ps_gti.power > 0
+        plt.plot(ps_gti.freq[positive], ps_gti.power[positive])
         plt.axhline(thresh)
+        plt.xscale("log")
+        if np.any(positive):
+            plt.yscale("log")
         plt.xlabel("Frequency (Hz)")
         plt.ylabel(f"Power {ps_gti.norm}")
         plt.savefig(figname + ".jpg")
