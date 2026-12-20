@@ -1340,10 +1340,14 @@ class GtiCorrPowerspectrum(Powerspectrum):
       orbital frequency, the scatter of the powers is larger than expected from ``m``,
       by up to a factor ``sqrt(n_tot / n_gti)``. Uncertainties on fitted parameters
       are underestimated by a similar factor.
-    * If the source varies strongly on timescales longer than the gaps (e.g. red noise
-      as steep as :math:`\\nu^{-2}`, or steeper), the mean value used to fill the gaps does not
-      match the data around them, and part of the slow variability leaks to high
-      frequencies.
+    * The gaps move power between frequencies separated by the orbital frequency and its
+      harmonics. This cancels out where the power spectrum is flat, but if it rises
+      toward low frequencies, the power below the orbital frequency is underestimated
+      (by about 40% in simulations with power :math:`\\propto \\nu^{-0.7}` or steeper)
+      and some of it appears at higher frequencies. For red noise as steep as
+      :math:`\\nu^{-2}`, or steeper, irregular gaps (e.g. passages through the South
+      Atlantic Anomaly) spread this excess over all frequencies above the orbital one,
+      and the notch filter cannot remove it.
 
     Parameters
     ----------
