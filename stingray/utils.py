@@ -1371,6 +1371,12 @@ def excess_variance(lc, normalization="fvar"):
 
     .. math:: F_{var} = \sqrt{\dfrac{\sigma_{XS}}{\overline{x}^2}}
 
+    If ``lc.err_dist`` is ``"poisson"``, the mean squared error
+    :math:`\overline{\sigma_{err}^2}` is the mean counts per bin, the expected
+    Poisson variance, and the error bars of the light curve are not used. To
+    use your own error bars, set ``lc.err_dist = "gauss"``.
+    If the excess variance is negative, :math:`F_{var}` and its error are NaN.
+
     Parameters
     ----------
     lc : a :class:`Lightcurve` object
@@ -1384,21 +1390,28 @@ def excess_variance(lc, normalization="fvar"):
     var_xs : float
     var_xs_err : float
     """
-    lc_mean_var = np.mean(lc.counts_err**2)
+    mean_lc = np.mean(lc.counts)
+    if lc.err_dist.lower() == "poisson":
+        # The expected Poisson variance per bin. The symmetrical Poisson error bars
+        # of the light curve overestimate it at low counts.
+        lc_mean_var = mean_lc
+    else:
+        lc_mean_var = np.mean(lc.counts_err**2)
     lc_actual_var = np.var(lc.counts, ddof=1)
     var_xs = lc_actual_var - lc_mean_var
-    mean_lc = np.mean(lc.counts)
-    mean_ctvar = mean_lc**2
     var_nxs = var_xs / mean_lc**2
 
-    fvar = np.sqrt(var_xs / mean_ctvar)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fvar = np.sqrt(var_nxs)
 
     N = len(lc.counts)
     var_nxs_err_A = np.sqrt(2 / N) * lc_mean_var / mean_lc**2
-    var_nxs_err_B = np.sqrt(lc_mean_var / N) * 2 * fvar / mean_lc
+    # Vaughan et al. (2003), eq. 11, with F_var^2 clipped at zero
+    var_nxs_err_B = np.sqrt(lc_mean_var / N) * 2 * np.sqrt(max(var_nxs, 0)) / mean_lc
     var_nxs_err = np.sqrt(var_nxs_err_A**2 + var_nxs_err_B**2)
 
-    fvar_err = var_nxs_err / (2 * fvar)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fvar_err = var_nxs_err / (2 * fvar)
 
     if normalization == "fvar":
         return fvar, fvar_err

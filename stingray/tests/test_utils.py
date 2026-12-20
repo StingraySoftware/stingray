@@ -971,3 +971,19 @@ def test_excess_variance_uses_unbiased_sample_variance():
     var_nxs, _ = utils.excess_variance(lc, normalization="norm_xs")
     assert np.isclose(var_xs, expected_xs)
     assert np.isclose(var_nxs, expected_xs / 11.5**2)
+
+
+@pytest.mark.parametrize("rms", [0.0, 0.2])
+def test_excess_variance_poisson_low_counts(rms):
+    """For a Poisson light curve with a few counts per bin, the normalized excess variance
+    recovers the intrinsic rms squared, with a finite error even when the estimate is negative."""
+    from stingray import Lightcurve
+
+    rng = np.random.default_rng(1234)
+    n_bins = 2000
+    rate = 3 * (1 + rms * rng.standard_normal(n_bins))
+    lc = Lightcurve(np.arange(n_bins), rng.poisson(np.clip(rate, 0, None)), skip_checks=True)
+
+    var_nxs, var_nxs_err = utils.excess_variance(lc, normalization="norm_xs")
+    assert np.isfinite(var_nxs_err)
+    assert np.abs(var_nxs - rms**2) < 3 * var_nxs_err
