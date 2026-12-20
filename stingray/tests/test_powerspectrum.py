@@ -641,11 +641,12 @@ class TestGtiCorrPowerspectrum(object):
         with pytest.raises((ValueError, TypeError), match=error):
             GtiCorrPowerspectrum(inputs[data], **kwargs)
 
-    def test_gti_corr_plot(self):
-        """Plotting GtiCorrPowerspectrum works."""
-        lc = copy.deepcopy(self.events)
-        lc.gti = [[0, 30], [35, 100]]  # Two GTIs, one gap
-        gcps = GtiCorrPowerspectrum(lc, dt=0.01, norm="leahy", fill_lc=True)
+    @pytest.mark.parametrize("slow_rms", [0.0, 0.2])
+    def test_gti_corr_plot(self, slow_rms):
+        """Plotting the cleaning works, also for a constant source, where all scaled window
+        powers are zero."""
+        lc, _ = self._gappy_lc(slow_rms=slow_rms)
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy")
         with tempfile.NamedTemporaryFile(delete=False) as tmpfile:
             figname = tmpfile.name
         try:

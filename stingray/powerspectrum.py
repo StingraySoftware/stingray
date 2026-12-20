@@ -1577,7 +1577,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
         the mean level at every gap, and the visibility periodogram is the expected
         contribution of the gaps. If the gaps were filled with the mean (the default),
         the jumps are only as large as the variations of the source around its mean.
-        The visibility periodogram is then multiplied by :math:`F_{\rm var}^2`, the
+        The visibility periodogram is then multiplied by :math:`F_{\\rm var}^2`, the
         squared fractional rms of the source variability (Vaughan et al. 2003),
         measured inside GTIs on bins of ``fvar_bin_time``. A constant source has no
         jumps, and nothing is removed.
@@ -1597,7 +1597,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
             The name of the figure file, without the ``.jpg`` extension.
         fvar_bin_time : float, default 10
             The bin time, in seconds, of the light curve used to measure
-            :math:`F_{\rm var}`. Only variability slower than this is counted. The default
+            :math:`F_{\\rm var}`. Only variability slower than this is counted. The default
             also catches changes of the count rate along each orbit (e.g. from the
             background near Earth occultations), which add power at the same frequencies
             as the gaps. Bin times as long as the GTIs measure only the variations from one
@@ -1608,7 +1608,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
         new_ps : :class:`GtiCorrPowerspectrum`
             A new power spectrum, without the removed frequencies. The ``mask`` attribute
             of the original object marks them as False, and its ``fvar`` attribute
-            contains the measured :math:`F_{\rm var}`.
+            contains the measured :math:`F_{\\rm var}`.
         """
         import scipy.stats
 
@@ -1660,7 +1660,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
 
         Each stretch of consecutive light curve bins inside GTIs is cut in groups of
         ``bin_time / dt`` bins, which are summed. The excess variance of these sums gives
-        :math:`F_{\rm var}` (see :func:`stingray.utils.excess_variance`). Negative excess
+        :math:`F_{\\rm var}` (see :func:`stingray.utils.excess_variance`). Negative excess
         variances, expected for a constant source, give zero.
 
         Parameters
@@ -1726,8 +1726,8 @@ class GtiCorrPowerspectrum(Powerspectrum):
         positive = ps_gti.power > 0
         plt.plot(ps_gti.freq[positive], ps_gti.power[positive])
         plt.axhline(thresh)
-        plt.xscale("log")
-        if np.any(positive):
+        if np.any(positive):  # A constant source has Fvar = 0: nothing to show on log axes
+            plt.xscale("log")
             plt.yscale("log")
         plt.xlabel("Frequency (Hz)")
         plt.ylabel(f"Power {ps_gti.norm}")
