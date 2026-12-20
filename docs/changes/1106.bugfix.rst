@@ -1,0 +1,1 @@
+``GtiCorrPowerspectrum`` now applies the gap correction to all powers, so ``compute_rms()``, ``to_norm()`` and ``power_err`` are correct; it also removes the same frequencies with or without filling, rebins linearly after ``clean_gti_features()``, uses the ``gti`` argument, and zeroes the data outside GTIs when ``fill_lc=False``.

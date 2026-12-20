@@ -16,6 +16,7 @@ from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectru
 from stingray.powerspectrum import GtiCorrPowerspectrum
 from stingray.powerspectrum import powerspectrum_from_time_array, powerspectrum_from_events
 from stingray.fourier import poisson_level
+from stingray.gti import create_gti_mask
 from astropy.modeling.models import Lorentz1D
 from stingray.filters import filter_for_deadtime
 
@@ -519,6 +520,102 @@ class TestGtiCorrPowerspectrum(object):
         lc.apply_gtis()
         with pytest.raises(ValueError, match="The time array in the light"):
             GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=True)
+
+    @staticmethod
+    def _gappy_lc(rate=20.0, frac_rms=0.0, bti_value=0.0):
+        """Light curve with orbit-like gaps: 775 s on, 675 s off, as NuSTAR (scaled by 1/4)."""
+        n_bin = 2**14
+        time = np.arange(n_bin) + 0.5
+        gti = np.array([[s, min(s + 775.0, n_bin)] for s in np.arange(0, n_bin, 1450.0)])
+        good = create_gti_mask(time, gti, dt=1)
+        local_rng = np.random.default_rng(1105)
+        flux = rate * np.clip(1 + frac_rms * local_rng.normal(size=n_bin), 0, None)
+        counts = local_rng.poisson(flux).astype(float)
+        counts[~good] = bti_value
+        return Lightcurve(time, counts, dt=1, gti=gti, skip_checks=True), n_bin / good.sum()
+
+    @pytest.mark.parametrize("fill_lc", [True, False])
+    @pytest.mark.parametrize("norm", ["leahy", "frac", "abs"])
+    def test_gti_corr_white_noise_level(self, norm, fill_lc):
+        """The white noise level matches the count rate inside GTIs, with or without filling."""
+        lc, _ = self._gappy_lc()
+        gcps = GtiCorrPowerspectrum(lc, norm=norm, fill_lc=fill_lc)
+        expected = poisson_level(norm, meanrate=20.0)
+        high = gcps.freq > 0.1  # far from the window features
+        # Nearby powers are correlated by the gaps, so the scatter is larger than usual
+        assert np.isclose(np.mean(gcps.power[high]), expected, rtol=0.06)
+
+    @pytest.mark.parametrize("norm", ["leahy", "frac", "abs", "none"])
+    def test_gti_corr_all_powers_rescaled(self, norm):
+        """``power_err`` and the unnormalized powers get the same correction as ``power``."""
+        lc, _ = self._gappy_lc()
+        gcps = GtiCorrPowerspectrum(lc, norm=norm)
+        frac = GtiCorrPowerspectrum(lc, norm="frac")
+        assert np.allclose(gcps.power_err, gcps.power)
+        assert np.allclose(gcps.to_norm("frac").power, frac.power)
+
+    def test_gti_corr_compute_rms(self):
+        """``compute_rms`` recovers the rms of the variability inside GTIs."""
+        lc, _ = self._gappy_lc(frac_rms=0.3)
+        gcps = GtiCorrPowerspectrum(lc, norm="frac")
+        with pytest.warns(UserWarning, match="M<30"):
+            rms, _ = gcps.compute_rms(gcps.freq[0], gcps.freq[-1])
+        assert np.isclose(rms, 0.3, rtol=0.05)
+
+    def test_gti_corr_nofill_ignores_data_in_btis(self):
+        """With ``fill_lc=False``, counts outside GTIs are replaced by zeros."""
+        lc, _ = self._gappy_lc()
+        bad = copy.deepcopy(lc)
+        bad.counts[~create_gti_mask(lc.time, lc.gti, dt=1)] = 1000
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=False)
+        gcps_bad = GtiCorrPowerspectrum(bad, norm="leahy", fill_lc=False)
+        assert np.allclose(gcps.power, gcps_bad.power)
+
+    def test_gti_corr_notch_does_not_depend_on_filling(self):
+        """The visibility light curve uses the count rate in GTIs, not counting the filler."""
+        lc, _ = self._gappy_lc()
+        clean_fill = GtiCorrPowerspectrum(lc, norm="leahy").clean_gti_features()
+        clean_zero = GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=False).clean_gti_features()
+        assert np.array_equal(clean_fill.freq, clean_zero.freq)
+
+    def test_gti_corr_clean_twice(self):
+        """Cleaning an already cleaned spectrum works and removes nothing more."""
+        lc, _ = self._gappy_lc()
+        clean = GtiCorrPowerspectrum(lc, norm="leahy").clean_gti_features()
+        assert clean.freq.size < lc.n // 2
+        assert np.array_equal(clean.clean_gti_features().freq, clean.freq)
+
+    def test_gti_corr_linear_rebin_after_notch(self):
+        """Linear rebinning counts only the powers left after notch filtering."""
+        lc, _ = self._gappy_lc()
+        clean = GtiCorrPowerspectrum(lc, norm="leahy").clean_gti_features()
+        new_df = 20 * clean.df
+        rebinned = clean.rebin(df=new_df)
+        edges = clean.df / 2 + np.arange(lc.n // 2 // 20 + 2) * new_df
+        counts = np.histogram(clean.freq, bins=edges)[0]
+        assert np.array_equal(rebinned.m, counts[counts > 0])
+        assert np.isclose(np.mean(rebinned.power), 2, rtol=0.03)
+
+    def test_gti_corr_gti_keyword(self):
+        """GTIs passed with ``gti=`` are used, as if they were the light curve's own."""
+        lc, _ = self._gappy_lc()
+        no_gti = copy.deepcopy(lc)
+        no_gti.gti = np.array([[0, lc.n]])
+        gcps = GtiCorrPowerspectrum(no_gti, norm="leahy", gti=lc.gti)
+        assert np.allclose(gcps.power, GtiCorrPowerspectrum(lc, norm="leahy").power)
+
+    @pytest.mark.parametrize(
+        "data, kwargs, error",
+        [
+            ("events", {}, "dt"),
+            ("list", {}, "single"),
+        ],
+    )
+    def test_gti_corr_bad_inputs(self, data, kwargs, error):
+        """Unsupported inputs raise a clear error."""
+        inputs = {"events": self.events, "list": [self.lc, self.lc]}
+        with pytest.raises((ValueError, TypeError), match=error):
+            GtiCorrPowerspectrum(inputs[data], **kwargs)
 
     def test_gti_corr_plot(self):
         """Plotting GtiCorrPowerspectrum works."""
