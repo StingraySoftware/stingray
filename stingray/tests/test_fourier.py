@@ -1233,6 +1233,31 @@ def test_lags(phlag):
     assert np.isclose(measured_lag, phlag, atol=0.02, rtol=0.02)
 
 
+@pytest.mark.parametrize("method", ["fast", "slow"])
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("t_ref", [None, 50.0])
+def test_lsft_matches_dft(method, sign, t_ref):
+    """At unevenly sampled times, the Lomb-Scargle transform of a sum of sinusoids matches the
+    discrete Fourier transform referenced to ``t_ref`` (its complex conjugate for ``sign=1``)."""
+    rand = np.random.default_rng(3)
+    t = np.sort(rand.uniform(100, 300, 3000))
+    freqs = np.arange(1, 1000) / 200
+    y = 10 + np.cos(2 * np.pi * 0.7 * t - 0.4) + 0.5 * np.sin(2 * np.pi * 1.2 * t)
+    kwargs = {} if t_ref is None else {"t_ref": t_ref}
+    t0 = t[0] if t_ref is None else t_ref
+    y_ = y - y.mean()
+    dft = np.array([np.sum(y_ * np.exp(-2j * np.pi * f * (t - t0))) for f in freqs])
+    if sign == 1:
+        dft = np.conj(dft)
+    if method == "fast":
+        ft = lsft_fast(y, t, freqs, sign=sign, **kwargs)
+    else:
+        ft = lsft_slow(y, t, freqs, sign=sign, **kwargs)
+    for f in [0.7, 1.2]:
+        i = np.argmin(np.abs(freqs - f))
+        assert np.abs(ft[i] - dft[i]) < 0.05 * np.abs(dft[i])
+
+
 def test_lsft_slow_fast():
     np.random.seed(0)
     rand = np.random.default_rng(42)

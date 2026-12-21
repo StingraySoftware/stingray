@@ -795,12 +795,14 @@ def _ls_cross(
         The cross spectrum value at each frequency.
 
     """
+    # Phases of both transforms are measured from the same time, so that they can be compared
+    t_ref = min(lc1.time[0], lc2.time[0])
     if method == "slow":
-        lsft1 = lsft_slow(lc1.counts, lc1.time, freq)
-        lsft2 = lsft_slow(lc2.counts, lc2.time, freq)
+        lsft1 = lsft_slow(lc1.counts, lc1.time, freq, t_ref=t_ref)
+        lsft2 = lsft_slow(lc2.counts, lc2.time, freq, t_ref=t_ref)
     elif method == "fast":
-        lsft1 = lsft_fast(lc1.counts, lc1.time, freq, oversampling=oversampling)
-        lsft2 = lsft_fast(lc2.counts, lc2.time, freq, oversampling=oversampling)
+        lsft1 = lsft_fast(lc1.counts, lc1.time, freq, oversampling=oversampling, t_ref=t_ref)
+        lsft2 = lsft_fast(lc2.counts, lc2.time, freq, oversampling=oversampling, t_ref=t_ref)
     if fullspec:
         lsft1, _ = impose_symmetry_lsft(lsft1, np.sum((lc1.counts)), lc1.n, freq)
         lsft2, freq = impose_symmetry_lsft(lsft2, np.sum(lc2.counts), lc2.n, freq)

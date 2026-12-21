@@ -282,6 +282,29 @@ class TestLombScargleCrossspectrum:
         lag_diff = fast.phase_lag()[i] - slow.phase_lag()[i]
         assert np.abs(np.angle(np.exp(1j * lag_diff))) < 1e-2
 
+    @pytest.mark.parametrize("method", ["fast", "slow"])
+    def test_lag_with_different_sampling(self, method):
+        """The lag of a delayed sinusoid is right even if the two light curves have different
+        GTIs and time bins, so that the two Lomb-Scargle transforms have different time offsets."""
+        delay = 1.3
+        t1 = np.arange(0, 400, 1.0) + 0.5
+        t2 = t1 + 0.4
+
+        def make_cs(f):
+            lc1 = Lightcurve(t1, 10 + np.sin(2 * np.pi * f * t1), dt=1, gti=[[0, 150], [200, 400]])
+            lc2 = Lightcurve(
+                t2, 10 + np.sin(2 * np.pi * f * (t2 - delay)), dt=1, gti=[[30, 180], [220, 400.4]]
+            )
+            return LombScargleCrossspectrum(lc1, lc2, method=method)
+
+        # Put the signal exactly on a frequency of the grid
+        freqs = make_cs(0.07).freq
+        i = np.argmin(np.abs(freqs - 0.0725))
+        f = freqs[i]
+        lscs = make_cs(f)
+        lag_diff = lscs.phase_lag()[i] + 2 * np.pi * f * delay
+        assert np.abs(np.angle(np.exp(1j * lag_diff))) < 0.02
+
 
 class TestLombScarglePowerspectrum:
     def setup_class(self):
