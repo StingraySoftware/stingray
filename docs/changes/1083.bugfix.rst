@@ -1,1 +1,0 @@
-``LombScargleCrossspectrum`` and ``LombScarglePowerspectrum`` now preserve ``df``, ``dt``, and ``unnorm_power`` (for ``power_type="real"`` or ``"absolute"``), allowing ``compute_rms()`` to work as expected.

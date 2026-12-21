@@ -1,1 +1,0 @@
-``excess_variance`` uses the mean counts per bin as the Poisson noise variance, and no longer returns biased, often negative, values for light curves with few counts per bin, or NaN errors on ``norm_xs`` when the excess is negative.
