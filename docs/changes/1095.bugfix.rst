@@ -1,1 +1,0 @@
-``rebin_time()`` of dynamical power and cross spectra no longer creates fake spectra in the gaps between good time intervals, and ``rebin_by_n_intervals()`` no longer modifies the original object.

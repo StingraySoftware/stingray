@@ -1,1 +1,0 @@
-``spectroscopy.get_mean_phase_difference()`` and ``get_phase_lag()`` return the correct phase difference between harmonics: they read the phases at the wrong frequency, and could not measure differences above ``pi/2``.

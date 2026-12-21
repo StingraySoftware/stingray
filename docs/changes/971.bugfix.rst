@@ -1,1 +1,0 @@
-The ``shift()`` method on ``Lightcurve`` and other ``StingrayTimeseries`` objects updates the ``tstart`` attribute correctly.

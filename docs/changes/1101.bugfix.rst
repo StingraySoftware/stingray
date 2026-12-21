@@ -1,1 +1,0 @@
-The errors of ``RmsSpectrum`` are now correct when the signal and the Poisson noise are comparable, with one or two detectors.
