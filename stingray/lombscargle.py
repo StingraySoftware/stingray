@@ -229,7 +229,7 @@ class LombScargleCrossspectrum(Crossspectrum):
                 fullspec=fullspec,
                 min_freq=min_freq,
                 max_freq=max_freq,
-                df=None,
+                df=df,
                 method=method,
                 oversampling=oversampling,
             )
@@ -399,9 +399,6 @@ class LombScargleCrossspectrum(Crossspectrum):
             "Object has no attribute named 'from_lc_iterable' ! Not applicable for unevenly sampled data"
         )
 
-        if self.df is None:
-            self.df = self.freq[1] - self.freq[0]
-
     def compute_rms(self, min_freq, max_freq, poisson_noise_level=None):
         """
         Compute the fractional rms amplitude in the power spectrum
@@ -448,16 +445,18 @@ class LombScargleCrossspectrum(Crossspectrum):
         if isinstance(self.m, Iterable):
             M_freq = self.m[good]
 
+        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
+
         if poisson_noise_level is None:
-            poisson_noise_unnorm = poisson_level("none", n_ph=self.nphots)
+            poisson_noise_unnorm = poisson_level("none", n_ph=nphots)
         else:
             poisson_noise_unnorm = unnormalize_periodograms(
-                poisson_noise_level, self.dt, self.n, self.nphots, norm=self.norm
+                poisson_noise_level, self.dt, self.n, nphots, norm=self.norm
             )
 
         rms, rmse = get_rms_from_unnorm_periodogram(
             self.unnorm_power[good],
-            self.nphots,
+            nphots,
             self.df * K_freq,
             M=M_freq,
             poisson_noise_unnorm=poisson_noise_unnorm,
@@ -493,7 +492,9 @@ class LombScargleCrossspectrum(Crossspectrum):
         delta_rms: float
             The error on the fractional rms amplitude.
         """
-        nphots = self.nphots
+        import scipy.stats
+
+        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
         p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
 
         rms = np.sum(powers) / nphots
@@ -636,7 +637,6 @@ class LombScarglePowerspectrum(LombScargleCrossspectrum):
             oversampling=oversampling,
         )
         self.nphots = self.nphots1
-        self.dt = dt
 
 
 def lscrossspectrum_from_lightcurve(
@@ -712,6 +712,7 @@ def lscrossspectrum_from_lightcurve(
     )
     lscs.unnorm_power = cross
     lscs.freq = freq
+    lscs.df = 1 / length if (df is None or df <= 0) else df
     lscs.lc1 = lc1
     lscs.lc2 = lc2
     lscs.norm = norm
@@ -742,10 +743,10 @@ def lscrossspectrum_from_lightcurve(
 
     if power_type == "real":
         lscs.power = np.real(lscs.power)
-        lscs.unnorm_power = np.real(lscs.power)
+        lscs.unnorm_power = np.real(lscs.unnorm_power)
     elif power_type == "absolute":
         lscs.power = np.abs(lscs.power)
-        lscs.unnorm_power = np.abs(lscs.power)
+        lscs.unnorm_power = np.abs(lscs.unnorm_power)
     return lscs
 
 
