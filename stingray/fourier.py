@@ -4616,6 +4616,7 @@ def lsft_fast(
     freqs: npt.ArrayLike,
     sign: Optional[int] = 1,
     oversampling: Optional[int] = 10,
+    t_ref: Optional[float] = None,
 ) -> npt.NDArray:
     """
     Calculates the Lomb-Scargle Fourier transform of a light curve.
@@ -4641,6 +4642,10 @@ def lsft_fast(
     oversampling : float, optional, default: 10
         Interpolation Oversampling Factor
 
+    t_ref : float, optional, default: ``t[0]``
+        Reference time of the phases. Use the same value for light curves that will be
+        cross-correlated, so that their phases can be compared.
+
     Returns
     -------
     ft_res : numpy.ndarray
@@ -4659,15 +4664,27 @@ def lsft_fast(
     ft_real = ft_imag = np.zeros((num_ww))
     f0, df, N = freqs[0], freqs[1] - freqs[0], len(freqs)
 
+    # The trig sums spread each point over Mfft grid points before the FFT. Astropy's default,
+    # Mfft=4, overestimates the power by ~0.1% close to the Nyquist frequency; Mfft=8 brings
+    # this below 1e-5 at about the same speed.
+    Mfft = 8
+
     # Sum (y_i * cos(wt - wtau))
-    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling)
+    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling, Mfft=Mfft)
 
     # Angular Frequency
     w = freqs * 2 * np.pi
 
     # Summation of cos(2wt) and sin(2wt)
     ssum, csum = trig_sum(
-        t, np.ones_like(y_) / len(y_), df, N, f0, freq_factor=2, oversampling=oversampling
+        t,
+        np.ones_like(y_) / len(y_),
+        df,
+        N,
+        f0,
+        freq_factor=2,
+        oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     S2, C2 = trig_sum(
@@ -4678,6 +4695,7 @@ def lsft_fast(
         f0,
         freq_factor=2,
         oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     wtau = 0.5 * np.arctan2(ssum, csum)
@@ -4742,9 +4760,13 @@ def lsft_fast(
     ft_real[freqs == 0] = sum_xx / np.sqrt(num_xt)
     ft_imag[freqs == 0] = 0
 
-    phase = wtau - w * t[0]
+    if t_ref is None:
+        t_ref = t[0]
+    # The sums above are phased to t - tau; rotate them back to t - t_ref. The direction of
+    # the rotation follows the sign of the transform.
+    phase = np.sign(sign) * (wtau - w * t_ref)
 
-    ft_res = np.complex128(ft_real + (1j * ft_imag)) * np.exp(-1j * phase)
+    ft_res = np.complex128(ft_real + (1j * ft_imag)) * np.exp(1j * phase)
 
     return ft_res
 
@@ -4754,6 +4776,7 @@ def lsft_slow(
     t: npt.ArrayLike,
     freqs: npt.ArrayLike,
     sign: Optional[int] = 1,
+    t_ref: Optional[float] = None,
 ) -> npt.NDArray:
     """
     Calculates the Lomb-Scargle Fourier transform of a light curve.
@@ -4776,6 +4799,10 @@ def lsft_slow(
     sign : int, optional, default: 1
         The sign of the fourier transform. 1 implies positive sign and -1 implies negative sign.
 
+    t_ref : float, optional, default: ``t[0]``
+        Reference time of the phases. Use the same value for light curves that will be
+        cross-correlated, so that their phases can be compared.
+
     Returns
     -------
     ft_res : numpy.ndarray
@@ -4788,6 +4815,8 @@ def lsft_slow(
     ft_imag = np.zeros_like(freqs)
     ft_res = np.zeros_like(freqs, dtype=np.complex128)
 
+    if t_ref is None:
+        t_ref = t[0]
     num_y = y_.shape[0]
     num_freqs = freqs.shape[0]
     sum_y = np.sum(y_)
@@ -4827,9 +4856,10 @@ def lsft_slow(
             ft_real = const1 * sumr / np.sqrt(scos2)
             ft_imag = const2 * sumi / np.sqrt(ssin2)
 
-            phase_this = wtau - wrun * t[0]
+            # Rotate from t - tau back to t - t_ref, as in lsft_fast
+            phase_this = np.sign(sign) * (wtau - wrun * t_ref)
 
-        ft_res[i] = np.complex128(ft_real + (1j * ft_imag)) * np.exp(-1j * phase_this)
+        ft_res[i] = np.complex128(ft_real + (1j * ft_imag)) * np.exp(1j * phase_this)
     return ft_res
 
 
