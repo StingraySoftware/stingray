@@ -67,8 +67,11 @@ def p_to_f(*period_derivatives):
     nder = len(period_derivatives)
     if nder == 0:
         return []
-    # At least float64, so that integer periods do not truncate the frequencies
-    fder = np.zeros_like(period_derivatives, dtype=np.result_type(np.float64, *period_derivatives))
+    # At least float64, so that integer periods do not truncate the frequencies.
+    # Pass the dtypes, not the values: NumPy 1.x would otherwise downcast long double
+    # scalars whose value fits in float64.
+    dtypes = [np.asarray(p).dtype for p in period_derivatives]
+    fder = np.zeros_like(period_derivatives, dtype=np.result_type(np.float64, *dtypes))
     p = period_derivatives[0]
     fder[0] = 1 / p
 
