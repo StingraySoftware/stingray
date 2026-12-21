@@ -1,0 +1,1 @@
+``non_paralyzable_dead_time_model`` no longer returns a level 25% too high when evaluated on a restricted range of frequencies.
