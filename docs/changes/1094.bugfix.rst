@@ -1,1 +1,0 @@
-Rebinning light curves and spectra with ``rebin()``, ``rebin_frequency()`` or ``rebin_data()`` no longer adds, loses or double-counts bins because of rounding errors, for example with 0.1-s bins, and is much faster.

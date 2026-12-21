@@ -1,1 +1,0 @@
-``cross_gtis()`` and ``cross_two_gtis()`` no longer return false common intervals when a good time interval starts exactly where one in the other list ends.

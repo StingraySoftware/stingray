@@ -1,1 +1,0 @@
-``LagSpectrum`` no longer underestimates lags when the reference band contains the subject band (as it does by default), and lag and covariance spectra now support reference bands that are split or only partially overlap the subject band.
