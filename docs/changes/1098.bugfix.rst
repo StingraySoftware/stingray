@@ -1,0 +1,1 @@
+``save_as_xspec()`` no longer multiplies ``CountSpectrum`` and absolute-norm rms and covariance spectra by the energy bin width, which changed their slope in XSPEC when the bins had different widths (please repeat any fits to these files), and warns that they are saved without an instrument response.

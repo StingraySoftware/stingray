@@ -1,0 +1,1 @@
+``RmsSpectrum``, ``LagSpectrum``, ``CovarianceSpectrum`` and ``ComplexCovarianceSpectrum`` now use PI channels when ``use_pi=True``; previously, they compared the channel numbers with the photon energies, giving wrong or invalid results.

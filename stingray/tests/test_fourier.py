@@ -1,3 +1,4 @@
+import itertools
 import warnings
 import os
 
@@ -23,6 +24,7 @@ from stingray.fourier import get_rms_from_rms_norm_periodogram, get_rms_from_unn
 from stingray.fourier import check_powers_for_intrinsic_coherence
 from stingray.fourier import _ft_iterable_from_events, _ft_iterable_from_fluxes
 from stingray.fourier import cross_detector_coherence, _cross_coherence_score_variance
+from stingray.fourier import _best_track, _drift_from_peaks
 
 from stingray.utils import check_allclose_and_print, HAS_FINUFFT
 from astropy.modeling.models import Lorentz1D
@@ -1927,3 +1929,37 @@ def test_cross_detector_coherence_interval_coverage_grid():
     )
     assert np.all((cov > 0.61) & (cov < 0.80))
     assert np.mean(np.abs(cov - 0.68)) < 0.03
+
+
+@pytest.mark.parametrize("jump_penalty", [2.0, np.inf])
+def test_best_track_is_the_optimal_path(jump_penalty):
+    """The fast track search finds the same best total as trying every possible path, when
+    a move costs a quadratic penalty or, if that is cheaper, the penalty of a jump."""
+    rng = np.random.default_rng(5)
+    nbin, ntime = 7, 4
+    paths = np.array(list(itertools.product(range(nbin), repeat=ntime)))
+    for sigma in ([0.5, 0.5, 0.5], [0.8, 3.0, 1.0], [50.0, 50.0, 50.0]):
+        sigma = np.array(sigma)
+        score = rng.normal(0, 2, (nbin, ntime))
+
+        def total(path):
+            cost = np.minimum(0.5 * (np.diff(path, axis=-1) / sigma) ** 2, jump_penalty)
+            return score[path, np.arange(ntime)].sum(axis=-1) - cost.sum(axis=-1)
+
+        assert np.isclose(total(_best_track(score, sigma, jump_penalty)), total(paths).max())
+
+
+@pytest.mark.parametrize("step", [1.5, 8])
+def test_drift_from_peaks_when_most_peaks_are_noise(step):
+    """The typical move of a QPO is recovered, within a factor of two, even if only 30% of the
+    maxima belong to the QPO, and the others are noise peaks at random frequencies."""
+    rng = np.random.default_rng(8)
+    nbin, ntime = 200, 1000
+    walk = 100 + np.cumsum(rng.normal(0, step, ntime))
+    qpo = 180 - np.abs((walk - 20) % 320 - 160)  # fold the walk back into bins 20-180
+    is_qpo = rng.uniform(size=ntime) < 0.3
+    peaks = np.where(is_qpo, qpo, rng.integers(0, nbin, ntime)).astype(int)
+    power = np.zeros((nbin, ntime))
+    power[peaks, np.arange(ntime)] = 1
+    drift = _drift_from_peaks(power, np.ones(ntime - 1, dtype=bool))
+    assert step / 2 < drift < 2 * step

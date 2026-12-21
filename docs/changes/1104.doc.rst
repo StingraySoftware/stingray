@@ -1,0 +1,1 @@
+The Spectral Timing tutorial shows the corrected lags and rms errors, and the correct normalization of the fractional covariance.

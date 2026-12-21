@@ -1,0 +1,1 @@
+``epoch_folding_search`` and ``z_n_search`` with ``expocorr=True`` now work on event times that do not start at zero, such as mission times, where they returned NaN, raised an error or gave wrong statistics.
