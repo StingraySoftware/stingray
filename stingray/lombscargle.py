@@ -492,8 +492,6 @@ class LombScargleCrossspectrum(Crossspectrum):
         delta_rms: float
             The error on the fractional rms amplitude.
         """
-        import scipy.stats
-
         nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
         p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
 
