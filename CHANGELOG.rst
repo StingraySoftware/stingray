@@ -1,3 +1,261 @@
+v2.4.0 (2026-12-21)
+-------------------
+
+Breaking Changes
+^^^^^^^^^^^^^^^^
+
+- Stingray now requires Python 3.11 or later. The versions of NumPy, SciPy, Astropy and
+  Matplotlib that Stingray is tested against no longer support Python 3.10, which itself
+  reaches end of life in October 2026. ``pip`` reads this requirement, so users still on
+  Python 3.10 keep being offered the last compatible release instead of a broken install.
+
+  The declared minimum versions of the core dependencies are raised to NumPy 1.24,
+  Astropy 5.3, SciPy 1.10 and Matplotlib 3.7. The previous floors (NumPy 1.17, Astropy
+  4.0, SciPy 1.1, Matplotlib 3.0) predated Python 3.11 and so could never have been
+  installed alongside it; nothing had tested them for years. The new floors are the
+  oldest releases of each that support Python 3.11, and a ``py311-test-oldestdeps`` job
+  now installs exactly those versions in CI, so the claim is checked rather than assumed.
+
+  The ``stingray._astropy_init`` module is gone, and with it the ``__version__``
+  attribute it added to each subpackage. It was a remnant of the Astropy package
+  template, which regenerated the file and therefore asked that nothing else be kept in
+  it; the template itself left with ``setup.py``. Its only remaining content was the
+  import that defines ``stingray.__version__``, which now sits directly in
+  ``stingray/__init__.py``. ``stingray.__version__`` is unchanged, but
+  ``stingray.pulse.__version__``, and the same attribute on ``deadtime``, ``modeling``
+  and ``simulator``, no longer exist. They were copies of the top-level value that
+  nothing in the package or its documentation ever read. (`#1000 <https://github.com/StingraySoftware/stingray/pull/1000>`__)
+- The packages for Gaussian-process modelling (``jax``, ``tinygp``, ``jaxns``, ``tfp-nightly``) moved from ``stingray[all]`` to a new ``stingray[gp]`` extra, so ``pip install stingray[all]`` no longer installs a nightly build of TensorFlow Probability. Install them with ``pip install "stingray[gp]"``. (`#1020 <https://github.com/StingraySoftware/stingray/pull/1020>`__)
+
+
+Deprecations
+^^^^^^^^^^^^
+
+- Uniformize the keywords of ``stingray.utils.rebin_data_log`` with those of ``rebin_data`` (`#1047 <https://github.com/StingraySoftware/stingray/pull/1047>`__)
+
+
+New Features
+^^^^^^^^^^^^
+
+- Enhanced phase-dispersion-minimisation search by enabling weighted events. (`#944 <https://github.com/StingraySoftware/stingray/pull/944>`__)
+- Importing Stingray is faster (about 1.5 s less), because the Numba-accelerated functions of
+  ``stingray.stats`` and ``stingray.fourier`` are now compiled the first time they are used, and
+  cached on disk, instead of being compiled at every import. The new decorator
+  ``stingray.utils.lazy_vectorize`` does the same for any ``numba.vectorize`` function with
+  signatures. (`#985 <https://github.com/StingraySoftware/stingray/pull/985>`__)
+- ``DynamicalPowerspectrum`` and ``DynamicalCrossspectrum`` now accept ``use_common_mean``,
+  the option that ``AveragedPowerspectrum`` and ``AveragedCrossspectrum`` already had. With
+  the default, ``True``, every segment is normalized by the mean count rate of the whole
+  observation, exactly as before. With ``False``, each segment is normalized by its own mean
+  count rate, which removes the effect of a changing count rate at constant fractional rms
+  and makes the columns of the matrix directly comparable with each other.
+  In that case the Poisson noise level of each segment is stored in
+  ``DynamicalPowerspectrum.poisson_power`` and used by default in ``power_colors``. To
+  support this, the averaged power spectrum now keeps the number of photons in each
+  segment (``nphots_all``) when ``save_all=True``.
+  ``compute_rms`` then returns the fractional rms of each segment relative to its own mean
+  count rate, and accepts one Poisson level per segment. The averaged cross spectrum also
+  keeps the number of photons in each segment when ``save_all=True``. (`#987 <https://github.com/StingraySoftware/stingray/pull/987>`__)
+- Stingray's "SIMON says" warnings are now raised as ``StingrayWarning`` rather than as
+  plain ``UserWarning``, so they can be silenced on their own::
+
+      import warnings
+      from stingray.exceptions import StingrayWarning
+
+      warnings.filterwarnings("ignore", category=StingrayWarning)
+
+  ``StingrayWarning`` subclasses ``UserWarning``, so existing filters and
+  ``pytest.warns`` calls written against ``UserWarning`` keep matching. Note that this
+  covers the warnings raised through ``simon()``; the other warnings Stingray raises
+  directly through ``warnings.warn`` are still plain ``UserWarning`` for now. (`#1000 <https://github.com/StingraySoftware/stingray/pull/1000>`__)
+- Putting p-values on a whole periodogram is 80-110x faster. ``chi2_logp`` was wrapped in
+  ``np.vectorize``, a Python-level loop, so every element paid a separate call to
+  ``scipy.stats.chi2.logsf``; it now evaluates whole arrays. ``pds_logprobability`` on a
+  one-million-bin power spectrum takes 0.4 s instead of 47 s, and ``z2_n_logprobability`` on a
+  million trial frequencies 0.6 s instead of 47 s. The results are unchanged to the last bit.
+
+  ``chi2_logp`` now returns a scalar for scalar arguments, as the other statistics do, instead of a
+  zero-dimensional array. (`#1006 <https://github.com/StingraySoftware/stingray/pull/1006>`__)
+- ``Lightcurve.rebin()`` can retain partially exposed bins through the optional
+  ``fracexp_limit`` argument, using input ``frac_exp`` when supplied and recording
+  output exposure fractions with propagated Gaussian errors. (`#1029 <https://github.com/StingraySoftware/stingray/pull/1029>`__)
+
+
+Bug Fixes
+^^^^^^^^^
+
+- ``Simulator.simple_ir`` now produces one impulse bin when the requested width is shorter than the time resolution. (`#896 <https://github.com/StingraySoftware/stingray/pull/896>`__)
+- Fix ligthcurve breaking when err_dist=None and changed default err_dist to None to match docs (`#909 <https://github.com/StingraySoftware/stingray/pull/909>`__)
+- The ``shift()`` method on ``Lightcurve`` and other ``StingrayTimeseries`` objects updates the ``tstart`` attribute correctly. (`#971 <https://github.com/StingraySoftware/stingray/pull/971>`__)
+- The tests `test_get_mean_gaussian` and `test_get_mean_skew_gaussian` used exact floating-point equality (`==`) to compare results, which broke in JAX 0.10.x due to a 1-ULP change in how XLA compiles broadcast array division; replaced with `np.testing.assert_allclose`. (`#976 <https://github.com/StingraySoftware/stingray/pull/976>`__)
+- Fix an issue with the z values in accelsearch, making z=0 always present in the list and dealing with non-integer multiples of delta_z (`#984 <https://github.com/StingraySoftware/stingray/pull/984>`__)
+- The multi-trial probabilities in ``stingray.stats`` (e.g. ``z2_n_logprobability``) no longer raise
+  ``OverflowError`` when the number of trials is a Python integer above 2**31. Single-precision inputs
+  to these statistics, and to ``raw_coherence``, are now computed in double precision, also when Numba
+  is not installed. Without Numba, these functions now return a scalar for scalar arguments, as the
+  Numba-compiled versions do, instead of a zero-dimensional array.
+
+  The lazily compiled functions of ``stingray.stats`` and ``stingray.fourier`` are safe to call from
+  multiple threads: the first call no longer risks a ``RuntimeError``, or the compilation of only
+  some of the signatures, when two threads reach it at the same time. (`#985 <https://github.com/StingraySoftware/stingray/pull/985>`__)
+- Fixed incorrect results from the Lomb-Scargle fast Fourier transform
+  (``lsft_fast``):
+
+  * The sine and cosine sums from ``trig_sum`` were combined in the wrong
+    order, putting every bin's phase ~π off. They are now bound as
+    ``(S, C)``, matching ``lsft_slow`` and Astropy.
+  * The normalization constant and the ``scos2``/``ssin2`` denominators used
+    the number of frequencies ``len(freqs)`` where the observation count
+    ``len(y)`` is required.
+  * Bins with a degenerate sine basis (e.g. the exact Nyquist frequency on
+    evenly sampled data) no longer return NaN: the imaginary part is set to
+    zero where numerator and denominator both vanish, and recomputed from the
+    direct sum elsewhere.
+  * The default oversampling factor is now 10 instead of 5, improving
+    accuracy at some extra computational cost. (`#990 <https://github.com/StingraySoftware/stingray/pull/990>`__)
+- Fixed ``from stingray.gti import *`` failing because ``__all__`` listed a misspelled function name, and ``get_btis`` now accepts GTIs given as a plain list. (`#991 <https://github.com/StingraySoftware/stingray/pull/991>`__)
+- Fixed ``_folding_search`` losing the last data point when the data length is a multiple of ``segment_size`` 
+  (including the default ``segment_size=np.inf``). This affected ``epoch_folding_search``, ``z_n_search`` (slow path),
+  and ``phase_dispersion_search``. (`#997 <https://github.com/StingraySoftware/stingray/pull/997>`__)
+- Fixed vertical hue lines in power-color plots (hues of 45 and 225 degrees with the default reference angle), and state labels in ``plot_power_colors`` now follow a custom ``ref_angle``. (`#999 <https://github.com/StingraySoftware/stingray/pull/999>`__)
+- ``stingray.utils.mad`` no longer behaves differently depending on whether the optional
+  ``statsmodels`` package happens to be installed. It was imported from ``statsmodels``
+  when available and otherwise fell back to a local copy that defaulted to ``axis=None``
+  instead of the documented ``axis=0``, and that rounded the normalization constant to
+  ``0.6745``. There is now a single implementation, built on
+  ``scipy.stats.median_abs_deviation``, which returns exactly what ``statsmodels`` did.
+  The medians are taken in at least double precision, as statsmodels took them: left in
+  single precision the MAD of float32 samples around 1e8 comes out half as large again.
+  Input carrying *more* than double precision now keeps it, which is a genuine
+  improvement rather than a restoration -- statsmodels reduced float128 input to float64,
+  discarding the precision such a caller has deliberately asked for.
+  As a side effect ``import stingray`` no longer pulls in ``statsmodels``, which it was
+  doing only for this one function, and is about half a second faster.
+
+  The baseline fitting in ``stingray.utils.baseline_als`` now builds its sparse matrices
+  with SciPy's sparse *array* classes rather than the ``spmatrix`` classes SciPy is
+  retiring. The old spelling raised a ``DeprecationWarning`` on development versions of
+  SciPy, which the test suite escalates to an error. The replacement was checked to give
+  bit-for-bit identical baselines on flat, sloped, noisy and spiky input, and on series
+  too short for the offset correction. (`#1000 <https://github.com/StingraySoftware/stingray/pull/1000>`__)
+- ``z2_n_logprobability`` and ``p_multitrial_from_single_trial`` now return a result with the same
+  shape as their input on every supported version of NumPy. They converted their input with
+  ``np.double`` and ``np.longdouble``, which collapse a size-1 array to a scalar on NumPy 1.24 but
+  not on NumPy 2. (`#1004 <https://github.com/StingraySoftware/stingray/pull/1004>`__)
+- Rebinning integer counts (e.g. with ``Lightcurve.rebin``) by a factor that is not an integer no longer truncates the fractions of the old bins that each new bin covers. (`#1007 <https://github.com/StingraySoftware/stingray/pull/1007>`__)
+- ``integrate_power_in_frequency_range`` weights each bin by the fraction of it inside the frequency range, so ranges that fall inside a single bin or extend past the first or last bin give the right power. (`#1012 <https://github.com/StingraySoftware/stingray/pull/1012>`__)
+- ``Lightcurve.apply_gtis()`` keeps ``tstart`` a scalar instead of turning it into a per-bin array, which previously broke ``join()`` after applying GTIs. (`#1016 <https://github.com/StingraySoftware/stingray/pull/1016>`__)
+- ``GtiCorrPowerspectrum`` no longer modifies the input ``Lightcurve`` in place when filling bad time intervals; it works on a copy, so the caller's light curve is left unchanged. (`#1017 <https://github.com/StingraySoftware/stingray/pull/1017>`__)
+- ``stingray.modeling.gpmodeling`` works again with current releases of jax and jaxns 2.6, and its tests run instead of being marked as expected failures. (`#1020 <https://github.com/StingraySoftware/stingray/pull/1020>`__)
+- Fix ``nearest_power_of_two`` returning the geometrically rather than arithmetically nearest power of two (e.g. 10 gave 16 instead of 8). (`#1030 <https://github.com/StingraySoftware/stingray/pull/1030>`__)
+- Fix ``shift_and_add`` reading past the end of the spectra when ``nbins`` is wider than them, which added spurious powers and counts to the output. (`#1031 <https://github.com/StingraySoftware/stingray/pull/1031>`__)
+- ``create_gti_from_condition`` now accepts ``dt`` as a float, and treats it as the bin width as documented, instead of widening each GTI by a full bin on each side. (`#1032 <https://github.com/StingraySoftware/stingray/pull/1032>`__)
+- ``p_to_f`` no longer truncates the frequencies to integers when the periods are given as integers. (`#1033 <https://github.com/StingraySoftware/stingray/pull/1033>`__)
+- ``split_gtis_by_exposure`` with ``new_interval_if_gti_sep`` no longer raises ``IndexError`` when no gap between GTIs is longer than it, and ``split_gtis_at_indices`` accepts an empty index list. (`#1034 <https://github.com/StingraySoftware/stingray/pull/1034>`__)
+- Fix silent data loss in ``StingrayTimeseries.split_by_gti()`` when splitting gappy time series, correctly update segment ``tstart`` and ``tseg`` metadata, and handle single-point and empty light curves without reduction warnings. (`#1036 <https://github.com/StingraySoftware/stingray/pull/1036>`__)
+- Average auxiliary PDS arrays pds1 and pds2 by the number of segments in avg_cs_from_iterables when use_common_mean=False. (`#1040 <https://github.com/StingraySoftware/stingray/pull/1040>`__)
+- The paralyzable dead time filter no longer ends a long dead time early when a later event has a shorter one, which could happen with a variable dead time (``dt_sigma``). (`#1041 <https://github.com/StingraySoftware/stingray/pull/1041>`__)
+- ``get_random_state`` now uses a seed of 0 instead of falling back to the global NumPy random state, so ``Simulator(random_state=0)`` and ``fill_bad_time_intervals(seed=0)`` give reproducible results. (`#1043 <https://github.com/StingraySoftware/stingray/pull/1043>`__)
+- Fixed ``create_gti_mask`` and ``create_gti_mask_jit`` when skipping empty GTIs, applying ``min_length`` with ``safe_interval`` or array ``dt``, and returning filtered GTIs. (`#1045 <https://github.com/StingraySoftware/stingray/pull/1045>`__)
+- ``power_color()`` no longer mutates the input ``power`` array or raises ``IndexError`` when ``freqs_to_exclude`` reaches the spectrum frequency boundaries. (`#1053 <https://github.com/StingraySoftware/stingray/pull/1053>`__)
+- ``Lightcurve`` slicing now clips slice bounds that fall outside the light curve, as NumPy does, instead of raising ``IndexError``. (`#1055 <https://github.com/StingraySoftware/stingray/pull/1055>`__)
+- ``ts[i]`` on a ``StingrayTimeseries`` or ``EventList`` now accepts negative integer indices, such as ``ts[-1]``, and raises ``IndexError`` for indices outside the data, instead of failing with ``TypeError``. (`#1057 <https://github.com/StingraySoftware/stingray/pull/1057>`__)
+- ``spectroscopy.get_phase_lag()`` uses the reference band's harmonic phase difference and no longer leaks the fundamental phase lag into the reconstructed second harmonic. (`#1058 <https://github.com/StingraySoftware/stingray/pull/1058>`__)
+- ``fold_events`` no longer raises an ``IndexError`` when given a single event. (`#1060 <https://github.com/StingraySoftware/stingray/pull/1060>`__)
+- Fix ``phase_exposure`` for negative times, which gave wrong exposure corrections in ``fold_events`` when ``ref_time`` was after the start of the data (`#1061 <https://github.com/StingraySoftware/stingray/pull/1061>`__)
+- Fix ``create_window`` returning an untapered Parzen window for three points, asymmetric Parzen and triangular windows for even lengths, and NaN for single point windows. (`#1062 <https://github.com/StingraySoftware/stingray/pull/1062>`__)
+- ``excess_variance`` and ``Covariancespectrum`` now use the 1/(N-1) sample variance (as in Vaughan et al. 2003) instead of 1/N, so their results change slightly, most for short light curves. (`#1063 <https://github.com/StingraySoftware/stingray/pull/1063>`__)
+- Fixed ``Lightcurve.meanrate`` returning a stale cached value after updating ``counts`` or ``countrate`` and corrected the ``_meanrate`` metadata key in ``Lightcurve._to_astropy_object``. (`#1065 <https://github.com/StingraySoftware/stingray/pull/1065>`__)
+- ``non_paralyzable_dead_time_model`` no longer returns a level 25% too high when evaluated on a restricted range of frequencies. (`#1068 <https://github.com/StingraySoftware/stingray/pull/1068>`__)
+- Emit a ``UserWarning`` whenever reading a pickle file via ``StingrayObject.read``, ``Simulator.read``, or ``TransferFunction.read``, advising users to only read pickle files they produced themselves with Stingray. (`#1071 <https://github.com/StingraySoftware/stingray/pull/1071>`__)
+- ``epoch_folding_search`` and ``z_n_search`` with ``expocorr=True`` now work on event times that do not start at zero, such as mission times, where they returned NaN, raised an error or gave wrong statistics. (`#1072 <https://github.com/StingraySoftware/stingray/pull/1072>`__)
+- Fixed ``create_gti_mask_complete`` halving the default ``dt`` when ``dt`` is ``None``. (`#1074 <https://github.com/StingraySoftware/stingray/pull/1074>`__)
+- ``LombScargleCrossspectrum`` and ``LombScarglePowerspectrum`` now preserve ``df``, ``dt``, and ``unnorm_power`` (for ``power_type="real"`` or ``"absolute"``), allowing ``compute_rms()`` to work as expected. (`#1083 <https://github.com/StingraySoftware/stingray/pull/1083>`__)
+- ``spectroscopy.get_mean_phase_difference()`` and ``get_phase_lag()`` return the correct phase difference between harmonics: they read the phases at the wrong frequency, and could not measure differences above ``pi/2``. (`#1087 <https://github.com/StingraySoftware/stingray/pull/1087>`__)
+- Good time intervals calculated by Stingray now always start and end at the edges of the first and last bins, when truncating, slicing, splitting, rebinning or analyzing segments, also if ``dt`` is an array; ``split_by_gti()`` and ``apply_gtis()`` no longer lose bins in that case. (`#1090 <https://github.com/StingraySoftware/stingray/pull/1090>`__)
+- Rebinning light curves and spectra with ``rebin()``, ``rebin_frequency()`` or ``rebin_data()`` no longer adds, loses or double-counts bins because of rounding errors, for example with 0.1-s bins, and is much faster. (`#1094 <https://github.com/StingraySoftware/stingray/pull/1094>`__)
+- ``rebin_time()`` of dynamical power and cross spectra no longer creates fake spectra in the gaps between good time intervals, and ``rebin_by_n_intervals()`` no longer modifies the original object. (`#1095 <https://github.com/StingraySoftware/stingray/pull/1095>`__)
+- ``cross_gtis()`` and ``cross_two_gtis()`` no longer return false common intervals when a good time interval starts exactly where one in the other list ends. (`#1097 <https://github.com/StingraySoftware/stingray/pull/1097>`__)
+- ``save_as_xspec()`` no longer multiplies ``CountSpectrum`` and absolute-norm rms and covariance spectra by the energy bin width, which changed their slope in XSPEC when the bins had different widths (please repeat any fits to these files), and warns that they are saved without an instrument response. (`#1098 <https://github.com/StingraySoftware/stingray/pull/1098>`__)
+- ``RmsSpectrum``, ``LagSpectrum``, ``CovarianceSpectrum`` and ``ComplexCovarianceSpectrum`` now use PI channels when ``use_pi=True``; previously, they compared the channel numbers with the photon energies, giving wrong or invalid results. (`#1099 <https://github.com/StingraySoftware/stingray/pull/1099>`__)
+- The errors of ``RmsSpectrum`` are now correct when the signal and the Poisson noise are comparable, with one or two detectors. (`#1101 <https://github.com/StingraySoftware/stingray/pull/1101>`__)
+- ``LagSpectrum`` no longer underestimates lags when the reference band contains the subject band (as it does by default), and lag and covariance spectra now support reference bands that are split or only partially overlap the subject band. (`#1102 <https://github.com/StingraySoftware/stingray/pull/1102>`__)
+- ``excess_variance`` uses the mean counts per bin as the Poisson noise variance, and no longer returns biased, often negative, values for light curves with few counts per bin, or NaN errors on ``norm_xs`` when the excess is negative. (`#1105 <https://github.com/StingraySoftware/stingray/pull/1105>`__)
+- ``GtiCorrPowerspectrum`` now applies the gap correction to all powers, so ``compute_rms()``, ``to_norm()`` and ``power_err`` are correct; ``clean_gti_features()`` scales its threshold by the source's fractional rms (new ``fvar_bin_time`` argument), so it no longer removes unaffected frequencies when the gaps are filled with the mean; it also rebins linearly after notching, uses the ``gti`` argument, and zeroes the data outside GTIs when ``fill_lc=False``. (`#1106 <https://github.com/StingraySoftware/stingray/pull/1106>`__)
+- - ``LombScargleCrossspectrum`` gives correct phase and time lags also when the two light curves are sampled at different times (different GTIs or time bins); ``lsft_fast`` and ``lsft_slow`` return phases referenced to ``t_ref`` (new optional argument, default the first time).
+  - ``LombScarglePowerspectrum`` and ``LombScargleCrossspectrum`` (fast method) no longer show excess power between half and the full Nyquist frequency. (`#1107 <https://github.com/StingraySoftware/stingray/pull/1107>`__)
+
+
+Documentation
+^^^^^^^^^^^^^
+
+- Document how to install and verify the Pandoc executable required to build the notebook tutorials. (`#895 <https://github.com/StingraySoftware/stingray/pull/895>`__)
+- Fix docstrings throughout the package (`#1048 <https://github.com/StingraySoftware/stingray/pull/1048>`__)
+- Updated the minimum Python version stated in the contributing guide to 3.12, matching the package requirements. (`#1051 <https://github.com/StingraySoftware/stingray/pull/1051>`__)
+
+
+Internal Changes
+^^^^^^^^^^^^^^^^
+
+- Coverage reports are now sent to Codecov by a separate workflow, triggered once the
+  test workflow has finished, so that pull requests opened from a fork can upload with
+  the repository token instead of falling back to a rate-limited anonymous upload. (`#993 <https://github.com/StingraySoftware/stingray/pull/993>`__)
+- Infrastructure maintenance:
+
+  - The test matrix now covers Python 3.11 to 3.14. The Python 3.12 job is required rather
+    than advisory, and only the newest Python is allowed to fail, since it is the release
+    that dependencies publish wheels for last.
+  - The dev-versions job moved to a Python the nightly wheels are actually built for.
+    On Python 3.11 there were none, so pip silently fell back to the latest regular
+    release and the job tested nothing new.
+  - Every workflow action moved off the deprecated Node 20 runtime and up to its
+    current major release, and Dependabot now keeps them current. The artifact upload
+    and download actions were bumped together, since they are two halves of one
+    exchange.
+  - ``linkcheck`` runs only on the weekly schedule, so link rot on external sites no
+    longer marks every pull request as unstable.
+  - The license is declared as an SPDX expression, which setuptools will require from
+    February 2027.
+  - ``setup.py`` is gone, along with the version template it installed. That template
+    ran a ``setuptools_scm`` import and a ``git describe`` on every ``import stingray``,
+    costing about a third of a second; the version now comes from the ``stingray/_version.py``
+    that ``setuptools_scm`` already writes at build time, as astropy does. In a development
+    checkout ``stingray.__version__`` therefore reports the version as of the last install
+    rather than the current commit. ``MANIFEST.in`` no longer lists files that were removed
+    years ago, which were producing warnings on every build.
+  - The ``_ASTROPY_SETUP_`` flag is gone. It was set on ``builtins``, so every import of
+    stingray added a name to the interpreter's builtins, and the guards that read it were
+    always taken. It existed only so the old ``setup.py`` could import the package.
+  - Seven dead pytest warning filters are gone. Three suppressed warnings stingray no
+    longer emits, two were already covered by a broader entry, one suppressed an astropy
+    deprecation removed long ago, and one suppressed a Python warning that cannot occur
+    on Python 3.10 or later. Which filters were still doing work was determined by
+    recording every warning a full test run raises and matching the filters against it.
+    The two deliberately broad entries that remain now say why they are broad.
+  - Three problems a linter found are fixed. Two test methods shared a name with another
+    method in the same class, so the first of each pair had never run: one passes and is
+    now live, and the other turned out to be checking something its fixture could not
+    produce, so it now exercises the inverse-Hessian branch of ``_compute_covariance``
+    that nothing else covered. A vertical hue line in ``power_colors`` was built from a
+    variable that did not exist yet, which would have raised ``NameError`` had the branch
+    been reachable. Six imports that appeared twice in the same file were deduplicated.
+  - Code style is now checked with ruff, in place of black 23.1 and a ``[tool.flake8]``
+    section that flake8 never read, since flake8 does not parse ``pyproject.toml``. The
+    ``black`` tox environment is replaced by ``codestyle``, and pre-commit runs ruff's
+    linter and formatter over the package. The linter's rule selection is pinned to the
+    rules that catch mistakes rather than style; the hundreds of findings from the noisier
+    rule families are deliberately left for their own pull request. Reformatting with
+    ruff instead of black 23.1 changed 25 files, none of them behaviourally.
+  - The Codecov upload workflow now opts in explicitly to checking out the commit under
+    test, which recent versions of ``actions/checkout`` refuse by default for pull
+    requests opened from a fork. The workflow never executes anything from that commit;
+    it only needs the list of file names that Codecov matches the reports against.
+  - The coverage configuration no longer excludes ``_astropy_init``, ``setup_package``
+    and ``extern``, none of which exist in the package any more. (`#1000 <https://github.com/StingraySoftware/stingray/pull/1000>`__)
+- Releases are uploaded to PyPI by a GitHub workflow using trusted publishing, instead of by hand from a maintainer's computer.
+  The same workflow compiles the changelog with ``towncrier``, so every release carries it, and then opens a pull request that brings it to ``main`` and, for a release from a maintenance branch, to that branch too. (`#1018 <https://github.com/StingraySoftware/stingray/pull/1018>`__)
+
+
 v2.3.2 (2026-03-13)
 -------------------
 

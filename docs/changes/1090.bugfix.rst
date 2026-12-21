@@ -1,1 +1,0 @@
-Good time intervals calculated by Stingray now always start and end at the edges of the first and last bins, when truncating, slicing, splitting, rebinning or analyzing segments, also if ``dt`` is an array; ``split_by_gti()`` and ``apply_gtis()`` no longer lose bins in that case.
