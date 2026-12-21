@@ -4664,15 +4664,27 @@ def lsft_fast(
     ft_real = ft_imag = np.zeros((num_ww))
     f0, df, N = freqs[0], freqs[1] - freqs[0], len(freqs)
 
+    # The trig sums spread each point over Mfft grid points before the FFT. Astropy's default,
+    # Mfft=4, overestimates the power by ~0.1% close to the Nyquist frequency; Mfft=8 brings
+    # this below 1e-5 at about the same speed.
+    Mfft = 8
+
     # Sum (y_i * cos(wt - wtau))
-    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling)
+    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling, Mfft=Mfft)
 
     # Angular Frequency
     w = freqs * 2 * np.pi
 
     # Summation of cos(2wt) and sin(2wt)
     ssum, csum = trig_sum(
-        t, np.ones_like(y_) / len(y_), df, N, f0, freq_factor=2, oversampling=oversampling
+        t,
+        np.ones_like(y_) / len(y_),
+        df,
+        N,
+        f0,
+        freq_factor=2,
+        oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     S2, C2 = trig_sum(
@@ -4683,6 +4695,7 @@ def lsft_fast(
         f0,
         freq_factor=2,
         oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     wtau = 0.5 * np.arctan2(ssum, csum)

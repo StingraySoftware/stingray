@@ -1,1 +1,2 @@
 - ``LombScargleCrossspectrum`` gives correct phase and time lags also when the two light curves are sampled at different times (different GTIs or time bins); ``lsft_fast`` and ``lsft_slow`` return phases referenced to ``t_ref`` (new optional argument, default the first time).
+- ``LombScarglePowerspectrum`` and ``LombScargleCrossspectrum`` (fast method) no longer show excess power between half and the full Nyquist frequency.

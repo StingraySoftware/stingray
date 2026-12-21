@@ -1258,6 +1258,21 @@ def test_lsft_matches_dft(method, sign, t_ref):
         assert np.abs(ft[i] - dft[i]) < 0.05 * np.abs(dft[i])
 
 
+def test_lsft_fast_no_power_excess_near_nyquist():
+    """On evenly sampled white noise with a gap, the fast method gives the same mean power as the
+    slow one up to the Nyquist frequency, with no excess (the "wiggle") above half of it."""
+    rand = np.random.default_rng(0)
+    dt, length = 0.05, 200.0
+    t = np.arange(0, length, dt) + dt / 2
+    t = t[(t < 80) | (t > 110)]
+    y = rand.poisson(2, t.size).astype(float)
+    freqs = np.arange(1, int(0.5 / dt * length) + 1) / length
+    high = freqs >= 0.7 * 0.5 / dt
+    slow = np.abs(lsft_slow(y, t, freqs[high])) ** 2
+    fast = np.abs(lsft_fast(y, t, freqs)[high]) ** 2
+    assert np.abs(np.mean(fast - slow)) < 3e-5 * np.mean(slow)
+
+
 def test_lsft_slow_fast():
     np.random.seed(0)
     rand = np.random.default_rng(42)
