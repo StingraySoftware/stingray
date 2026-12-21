@@ -250,8 +250,8 @@ class TestLombScargleCrossspectrum:
             lc2 = Lightcurve(time, func(time, phase_lag))
 
         lscs = LombScargleCrossspectrum(lc1, lc2)
-        measured_time_lag = lscs.time_lag() * 2 * np.pi * lscs.freq[lscs.freq >= 0]
-        measured_phase_lag = lscs.phase_lag()
+        measured_time_lag = lscs.time_lag()[0] * 2 * np.pi * lscs.freq[lscs.freq >= 0]
+        measured_phase_lag = lscs.phase_lag()[0]
         measured_time_lag[np.isnan(measured_time_lag)] = measured_phase_lag[
             np.isnan(measured_time_lag)
         ]
@@ -279,7 +279,7 @@ class TestLombScargleCrossspectrum:
         assert np.argmax(fast.power) == i
         # Cross power carries the normalization, so check its magnitude too.
         assert np.isclose(fast.power[i], slow.power[i], rtol=1e-2)
-        lag_diff = fast.phase_lag()[i] - slow.phase_lag()[i]
+        lag_diff = fast.phase_lag()[0][i] - slow.phase_lag()[0][i]
         assert np.abs(np.angle(np.exp(1j * lag_diff))) < 1e-2
 
     @pytest.mark.parametrize("method", ["fast", "slow"])
@@ -302,8 +302,44 @@ class TestLombScargleCrossspectrum:
         i = np.argmin(np.abs(freqs - 0.0725))
         f = freqs[i]
         lscs = make_cs(f)
-        lag_diff = lscs.phase_lag()[i] + 2 * np.pi * f * delay
+        lag_diff = lscs.phase_lag()[0][i] + 2 * np.pi * f * delay
         assert np.abs(np.angle(np.exp(1j * lag_diff))) < 0.02
+
+
+def test_lag_errors_match_scatter():
+    """Lag errors of rebinned cross spectra contain the true lag ~68% of the times, with gaps and
+    time bins offset between the light curves; noise-dominated or unbinned lags get error pi."""
+    rand = np.random.default_rng(0)
+    dt, length, delay, nsim = 0.1, 1000, 0.5, 30
+    t = np.arange(0, length, dt) + dt / 2
+    t_fine = np.arange(4 * t.size) * dt / 4
+    freq_fine = np.fft.rfftfreq(t_fine.size, dt / 4)
+    amplitude = np.sqrt(1 / (1 + (freq_fine / 0.05) ** 2))
+    amplitude[0] = 0
+    gti = [[0, 200], [550, 750]]
+    covered, constrained, freq = [], [], None
+    for i in range(nsim):
+        noise = rand.normal(size=freq_fine.size) + 1j * rand.normal(size=freq_fine.size)
+        x = np.fft.irfft(amplitude * noise, n=t_fine.size)
+        x *= 0.3 / x.std()
+        flux1 = np.clip(1 + np.interp(t, t_fine, x), 0, None)
+        flux2 = np.clip(1 + np.interp(t + dt / 2 - delay, t_fine, x), 0, None)
+        lc1 = Lightcurve(t, rand.poisson(5 * flux1), dt=dt, gti=gti, skip_checks=True)
+        lc2 = Lightcurve(t + dt / 2, rand.poisson(5 * flux2), dt=dt, gti=gti, skip_checks=True)
+        lscs = LombScargleCrossspectrum(lc1, lc2)
+        if i == 0:
+            assert np.all(lscs.phase_lag()[1] == np.pi)
+        lscs = lscs.rebin(f=30)
+        lag, lag_err = lscs.phase_lag()
+        true_err = np.abs(np.angle(np.exp(1j * (lag + 2 * np.pi * lscs.freq * delay))))
+        covered.append(true_err < lag_err)
+        constrained.append(lag_err < np.pi)
+        freq = lscs.freq
+    covered, constrained = np.array(covered), np.array(constrained)
+    assert 0.55 < np.mean(covered[constrained]) < 0.8
+    # Signal-dominated below 0.1 Hz, noise-dominated above 1 Hz
+    assert np.mean(constrained[:, freq < 0.1]) > 0.95
+    assert not np.any(constrained[:, freq > 1])
 
 
 class TestLombScarglePowerspectrum:
