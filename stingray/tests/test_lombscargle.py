@@ -329,7 +329,7 @@ def test_lag_errors_match_scatter():
         lscs = LombScargleCrossspectrum(lc1, lc2)
         if i == 0:
             assert np.all(lscs.phase_lag()[1] == np.pi)
-        lscs = lscs.rebin(df=0.04)
+        lscs = lscs.rebin(f=30)
         lag, lag_err = lscs.phase_lag()
         true_err = np.abs(np.angle(np.exp(1j * (lag + 2 * np.pi * lscs.freq * delay))))
         covered.append(true_err < lag_err)
