@@ -1,0 +1,1 @@
+macOS tests now run only after a merge and in the weekly run, and a new push to a pull request cancels its outdated test run.

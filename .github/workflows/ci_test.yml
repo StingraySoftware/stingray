@@ -10,6 +10,12 @@ on:
     # run every Monday at 6am UTC
     - cron: '0 6 * * 1'
 
+# A new push to a pull request cancels the tests still running on the old one.
+# All other runs get a group of their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   SETUP_XVFB: True  # avoid issues if mpl tries to open a GUI window
   TOXARGS: '-v'
@@ -90,18 +96,6 @@ jobs:
             os: windows-latest
             python: '3.12'
             tox_env: 'py312-test-cov'
-            experimental: false
-
-          - name: Older Mac OS, Py3.12
-            os: macos-15
-            python: '3.12'
-            tox_env: 'py312-test'
-            experimental: false
-
-          - name: Mac OS, Py3.12
-            os: macos-latest
-            python: '3.12'
-            tox_env: 'py312-test'
             experimental: false
 
           # Test with all optional dependencies installed.
@@ -212,3 +206,36 @@ jobs:
         path: ./coverage.xml
         if-no-files-found: error
         retention-days: 1
+
+  # GitHub runs only a few macOS jobs at a time, so these are not run on pull
+  # requests: only after a merge (push) and in the weekly run.
+  ci-tests-mac:
+    needs: check_commit
+    if: ${{ github.event_name != 'pull_request' && needs.check_commit.outputs.match != 'true' }}
+    name: ci-tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Older Mac OS, Py3.12
+            os: macos-15
+
+          - name: Mac OS, Py3.12
+            os: macos-latest
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - name: Install base dependencies
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install tox
+    - name: Run quick tests
+      run: tox -e py312-test --
