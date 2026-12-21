@@ -375,6 +375,24 @@ appear again in the next release from ``main``. Pre-releases
 (e.g. ``v3.0.0rc1``) get the compiled changelog in their package but open no
 pull request, so the final release still finds its fragments.
 
+Backporting a Fix
+~~~~~~~~~~~~~~~~~
+
+A fix merged into ``main`` can also go into a patch release of the previous
+version, made from a maintenance branch such as ``v2.4.x``. Copying it there is
+called a backport. To ask for one, a maintainer adds the label
+``backport v2.4.x`` to the pull request, before or after merging it. Once the
+pull request is merged, the ``backport.yml`` workflow copies its commits to
+``v2.4.x`` and opens a pull request named "[Backport v2.4.x] <original title>".
+GitHub does not run the tests on pull requests opened by a workflow, so close
+and reopen it to start them, then merge it as usual. It carries the same
+changelog fragment as the original, so the fix is listed only once.
+
+If the commits do not apply cleanly to the maintenance branch, the workflow
+opens nothing and comments on the original pull request with the git commands
+to do the backport by hand. To backport to a new maintenance branch, create a
+label named ``backport <branch name>``.
+
 Testing Guidelines
 ------------------
 
