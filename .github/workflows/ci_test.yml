@@ -4,6 +4,7 @@ on:
   push:
     branches:
     - main
+    - 'v*.x'  # maintenance branches, e.g. v2.4.x
   pull_request:
   schedule:
     # run every Monday at 6am UTC
