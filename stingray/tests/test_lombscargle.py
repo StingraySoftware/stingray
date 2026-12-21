@@ -402,3 +402,60 @@ class TestRMS(object):
             rms_from_ps, rmse_from_ps = pds.compute_rms(self.freqs.min(), self.freqs.max())
 
         assert np.isclose(rms_from_ps, self.rms, atol=3 * rmse_from_ps)
+
+
+def test_df_passed_and_default_from_lightcurve():
+    """Verify df is respected when provided and populated from length when omitted."""
+    t = np.linspace(0, 10, 50)
+    lc1 = Lightcurve(t, 10 + np.sin(2 * np.pi * 0.5 * t), skip_checks=True)
+    lc2 = Lightcurve(t, 10 + np.cos(2 * np.pi * 0.5 * t), skip_checks=True)
+
+    cs_custom = LombScargleCrossspectrum(lc1, lc2, df=0.25)
+    assert cs_custom.df == pytest.approx(0.25)
+    assert np.allclose(np.diff(cs_custom.freq), 0.25)
+
+    ps_default = LombScarglePowerspectrum(lc1)
+    assert ps_default.df == pytest.approx(1 / (t[-1] - t[0]))
+    assert ps_default.df == pytest.approx(ps_default.freq[1] - ps_default.freq[0])
+
+
+def test_ps_preserves_dt_from_lightcurve():
+    """Verify LombScarglePowerspectrum keeps lightcurve dt when dt is omitted."""
+    t = np.linspace(0, 10, 50)
+    lc = Lightcurve(t, 10 + np.sin(2 * np.pi * 0.5 * t), skip_checks=True)
+    ps = LombScarglePowerspectrum(lc)
+    assert ps.dt == pytest.approx(lc.dt)
+
+
+@pytest.mark.parametrize("power_type,op", [("real", np.real), ("absolute", np.abs)])
+def test_power_type_preserves_unnorm_power(power_type, op):
+    """Verify unnorm_power is not overwritten with normalized power for real/absolute."""
+    t = np.linspace(0, 10, 50)
+    lc1 = Lightcurve(t, 10 + np.sin(2 * np.pi * 0.5 * t), skip_checks=True)
+    lc2 = Lightcurve(t, 10 + np.cos(2 * np.pi * 0.5 * t), skip_checks=True)
+
+    cs_all = LombScargleCrossspectrum(lc1, lc2, norm="frac", power_type="all")
+    cs = LombScargleCrossspectrum(lc1, lc2, norm="frac", power_type=power_type)
+    assert np.allclose(cs.unnorm_power, op(cs_all.unnorm_power))
+    assert not np.allclose(cs.unnorm_power, cs.power)
+
+
+def test_compute_rms_from_lightcurve():
+    """Verify compute_rms works on LombScarglePowerspectrum and LombScargleCrossspectrum."""
+    t = np.linspace(0, 10, 50)
+    lc1 = Lightcurve(t, 10 + 5 * np.sin(2 * np.pi * 0.5 * t), skip_checks=True)
+    lc2 = Lightcurve(t, 10 + 5 * np.cos(2 * np.pi * 0.5 * t), skip_checks=True)
+
+    ps = LombScarglePowerspectrum(lc1, norm="frac")
+    with pytest.warns(UserWarning, match="All power spectral bins have M<30."):
+        rms_ps, rmse_ps = ps.compute_rms(0.4, 0.6)
+    assert np.isfinite(rms_ps) and np.isfinite(rmse_ps)
+
+    with pytest.warns(UserWarning, match="All power spectral bins have M<30."):
+        rms_ps0, rmse_ps0 = ps.compute_rms(0.1, 1.0, poisson_noise_level=0)
+    assert np.isfinite(rms_ps0) and np.isfinite(rmse_ps0)
+
+    cs = LombScargleCrossspectrum(lc1, lc2, norm="frac", power_type="real")
+    with pytest.warns(UserWarning, match="All power spectral bins have M<30."):
+        rms_cs, rmse_cs = cs.compute_rms(0.1, 1.0, poisson_noise_level=0)
+    assert np.isfinite(rms_cs) and np.isfinite(rmse_cs)
