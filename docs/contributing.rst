@@ -49,6 +49,39 @@ things.
 
 If you use AI tools to write code, also read :doc:`ai_policy`.
 
+.. _contribution-priority:
+
+How we prioritize contributions
+-------------------------------
+
+Stingray is maintained by a few researchers in their spare time, so we have
+to choose what to look at first.
+
+**If you need Stingray for your research, you are our priority.** Student
+projects count. Open as many issues and pull requests as you need. They don't
+have to be perfect: if you are new to GitHub or to Python, we will do our best
+to help you. Tell us what you are using Stingray for: it helps us a lot.
+
+**Bulk contributions get low priority.** We call them "bulk" when the author
+opens many pull requests across unrelated projects, or when the author's
+activity is hidden and we cannot tell. A bot gives these issues and pull
+requests the ``low-priority`` label. We look at a few of them each week, and we may close
+the others without a review.
+
+If your contributions have low priority, please keep only one pull request open
+at a time. We will look at the oldest first, and may close the others.
+
+There are three exceptions, which we treat like any other contribution:
+
+- fixes for security problems;
+- fixes for wrong numerical results in commonly used functions. Include a
+  short script that shows the wrong number on the current ``main`` branch;
+- pull requests that solve an issue we marked with the ``accepted`` label.
+
+We can make mistakes. If your contribution got the ``low-priority`` label but
+you need Stingray for your research, write a comment describing your project
+and the data you are analyzing, and we will reconsider.
+
 Contribution Guidelines
 -----------------------
 
@@ -344,6 +377,24 @@ fragment file is listed under the 2.4 release on both branches and does not
 appear again in the next release from ``main``. Pre-releases
 (e.g. ``v3.0.0rc1``) get the compiled changelog in their package but open no
 pull request, so the final release still finds its fragments.
+
+Backporting a Fix
+~~~~~~~~~~~~~~~~~
+
+A fix merged into ``main`` can also go into a patch release of the previous
+version, made from a maintenance branch such as ``v2.4.x``. Copying it there is
+called a backport. To ask for one, a maintainer adds the label
+``backport v2.4.x`` to the pull request, before or after merging it. Once the
+pull request is merged, the ``backport.yml`` workflow copies its commits to
+``v2.4.x`` and opens a pull request named "[Backport v2.4.x] <original title>".
+GitHub does not run the tests on pull requests opened by a workflow, so close
+and reopen it to start them, then merge it as usual. It carries the same
+changelog fragment as the original, so the fix is listed only once.
+
+If the commits do not apply cleanly to the maintenance branch, the workflow
+opens nothing and comments on the original pull request with the git commands
+to do the backport by hand. To backport to a new maintenance branch, create a
+label named ``backport <branch name>``.
 
 Testing Guidelines
 ------------------

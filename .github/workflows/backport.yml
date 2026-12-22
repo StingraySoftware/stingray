@@ -1,0 +1,63 @@
+name: Backport
+
+# Copies a merged pull request to a maintenance branch (e.g. ``v2.4.x``) and
+# opens a new pull request against that branch, so that a fix can be released
+# in a patch version without waiting for the next major release.
+#
+# To use it, add the label ``backport <branch>`` (e.g. ``backport v2.4.x``) to a
+# pull request, before or after merging it. Several labels backport to several
+# branches. If the commits do not apply cleanly, the bot comments on the
+# original pull request with the commands to do the backport by hand. For a new
+# maintenance branch, just create a new label: this file does not change.
+#
+# GitHub does not run the tests on pull requests opened by a workflow: close
+# and reopen the backport pull request to start them.
+#
+# Safety: ``pull_request_target`` runs with permission to write, even for pull
+# requests from forks. This is safe only because the job runs after the merge,
+# on commits that are already in our repository, and only cherry-picks them
+# with git: it never runs code from the pull request. Keep it so.
+#
+# Since December 2026 GitHub runs ``pull_request_target`` workflows on public
+# repositories only if an Actions policy in the repository settings allows this
+# file.
+
+on:
+  pull_request_target:
+    types: [closed, labeled]
+
+permissions:
+  contents: write  # to push the backport branch
+  pull-requests: write  # to open the backport pull request and comment
+
+jobs:
+  backport:
+    runs-on: ubuntu-latest
+    # Only merged pull requests. When a label is added, only if it is a
+    # backport label, so that other labels added after the merge do nothing.
+    if: >
+      github.event.pull_request.merged &&
+      (
+        (github.event.action == 'closed' &&
+         contains(toJSON(github.event.pull_request.labels.*.name), '"backport ')) ||
+        (github.event.action == 'labeled' &&
+         startsWith(github.event.label.name, 'backport '))
+      )
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create backport pull requests
+        # Pinned to a commit, because this job can write to the repository.
+        uses: korthout/backport-action@9dce6d167545b056008566103faa694b173d3b3f  # v5.1.0
+        with:
+          # Contributors often merge main into their branch; those merge commits
+          # must not be copied to the maintenance branch.
+          merge_commits: skip
+          # When a label is added after the merge, backport only to that branch,
+          # not again to the branches of the labels already there.
+          # The lookahead ``(?=...)`` makes the pattern match that label only.
+          label_pattern: ${{ github.event.action == 'labeled' && format('^(?={0}$)backport ([^ ]+)$', github.event.label.name) || '^backport ([^ ]+)$' }}
+          pull_description: |-
+            Backport of #${pull_number} to `${target_branch}`.
+
+            Close and reopen this pull request to start the tests.

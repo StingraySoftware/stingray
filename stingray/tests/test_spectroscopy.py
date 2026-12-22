@@ -236,15 +236,12 @@ class TestCCF(object):
         assert np.all(np.isclose(ccf_norm, avg_seg_ccf, atol=0.01))
         assert np.all(np.isclose(error_ccf, np.zeros(shape=error_ccf.shape), atol=0.01))
 
-    def test_get_mean_phase_difference(self):
-        _, a, b, _ = spec.get_parameters(self.ref_aps.lc1.counts, self.ref_aps.lc1.dt, self.model)
-        assert a == b
-
 
 @pytest.mark.parametrize("fundamental_lag", [-0.4, 0.4])
 def test_phase_lag_second_harmonic_uses_reference_phase(fundamental_lag):
     """The second harmonic uses the reference phase, independent of the
-    fundamental lag, as in equation 3 of Ingram et al. (2016)."""
+    fundamental lag, as in equation 3 of Ingram et al. (2016). All phases are
+    the simulated ones."""
     dt = 1 / 64
     time = np.arange(128) * dt
     phase = 2 * np.pi * 2 * time
@@ -264,6 +261,11 @@ def test_phase_lag_second_harmonic_uses_reference_phase(fundamental_lag):
     np.testing.assert_allclose(psi, reference_psi, atol=1e-7)
     np.testing.assert_allclose(phi_1, np.pi / 2 + fundamental_lag, atol=1e-7)
     np.testing.assert_allclose(phi_2, reference_phi_2, atol=1e-7)
+
+    # The reference band has phases 0.2 and 1.1, the other band has 0.8 in the second harmonic
+    expected_psi = 1.1 / 2 - 0.2
+    np.testing.assert_allclose(psi, expected_psi, atol=1e-6)
+    np.testing.assert_allclose(phi_2, 2 * (np.pi / 2 + expected_psi) + (1.1 - 0.8), atol=1e-6)
 
 
 def test_phase_lag_uses_reference_band_phase_difference():
@@ -321,10 +323,47 @@ def test_load_lc_fits():
     assert meta["NSECONDS"] == n_seconds
 
 
+@pytest.mark.parametrize("psi", [0.2, 1.7, 2.4, 3.0])
+def test_mean_phase_difference_recovers_input(psi):
+    """The measured phase difference between harmonics is the simulated one,
+    over the whole range between 0 and pi."""
+    dt = 1 / 64
+    time = np.arange(128) * dt
+    phase = 2 * np.pi * 2 * time
+    counts = 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 2 * (psi + 0.3))
+    lc = Lightcurve(time, counts, dt=dt)
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    measured, _ = spec.get_mean_phase_difference(Crossspectrum(lc, lc, norm="none"), model)
+
+    np.testing.assert_allclose(measured, psi, atol=1e-6)
+
+
+def test_mean_phase_difference_of_simulated_qpo():
+    """Averaging over segments recovers the waveform of a QPO with drifting phase."""
+    np.random.seed(150)
+    times = np.arange(0, 1000, 1 / 60)
+    _, counts = fake_qpo(
+        times,
+        f0=1.5,
+        waveform=waveform_simple,
+        timescale=20 / 3,
+        phstep=1,
+        waveform_opts={"dph": 0.4 * np.pi},
+    )
+    lc = Lightcurve(times, counts, dt=1 / 60)
+    cs = AveragedCrossspectrum(lc, lc, segment_size=10, norm="none", silent=True)
+    model = models.Lorentz1D(x_0=1.5) + models.Lorentz1D(x_0=3)
+
+    measured, _ = spec.get_mean_phase_difference(cs, model)
+
+    assert np.isclose(measured, 0.4 * np.pi, atol=0.1)
+
+
 def test_psi_distance():
-    a = np.arange(-10, 11)
-    dist = spec.psi_distance(0, a)
-    assert np.allclose(np.abs(a), dist)
+    """Phase differences repeat every pi, so the distance is never above pi / 2."""
+    dist = spec.psi_distance(0.1, np.array([0.1, 1.1, 3.1, 0.1 + np.pi, -0.4]))
+    np.testing.assert_allclose(dist, [0, 1, np.pi - 3, 0, 0.5], atol=1e-12)
 
 
 def test_get_new_df():
@@ -385,7 +424,7 @@ def test_waveform():
 
 
 def test_x_2_function():
-    a = [-2, -1, 0, 1, 2]
+    a = [-1.5, -1, 0, 1, 1.5]
     y1 = spec.x_2_function(0, a)
     y2 = np.sum(np.array(a) ** 2)
     assert np.allclose(y1, y2)

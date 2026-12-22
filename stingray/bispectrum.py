@@ -5,7 +5,7 @@ import numpy as np
 
 from stingray.base import StingrayObject
 
-from .events import EventList
+from .events import EventList, _check_events_not_empty
 from .lightcurve import Lightcurve
 from .gti import cross_two_gtis, time_intervals_from_gtis
 from .utils import create_window, fft2, fftshift, ifftshift
@@ -2643,6 +2643,7 @@ def bispectrum_from_events(
 ):
     """Calculate an auto-bispectrum from an event list. See
     `bispectrum_from_time_array` for the parameters."""
+    _check_events_not_empty("bispectrum", events)
     if gti is None:
         gti = events.gti
     dt = events.suggest_compatible_dt(dt)
@@ -2856,6 +2857,7 @@ def crossbispectrum_from_events(
 ):
     """Calculate a cross-bispectrum from three event lists. See
     `crossbispectrum_from_lightcurve` for the parameters."""
+    _check_events_not_empty("cross-bispectrum", events1, events2, events3)
     if gti is None:
         gti = cross_two_gtis(cross_two_gtis(events1.gti, events2.gti), events3.gti)
     dt = events1.suggest_compatible_dt(dt)
