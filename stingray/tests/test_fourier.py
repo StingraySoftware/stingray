@@ -342,6 +342,16 @@ class TestFourier(object):
             error_on_averaged_cross_spectrum(4 + 1.0j, 2, 4, 29, 2, 2)
         assert np.any(["n_ave is below 30." in r.message.args[0] for r in record])
 
+    @pytest.mark.parametrize("n_ave, warns", [([30, 100], False), ([29, 100], True)])
+    def test_error_on_averaged_cross_spectrum_nave_array(self, n_ave, warns):
+        """The low ``n_ave`` warning appears only if at least one value is below 30."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            error_on_averaged_cross_spectrum(
+                np.array([4 + 1.0j, 4 + 1.0j]), 2, 4, np.array(n_ave), 2, 2
+            )
+        assert np.any(["n_ave is below 30." in str(r.message) for r in record]) == warns
+
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
 

@@ -1670,9 +1670,7 @@ def error_on_averaged_cross_spectrum(
         Error on the modulus of the cross spectrum
 
     """
-    if (not isinstance(n_ave, Iterable) and n_ave < 30) or (
-        isinstance(n_ave, Iterable) and np.any(n_ave) < 30
-    ):
+    if np.any(np.asarray(n_ave) < 30):
         warnings.warn(
             "n_ave is below 30. Please note that the error bars "
             "on the quantities derived from the cross spectrum "
