@@ -51,6 +51,45 @@ from stingray.loggingconfig import CustomFormatter, setup_logger
 logger = setup_logger()
 
 
+def _logposterior_for_sampling(pars, lpost):
+    """
+    Log-posterior to be used in MCMC: minus infinity where the posterior probability is zero.
+
+    There, ``lpost`` returns the finite number ``logmin``, as optimizers need. But MCMC walkers
+    are free to move between points with the same probability, so they would drift away.
+    """
+    value = lpost(pars)
+    if not np.isfinite(value) or np.isclose(value, logmin):
+        return -np.inf
+    return value
+
+
+def _draw_walkers(lpost, t0, cov, nwalkers, max_tries=100):
+    """
+    Draw the starting positions of MCMC walkers from a multivariate Gaussian.
+
+    Walkers that fall where the posterior probability is zero (e.g. outside the prior) are drawn
+    again, up to ``max_tries`` times. The few that might be left outside cannot drift away, and
+    are pulled in by the others during the sampling.
+    """
+    p0 = np.array([np.random.multivariate_normal(t0, cov) for i in range(nwalkers)])
+    outside = np.array([_logposterior_for_sampling(p, lpost) == -np.inf for p in p0])
+
+    for _ in range(max_tries):
+        if not np.any(outside):
+            break
+        for i in np.flatnonzero(outside):
+            p0[i] = np.random.multivariate_normal(t0, cov)
+            outside[i] = _logposterior_for_sampling(p0[i], lpost) == -np.inf
+
+    if np.all(outside):
+        raise ValueError(
+            "All the MCMC walkers start outside the prior, or where the model is not valid. "
+            "Check the starting parameters and their covariance matrix."
+        )
+    return p0
+
+
 class OptimizationResults(object):
     """
     Helper class that will contain the results of the regression.
@@ -663,11 +702,13 @@ class ParameterEstimation(object):
             cov = res.cov
         # sample random starting positions for each walker from
         # a multivariate Gaussian
-        p0 = np.array([np.random.multivariate_normal(t0, cov) for i in range(nwalkers)])
+        p0 = _draw_walkers(lpost, t0, cov, nwalkers)
         if pool:
             with Pool() as pooling:
                 # initialize the sampler
-                sampler = emcee.EnsembleSampler(nwalkers, ndim, lpost, args=[False], pool=pooling)
+                sampler = emcee.EnsembleSampler(
+                    nwalkers, ndim, _logposterior_for_sampling, args=[lpost], pool=pooling
+                )
 
                 # run the burn-in
                 pos, prob, state = sampler.run_mcmc(p0, burnin)
@@ -680,7 +721,9 @@ class ParameterEstimation(object):
                 _ = sampler.run_mcmc(initial_state=state, nsteps=niter)
         else:
             # initialize the sampler
-            sampler = emcee.EnsembleSampler(nwalkers, ndim, lpost, args=[False])
+            sampler = emcee.EnsembleSampler(
+                nwalkers, ndim, _logposterior_for_sampling, args=[lpost]
+            )
 
             # run the burn-in
             pos, prob, state = sampler.run_mcmc(p0, burnin)
