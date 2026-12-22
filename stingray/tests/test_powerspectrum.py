@@ -691,6 +691,21 @@ class TestPowerspectrum(object):
         cs = Powerspectrum(skip_checks=skip_checks)
         assert cs.freq is None
 
+    @pytest.mark.parametrize("segment_size", [None, 10])
+    def test_zero_counts_fail_with_clear_message(self, segment_size):
+        """Light curves without any counts should raise an error that says so."""
+        lc = Lightcurve(np.arange(100), np.zeros(100), dt=1, skip_checks=True)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            Powerspectrum.from_lightcurve(lc, segment_size=segment_size)
+
+    @pytest.mark.parametrize("segment_size", [None, 10])
+    @pytest.mark.parametrize("gti", [None, [[0, 100]]])
+    def test_no_events_fail_with_clear_message(self, segment_size, gti):
+        """Event lists without any events should raise an error that says so."""
+        empty = EventList(np.array([]), gti=gti)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            Powerspectrum.from_events(empty, dt=1, segment_size=segment_size)
+
     def test_make_empty_periodogram(self):
         ps = Powerspectrum()
         assert ps.norm == "frac"
