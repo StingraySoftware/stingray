@@ -10,15 +10,9 @@ from astropy.modeling import models
 from stingray import Powerspectrum, AveragedPowerspectrum
 from stingray.modeling import ParameterEstimation, PSDParEst, OptimizationResults, SamplingResults
 from stingray.modeling import PSDPosterior, set_logprior, PSDLogLikelihood, LogLikelihood
+from stingray.modeling import PoissonLogLikelihood, LaplaceLogLikelihood
 from stingray.modeling.posterior import fitter_to_model_params
 from stingray.loggingconfig import CustomFormatter
-
-try:
-    from statsmodels.tools.numdiff import approx_hess
-
-    comp_hessian = True
-except ImportError:
-    comp_hessian = False
 
 try:
     import emcee
@@ -364,38 +358,6 @@ class TestOptimizationResults(object):
         assert np.isclose(test_bic, self.optres.bic)
         assert np.isclose(test_deviance, self.optres.deviance)
 
-    def test_compute_covariance_uses_hess_inv(self):
-        """When the fitting method reports an inverse Hessian, the covariance is taken
-        straight from it instead of being approximated with finite differences."""
-        # The rest of this class fits with Powell, which reports no inverse Hessian.
-        opt = scipy.optimize.minimize(
-            self.lpost, self.t0, method="L-BFGS-B", args=self.neg, tol=1.0e-10
-        )
-        optres = OptimizationResultsSubclassDummy(self.lpost, opt, neg=True)
-        optres._compute_covariance(self.lpost, opt)
-
-        assert np.allclose(optres.cov, np.asanyarray(opt.hess_inv.todense()))
-        assert np.allclose(optres.err, np.sqrt(np.diag(optres.cov)))
-
-    @pytest.mark.skipif("comp_hessian")
-    def test_compute_covariance_without_comp_hessian(self):
-        self.optres._compute_covariance(self.lpost, None)
-        assert self.optres.cov is None
-        assert self.optres.err is None
-
-    @pytest.mark.skipif("not comp_hessian")
-    def test_compute_covariance_with_hess_inverse(self):
-        optres = OptimizationResultsSubclassDummy(self.lpost, self.opt, neg=True)
-
-        optres._compute_covariance(self.lpost, self.opt)
-
-        if comp_hessian:
-            phess = approx_hess(self.opt.x, self.lpost)
-            hess_inv = np.linalg.inv(phess)
-
-            assert np.allclose(optres.cov, hess_inv)
-            assert np.allclose(optres.err, np.sqrt(np.diag(np.abs(hess_inv))))
-
     def test_print_summary_works(self, logger, caplog):
         self.optres._compute_covariance(self.lpost, None)
         self.optres.print_summary(self.lpost)
@@ -599,6 +561,8 @@ class TestPSDParEst(object):
         cls.neg = True
 
     @pytest.mark.parametrize("rebin", [0, 0.01])
+    # The parameters are degenerate in these data
+    @pytest.mark.filterwarnings("ignore:The errors of the fit are not reliable")
     def test_fitting_with_ties_and_bounds(self, capsys, rebin):
         double_f = lambda model: model.x_0_0 * 2
         model = self.model.copy()
@@ -681,7 +645,7 @@ class TestPSDParEst(object):
     def test_fit_method_works_with_correct_parameter(self):
         pe = PSDParEst(self.ps)
         lpost = PSDPosterior(self.ps.freq, self.ps.power, self.model, self.priors, m=self.ps.m)
-        t0 = [2.0, 1, 1, 1]
+        t0 = [self.a2_mean, self.x_0_0, self.fwhm_0, self.amplitude_1]
         res = pe.fit(lpost, t0)
         assert isinstance(res, OptimizationResults), "res must be of type OptimizationResults"
 
@@ -722,6 +686,8 @@ class TestPSDParEst(object):
         assert pe.max_post is False
         assert np.absolute(delta_deviance) < 1.5e-4
 
+    # The parameters are degenerate in these data
+    @pytest.mark.filterwarnings("ignore:The errors of the fit are not reliable")
     def test_simulate_lrts_works(self):
         m = 1
         nfreq = 100
@@ -851,6 +817,8 @@ class TestPSDParEst(object):
         with pytest.raises(ValueError):
             pval = pe.calibrate_lrt(self.lpost, [1, 2, 3, 4], self.lpost, [1, 2, 3])
 
+    # The parameters are degenerate in these data
+    @pytest.mark.filterwarnings("ignore:The errors of the fit are not reliable")
     def test_calibrate_lrt_works_as_expected(self):
         m = 1
         df = 0.01
@@ -894,6 +862,8 @@ class TestPSDParEst(object):
         assert pval > 0.001
 
     @pytest.mark.skipif("not can_sample")
+    # The parameters are degenerate in these data
+    @pytest.mark.filterwarnings("ignore:The errors of the fit are not reliable")
     def test_calibrate_lrt_works_with_sampling(self):
         m = 1
         nfreq = 100
@@ -1110,3 +1080,82 @@ class TestPSDParEst(object):
         )
 
         assert pval > 0.001
+
+
+class TestFitErrors(object):
+    """The best fit of a constant model, and its error, can be calculated by hand."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.x = np.arange(1, 201) * 0.1
+        rng = np.random.default_rng(76)
+        cls.y = 2.0 * rng.chisquare(200, 200) / 200
+        cls.err = np.mean(cls.y) / np.sqrt(200 * 100)
+
+    @pytest.mark.parametrize(
+        "method,scale",
+        [("BFGS", 1.0), ("L-BFGS-B", 1.0), ("Nelder-Mead", 1.0), ("BFGS", 1e-6)],
+    )
+    def test_errors_of_averaged_power_spectra(self, method, scale):
+        """All fitting methods report the correct error, also for very small powers."""
+        lpost = PSDLogLikelihood(self.x, self.y * scale, models.Const1D(2.0 * scale), m=100)
+        options = {"options": {"xatol": 1e-12}} if method == "Nelder-Mead" else None
+        pe = ParameterEstimation(method, max_post=False)
+        res = pe.fit(lpost, [2.0 * scale], scipy_optimize_options=options)
+        assert np.allclose(res.err, self.err * scale, rtol=0.01, atol=0)
+        assert np.allclose(res.cov, res.err**2, atol=0)
+
+    @pytest.mark.parametrize("max_post", [True, False])
+    def test_errors_include_the_prior_only_in_map_fits(self, max_post):
+        """A Gaussian prior as narrow as the error from the data makes it sqrt(2) times smaller,
+        but only if the prior is used in the fit."""
+        priors = {"amplitude": scipy.stats.norm(np.mean(self.y), self.err).pdf}
+        lpost = PSDPosterior(self.x, self.y, models.Const1D(2.0), priors=priors, m=100)
+        res = ParameterEstimation("BFGS", max_post=max_post).fit(lpost, [2.0])
+        expected = self.err / np.sqrt(2) if max_post else self.err
+        assert np.allclose(res.err, expected, rtol=0.01)
+
+    def test_errors_with_laplace_likelihood(self):
+        """The Laplace likelihood has a kink at the best fit, so its curvature cannot be used.
+        The error on the median of N points is the Laplace scale divided by sqrt(N)."""
+        y = np.random.default_rng(3).laplace(5.0, 0.5, 200)
+        lpost = LaplaceLogLikelihood(self.x, y, np.full(200, 0.5), models.Const1D(5.0))
+        res = ParameterEstimation("Nelder-Mead", max_post=False).fit(lpost, [5.0])
+        assert np.allclose(res.err, 0.5 / np.sqrt(200), rtol=0.01)
+
+    def test_warns_when_errors_are_not_defined(self):
+        """The data cannot tell apart two constants: the fit says that errors are not reliable."""
+        lpost = PSDLogLikelihood(self.x, self.y, models.Const1D() + models.Const1D(), m=100)
+        with pytest.warns(UserWarning, match="errors of the fit are not reliable"):
+            ParameterEstimation("BFGS", max_post=False).fit(lpost, [1.0, 1.0])
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
+    def test_best_fit_is_inside_the_bounds(self, method):
+        """The reported parameters respect the bounds, and come with a warning on the errors if
+        the best fit is at the edge."""
+        model = models.Const1D(1.2, bounds={"amplitude": (0, 1.5)})
+        lpost = PSDLogLikelihood(self.x, self.y, model, m=100)
+        with pytest.warns(UserWarning, match="errors of the fit are not reliable"):
+            res = ParameterEstimation(method, max_post=False).fit(lpost, [1.2])
+        assert np.allclose(res.p_opt, 1.5)
+
+    def test_failed_fits_are_not_returned_as_good(self):
+        """A fit that never leaves the region where the model is not valid raises an error."""
+        lpost = PoissonLogLikelihood(self.x, np.ones(200), models.Const1D(-5.0))
+        with pytest.raises(RuntimeError, match="unsuccessful"):
+            ParameterEstimation("BFGS", max_post=False).fit(lpost, [-5.0])
+
+    def test_failed_simulations_do_not_count_in_pvalues(self):
+        """Simulations whose fit failed are left out of p-values, instead of counting as zero."""
+        ps = Powerspectrum()
+        ps.freq, ps.power, ps.m, ps.df = self.x, self.y, 100, 0.1
+        pe = PSDParEst(ps, max_post=False)
+        lpost = PSDLogLikelihood(self.x, self.y, models.Const1D(2.0), m=100)
+        bad_start, s_all = [-5.0], np.full((2, 1), 2.0)
+        assert np.all(np.isnan(pe.simulate_lrts(s_all, lpost, bad_start, lpost, bad_start)))
+        sim = pe.simulate_highest_outlier(s_all, lpost, bad_start, max_post=False)
+        assert np.all(np.isnan(sim))
+
+        assert pe._compute_pvalue(2.0, [1.0, 3.0, np.nan, np.nan]) == 0.5
+        with pytest.raises(RuntimeError, match="All simulated fits failed"):
+            pe._compute_pvalue(2.0, sim)
