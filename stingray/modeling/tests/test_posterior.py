@@ -15,6 +15,8 @@ from stingray.modeling import (
     LaplacePosterior,
 )
 
+from stingray.modeling import GaussianLogLikelihood
+from stingray.modeling import PoissonLogLikelihood, LaplaceLogLikelihood
 from stingray.modeling import set_logprior
 from stingray.modeling.posterior import logmin
 from stingray.modeling.posterior import IncorrectParameterError
@@ -798,3 +800,61 @@ class TestPerPosteriorAveragedPeriodogram(object):
         lpost.logprior = set_logprior(lpost, self.priors)
 
         assert np.isclose(lpost(t0), logmin, 1e-5)
+
+
+class TestParameterDictionaries(object):
+    """Parameters can be passed by name, with frozen and tied parameters left out."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.x = np.linspace(1, 10, 20)
+        cls.y = np.full(20, 3.0)
+        cls.yerr = np.ones(20)
+        # Free: amplitude_0, amplitude_1. Frozen: x_0_0. Tied: alpha_0.
+        cls.model = models.PowerLaw1D(2.0, 1.0, 1.0) + models.Const1D(1.0)
+        cls.model.x_0_0.fixed = True
+        cls.model.alpha_0.tied = lambda model: 2 * model.amplitude_1
+
+    def _likelihoods(self):
+        model = self.model.copy()
+        return [
+            PSDLogLikelihood(self.x, self.y, model, m=3),
+            PoissonLogLikelihood(self.x, self.y, model),
+            GaussianLogLikelihood(self.x, self.y, self.yerr, model),
+            LaplaceLogLikelihood(self.x, self.y, self.yerr, model),
+        ]
+
+    def test_likelihoods_accept_names_in_any_order(self):
+        """A dictionary gives the same log-likelihood as the array of free parameters."""
+        for loglike in self._likelihoods():
+            assert loglike.npar == 2
+            expected = loglike([2.5, 0.7])
+            assert np.isfinite(expected)
+            assert loglike({"amplitude_1": 0.7, "amplitude_0": 2.5}) == expected
+            assert loglike({"amplitude_1": 0.7, "amplitude_0": 2.5}, neg=True) == -expected
+
+    def test_posterior_with_tied_parameter(self):
+        """Tied parameters need no prior, and a posterior accepts arrays and dictionaries."""
+        priors = {"amplitude_0": lambda a: 0.5, "amplitude_1": lambda a: 0.1}
+        lpost = PSDPosterior(self.x, self.y, self.model.copy(), priors=priors)
+        pars = {"amplitude_0": 2.5, "amplitude_1": 0.7}
+        assert lpost.npar == 2
+        assert np.isclose(lpost.logprior(pars), np.log(0.05))
+        assert lpost(pars) == lpost([2.5, 0.7])
+        assert lpost.loglikelihood(pars) == lpost.loglikelihood([2.5, 0.7])
+
+    def test_frozen_parameter_can_be_listed_but_not_changed(self):
+        """Listing a frozen parameter is fine only if it keeps its frozen value."""
+        loglike = self._likelihoods()[0]
+        pars = {"amplitude_0": 2.5, "amplitude_1": 0.7}
+        assert loglike({**pars, "x_0_0": 1.0}) == loglike(pars)
+        with pytest.raises(IncorrectParameterError, match="x_0_0.*frozen"):
+            loglike({**pars, "x_0_0": 2.0})
+
+    def test_wrong_names(self):
+        """Misspelt or missing names raise an error that lists them."""
+        loglike = self._likelihoods()[0]
+        with pytest.raises(IncorrectParameterError, match="amplitud_1"):
+            loglike({"amplitude_0": 2.5, "amplitud_1": 0.7})
+        with pytest.raises(IncorrectParameterError, match="amplitude_1"):
+            loglike({"amplitude_0": 2.5})

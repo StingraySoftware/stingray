@@ -1,0 +1,1 @@
+Model parameters can be passed to likelihoods, posteriors, and fitting functions in ``stingray.modeling`` as a dictionary, ``{"parameter name": value}``, without keeping track of which ones are frozen or tied.
