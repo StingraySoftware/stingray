@@ -550,6 +550,11 @@ class LaplaceLogLikelihood(LogLikelihood):
     """
     A Laplace likelihood for the cospectrum.
 
+    The Laplace distribution describes the cospectrum of pure noise, calculated from a single
+    segment, with no averaging or rebinning. In the presence of a signal, the distribution is
+    different, and the best-fit model is too low (by 30-40% in simulations). For averaged
+    cospectra, use :class:`GaussianLogLikelihood` instead.
+
     Parameters
     ----------
     x : iterable
@@ -562,7 +567,8 @@ class LaplaceLogLikelihood(LogLikelihood):
         The model to use in the likelihood.
 
     yerr : iterable
-        Array with the uncertainties on ``y``, in standard deviation
+        The scale of the Laplace distribution of each point of ``y``, i.e. its standard
+        deviation divided by the square root of 2
 
     Attributes
     ----------
@@ -573,7 +579,8 @@ class LaplaceLogLikelihood(LogLikelihood):
         y-coordinte of the data
 
     yerr : iterable
-        the uncertainty on the data, as standard deviation
+        the scale of the Laplace distribution, i.e. the standard deviation divided by the
+        square root of 2
 
     model : an ``astropy.modeling.FittableModel`` instance
         The model to use in the likelihood.
@@ -907,8 +914,8 @@ class GaussianPosterior(Posterior):
 
 class LaplacePosterior(Posterior):
     """
-    A general class for two-dimensional data following a Gaussian
-    sampling distribution.
+    A posterior for data following a Laplace distribution, such as the cospectrum of pure noise
+    without any averaging. See :class:`LaplaceLogLikelihood` for its limits.
 
     Parameters
     ----------
@@ -919,7 +926,8 @@ class LaplacePosterior(Posterior):
         dependent variable
 
     yerr : numpy.ndarray
-        measurement uncertainties for y, in standard deviation
+        The scale of the Laplace distribution of each point of ``y``, i.e. its standard
+        deviation divided by the square root of 2
 
     model : instance of any subclass of ``astropy.modeling.FittableModel``
         The model for the power spectrum.

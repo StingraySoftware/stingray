@@ -183,6 +183,38 @@ class TestFitLorentzians(object):
         assert np.all(np.isclose(t0, res2.p_opt, rtol=0.5, atol=0.5))
         assert np.all(np.isclose(t0, res3.p_opt, rtol=0.5, atol=0.5))
 
+    def test_fit_crossspectrum_uses_the_real_part(self):
+        """Lags as large as pi give a negative cross spectrum, and the imaginary part is ignored."""
+        cs = Crossspectrum()
+        cs.freq = np.arange(1, 101) * 0.1
+        cs.power = np.random.default_rng(3).normal(-3, 0.1, size=100) + 5j
+        cs.power_err = np.full(100, 0.1 + 0.2j)
+        cs.m = 100
+        _, res = fit_crossspectrum(cs, models.Const1D(-2.0))
+        assert np.isclose(res.p_opt[0], np.mean(cs.power.real), atol=1e-3)
+        assert np.isclose(res.err[0], 0.01, rtol=0.01)
+
+    def test_fit_crossspectrum_with_few_averages(self):
+        """The errors of each bin are larger where the power is larger by chance. This does not
+        make the best-fit amplitude too low, even with few averages and uneven rebinning."""
+        rng = np.random.default_rng(22)
+        m = np.repeat([10, 20], 1000)
+        power, pow1, pow2 = np.zeros(m.size, dtype=complex), np.zeros(m.size), np.zeros(m.size)
+        for i in range(m.max()):
+            signal, noise1, noise2 = rng.normal(size=(3, m.size, 2)) @ [1, 1j]
+            chan1, chan2 = (i < m) * (signal + noise1), (i < m) * (signal + noise2)
+            power += chan1 * chan2.conj() / m
+            pow1 += np.abs(chan1) ** 2 / m
+            pow2 += np.abs(chan2) ** 2 / m
+
+        cs = Crossspectrum()
+        cs.freq, cs.power, cs.m = np.arange(1, m.size + 1) * 0.01, power, m
+        cs.power_err = np.sqrt((pow1 * pow2 + power.real**2 - power.imag**2) / 2 / m)
+        _, res = fit_crossspectrum(cs, models.Const1D(1.0))
+        # Expected from the true variance, (4 * 4 + 2 * 2) / 2 / m
+        assert np.isclose(res.err[0], np.sqrt(10 / np.sum(m)), rtol=0.05)
+        assert np.abs(res.p_opt[0] - 2) < 3 * res.err[0]
+
     def test_fit_powerspectrum(self):
         model = self.model.copy()
 
