@@ -380,6 +380,11 @@ class OptimizationResults(object):
         second derivatives do not give valid errors: for example, if two parameters cannot be
         told apart, or if the best fit is at the edge of the allowed range.
 
+        The second derivatives can also be so small that they only contain numerical noise. To
+        find these cases, we move away from the best fit by a small fraction of the error, in the
+        direction that the data constrain the least. If the function does not change roughly as
+        expected from the error, there is a warning.
+
         Parameters
         ----------
         lpost: instance of :class:`Posterior` or one of its subclasses
@@ -391,9 +396,11 @@ class OptimizationResults(object):
         """
         lower, upper = _free_parameter_bounds(lpost.model)
         self.cov = None
+        reliable = False
 
         if np.all((self.p_opt > lower) & (self.p_opt < upper)):
-            hessian = _numerical_hessian(self._function_for_errors(lpost), self.p_opt)
+            func = self._function_for_errors(lpost)
+            hessian = _numerical_hessian(func, self.p_opt)
             # Put all parameters on the same scale before inverting
             scale = np.sqrt(np.abs(np.diag(hessian)))
             if np.all(np.isfinite(hessian)) and np.all(scale > 0):
@@ -401,11 +408,23 @@ class OptimizationResults(object):
                 if eigval[0] > 1e-8:
                     self.cov = (eigvec / eigval) @ eigvec.T / np.outer(scale, scale)
 
-        if self.cov is None:
+                    # Small steps: with strongly correlated parameters, the likelihood follows its
+                    # second derivatives only very close to the best fit
+                    n_sigma = 0.03
+                    shift = n_sigma * eigvec[:, 0] / np.sqrt(eigval[0]) / scale
+                    change = (func(self.p_opt + shift) + func(self.p_opt - shift)) / 2
+                    change -= func(self.p_opt)
+                    expected = n_sigma**2 / 2
+                    reliable = expected / 10 < change < expected * 10
+
+        if not reliable:
             warnings.warn(
                 f"{UNRELIABLE_ERRORS}: the best fit is at the edge of the "
-                "allowed range, or some of the parameters are not constrained by the data."
+                "allowed range, or some of the parameters are not constrained by the data. "
+                "Freezing a parameter (for example, ``x_0`` in a power law) can help."
             )
+
+        if self.cov is None:
             self.cov = np.full((self.p_opt.size, self.p_opt.size), np.nan)
             if hasattr(res, "hess_inv"):
                 hess_inv = res.hess_inv
