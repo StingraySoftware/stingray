@@ -58,16 +58,17 @@ class TestFitLorentzians(object):
         cls.ps = Powerspectrum()
         cls.ps.freq = freq
         cls.ps.power = power
-        cls.ps.power_err = np.array([0.0] * len(power))
+        cls.ps.power_err = p
         cls.ps.df = cls.ps.freq[1] - cls.ps.freq[0]
         cls.ps.m = 1
 
         cls.cs = Crossspectrum()
         cls.cs.freq = freq
-        cls.cs.power = power
-        cls.cs.power_err = np.array([0.0] * len(power))
+        # Average of 100 cross spectra
+        cls.cs.power = p * np.random.default_rng(15).normal(1, 0.1, size=len(freq))
+        cls.cs.power_err = p / 10
         cls.cs.df = cls.cs.freq[1] - cls.cs.freq[0]
-        cls.cs.m = 1
+        cls.cs.m = 100
 
         cls.t0 = np.asanyarray([200.0, 0.5, 0.1, 100.0, 2.0, 1.0, 50.0, 7.5, 0.5, 2.0])
 
@@ -188,7 +189,7 @@ class TestFitLorentzians(object):
         t0 = model.parameters
         _, res1 = fit_powerspectrum(self.ps, model)
         _, res2 = fit_powerspectrum(self.ps, model, t0)
-        _, res3 = fit_crossspectrum(self.ps, model, t0, priors=self.priors)
+        _, res3 = fit_powerspectrum(self.ps, model, t0, priors=self.priors)
 
         assert np.all(np.isclose(t0, res1.p_opt, rtol=0.5, atol=0.5))
         assert np.all(np.isclose(t0, res2.p_opt, rtol=0.5, atol=0.5))
