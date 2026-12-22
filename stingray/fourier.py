@@ -701,7 +701,7 @@ def unnormalize_periodograms(
     """
 
     if norm == "leahy" and variance is not None:
-        unnorm_power = norm_power * (variance * n_ph) / 2.0
+        unnorm_power = norm_power * (variance * n_bin) / 2.0
     elif norm == "leahy":
         unnorm_power = norm_power * n_ph / 2.0
     elif norm == "frac":
@@ -3600,6 +3600,8 @@ def avg_pds_from_timeseries(
     if ft_method == "nufft" and fluxes is not None:
         raise ValueError("ft_method='nufft' is only available for event data")
 
+    if gti is not None:
+        gti = np.asarray(gti)
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif fluxes is not None:
@@ -4543,6 +4545,8 @@ def avg_cs_from_timeseries(
 
     binned = fluxes1 is not None and fluxes2 is not None
 
+    if gti is not None:
+        gti = np.asarray(gti)
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif binned and segment_size is None:

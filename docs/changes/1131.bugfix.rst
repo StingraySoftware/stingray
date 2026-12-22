@@ -1,0 +1,1 @@
+``EventList.simulate_times()`` and ``simulator.base.simulate_times()`` no longer stretch the photon times, which slightly changed the frequency of pulsations, when good time intervals do not start and end at the edges of the light curve bins or some bins are missing.

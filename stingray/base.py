@@ -2476,6 +2476,11 @@ class StingrayTimeseries(StingrayObject):
 
         logger.info(f"A total of {total_filled_time} s of data were simulated")
 
+        # All the gaps were longer than max_length: there is nothing to add
+        if len(added_gtis) == 0:
+            logger.info("No bad time intervals to fill")
+            return copy.deepcopy(new_ts)
+
         # ==================== PHASE 7: ASSEMBLE OUTPUT ====================
         # Merge the original GTIs with the new GTIs covering filled gaps
         new_gtis = join_gtis(gti, added_gtis)
@@ -2700,7 +2705,9 @@ class StingrayTimeseries(StingrayObject):
 
         rough_estimate = np.ceil(min_counts / mean_ctrate / step) * step
 
-        segment_size = np.max([rough_estimate, min_samples * step])
+        segment_size = rough_estimate
+        if min_samples is not None:
+            segment_size = np.max([rough_estimate, min_samples * step])
 
         keep_searching = True
 

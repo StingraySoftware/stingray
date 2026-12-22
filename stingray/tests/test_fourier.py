@@ -640,6 +640,30 @@ class TestFourier(object):
             compare_tables(out_ev, out_ct, rtol=0.1, discard=discard)
 
 
+@pytest.mark.parametrize("binned", [True, False])
+def test_avg_pds_and_cs_accept_gti_list(binned):
+    """GTIs given as a nested list give the same averaged spectra as a numpy array."""
+    # Without segment_size, the GTIs give the length of the single segment
+    dt = 0.1
+    rng = np.random.default_rng(0)
+    times = np.sort(rng.uniform(0, 10, 1000))
+    fluxes = None
+    if binned:
+        times = np.arange(0.5 * dt, 10, dt)
+        fluxes = rng.poisson(5, times.size).astype(float)
+    gti = [[0.0, 10.0]]
+    pds_list = avg_pds_from_timeseries(times, gti, None, dt, fluxes=fluxes, silent=True)
+    pds_array = avg_pds_from_timeseries(times, np.array(gti), None, dt, fluxes=fluxes, silent=True)
+    assert np.allclose(pds_list["power"], pds_array["power"])
+    cs_list = avg_cs_from_timeseries(
+        times, times, gti, None, dt, fluxes1=fluxes, fluxes2=fluxes, silent=True
+    )
+    cs_array = avg_cs_from_timeseries(
+        times, times, np.array(gti), None, dt, fluxes1=fluxes, fluxes2=fluxes, silent=True
+    )
+    assert np.allclose(cs_list["power"], cs_array["power"])
+
+
 # The absolute scale of acceptable error for each element of the NUFFT result
 # against the FFT result
 NUFFT_ATOL_SCALE = 1e-6
@@ -1180,10 +1204,42 @@ class TestNorms(object):
         )
 
         pdsunnorm_var = unnormalize_periodograms(
-            pdsnorm, self.dt, self.N, n_ph=self.nph, variance=1.0, norm=norm, power_type=power_type
+            pdsnorm,
+            self.dt,
+            self.N,
+            n_ph=self.nph,
+            variance=self.mean,
+            norm=norm,
+            power_type=power_type,
         )
 
         check_allclose_and_print(pdsunnorm_var, pdsunnorm, rtol=0.001)
+
+    @pytest.mark.parametrize("norm", ["leahy"])
+    @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
+    def test_unnorm_periodograms_variance_roundtrip(self, norm, power_type):
+        """Check that Leahy unnormalization with variance recovers power when n_ph != n_bin."""
+        variance = 4.0
+        pdsnorm = normalize_periodograms(
+            self.pds,
+            self.dt,
+            self.N,
+            self.mean,
+            n_ph=self.nph,
+            variance=variance,
+            norm=norm,
+            power_type=power_type,
+        )
+        pdsunnorm = unnormalize_periodograms(
+            pdsnorm,
+            self.dt,
+            self.N,
+            n_ph=self.nph,
+            variance=variance,
+            norm=norm,
+            power_type=power_type,
+        )
+        check_allclose_and_print(self.pds, pdsunnorm, rtol=0.001)
 
     @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
     def test_unnorm_periodograms_background(self, power_type):

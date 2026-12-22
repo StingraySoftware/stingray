@@ -169,7 +169,7 @@ class Multitaper(Powerspectrum):
         else:
             lc = data.to_lc(dt)
 
-        self.gti = gti
+        self.gti = None if gti is None else np.asanyarray(gti)
         self.lc = lc
         self.power_type = "real"
         self.fullspec = False
