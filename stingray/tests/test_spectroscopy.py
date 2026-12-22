@@ -17,20 +17,22 @@ from astropy.table import Table, Column
 
 from os import remove
 
-np.random.seed(123412525)
 
+def random_walk(n, step, rng=None):
+    """Generate a uniform random walk of length ``n``.
 
-def random_walk(n, step):
-    """
     Parameters
     ----------
     n : int
         number of points
     step : float
         maximum step
+    rng : numpy.random.Generator, optional
+        Random number generator instance.
     """
-
-    return np.cumsum(np.random.uniform(-step, step, n))
+    if rng is None:
+        rng = np.random.default_rng()
+    return np.cumsum(rng.uniform(-step, step, n))
 
 
 def normalize_angle(angle):
@@ -57,7 +59,15 @@ def waveform_simple(phases, dph=np.pi / 5, dampl=2.0, initial_phase=np.pi / 3):
 
 
 def fake_qpo(
-    t, f0=1.0, waveform=None, timescale=10, astep=0, phstep=0, waveform_opts=None, rms=0.1
+    t,
+    f0=1.0,
+    waveform=None,
+    timescale=10,
+    astep=0,
+    phstep=0,
+    waveform_opts=None,
+    rms=0.1,
+    rng=None,
 ):
     """
     Parameters
@@ -77,24 +87,30 @@ def fake_qpo(
         Steps of variation of amplitude
     phstep : float
         Steps of variation of phase
+    rng : numpy.random.Generator, optional
+        Random number generator instance.
     """
 
     if waveform is None:
         waveform = np.sin
+    if waveform_opts is None:
+        waveform_opts = {}
+    if rng is None:
+        rng = np.random.default_rng()
 
     n = len(t)
-    phase = 2 * np.pi * f0 * t + random_walk(n, phstep / timescale)
-    amp = 1 + random_walk(n, astep / timescale)
+    phase = 2 * np.pi * f0 * t + random_walk(n, phstep / timescale, rng=rng)
+    amp = np.exp(random_walk(n, astep / timescale, rng=rng))
     qpo_lc = amp * (1 + rms * waveform(phase, **waveform_opts))
 
     return phase, qpo_lc
 
 
 @pytest.mark.slow
-@pytest.mark.xfail
 class TestCCF(object):
     @classmethod
     def setup_class(cls):
+        rng = np.random.default_rng(123412525)
         total_length = 16000
         f_qpo = 1.5
         cls.dt = 1 / f_qpo / 40
@@ -118,6 +134,7 @@ class TestCCF(object):
             phstep=phstep,
             timescale=q_len,
             waveform_opts={"dph": real_dphi},
+            rng=rng,
         )
         _, ci_counts = fake_qpo(
             times,
@@ -128,6 +145,7 @@ class TestCCF(object):
             phstep=phstep,
             timescale=q_len,
             waveform_opts={"dph": real_dphi},
+            rng=rng,
         )
         cls.ci_counts = np.array([ci_counts])
 
@@ -185,11 +203,10 @@ class TestCCF(object):
         ref_ps_rebinned_rms = spec.compute_rms(
             ref_ps_rebinned, ref_ps_rebinned_result_model, criteria="optimal"
         )
-        print(ref_ps_rebinned_rms)
 
         # calculating normalized ccf
         ccf_norm = spec.ccf(filtered_acs_power, ref_ps_rebinned_rms, self.n_bins)
-        print(ccf_norm)
+
         # calculating ccf error
         meta = {
             "N_SEG": self.n_seg,
@@ -207,8 +224,10 @@ class TestCCF(object):
             ref_ps_rebinned_rms,
             filter_type="optimal",
         )
-        print(avg_seg_ccf)
 
+        assert np.all(np.isfinite(ccf_norm))
+        assert np.all(np.isfinite(avg_seg_ccf))
+        assert np.all(np.isfinite(error_ccf))
         assert np.all(np.isclose(ccf_norm, avg_seg_ccf, atol=0.01))
         assert np.all(np.isclose(error_ccf, np.zeros(shape=error_ccf.shape), atol=0.01))
 
@@ -233,6 +252,9 @@ class TestCCF(object):
             filter_type="window",
         )
 
+        assert np.all(np.isfinite(ccf_norm))
+        assert np.all(np.isfinite(avg_seg_ccf))
+        assert np.all(np.isfinite(error_ccf))
         assert np.all(np.isclose(ccf_norm, avg_seg_ccf, atol=0.01))
         assert np.all(np.isclose(error_ccf, np.zeros(shape=error_ccf.shape), atol=0.01))
 
