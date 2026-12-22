@@ -16,6 +16,7 @@ from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectru
 from stingray.powerspectrum import GtiCorrPowerspectrum
 from stingray.powerspectrum import powerspectrum_from_time_array, powerspectrum_from_events
 from stingray.fourier import poisson_level
+from stingray.gti import create_gti_mask
 from astropy.modeling.models import Lorentz1D
 from stingray.filters import filter_for_deadtime
 
@@ -520,11 +521,132 @@ class TestGtiCorrPowerspectrum(object):
         with pytest.raises(ValueError, match="The time array in the light"):
             GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=True)
 
-    def test_gti_corr_plot(self):
-        """Plotting GtiCorrPowerspectrum works."""
-        lc = copy.deepcopy(self.events)
-        lc.gti = [[0, 30], [35, 100]]  # Two GTIs, one gap
-        gcps = GtiCorrPowerspectrum(lc, dt=0.01, norm="leahy", fill_lc=True)
+    @staticmethod
+    def _gappy_lc(rate=20.0, frac_rms=0.0, bti_value=0.0, slow_rms=0.0):
+        """Light curve with orbit-like gaps: 775 s on, 675 s off, as NuSTAR (scaled by 1/4).
+
+        ``frac_rms`` adds white variability; ``slow_rms`` a sinusoid with a period of 4 orbits.
+        """
+        n_bin = 2**14
+        time = np.arange(n_bin) + 0.5
+        gti = np.array([[s, min(s + 775.0, n_bin)] for s in np.arange(0, n_bin, 1450.0)])
+        good = create_gti_mask(time, gti, dt=1)
+        local_rng = np.random.default_rng(1105)
+        slow = slow_rms * np.sqrt(2) * np.sin(2 * np.pi * time / 5800.0)
+        flux = rate * np.clip(1 + frac_rms * local_rng.normal(size=n_bin) + slow, 0, None)
+        counts = local_rng.poisson(flux).astype(float)
+        counts[~good] = bti_value
+        return Lightcurve(time, counts, dt=1, gti=gti, skip_checks=True), n_bin / good.sum()
+
+    @pytest.mark.parametrize("fill_lc", [True, False])
+    @pytest.mark.parametrize("norm", ["leahy", "frac", "abs"])
+    def test_gti_corr_white_noise_level(self, norm, fill_lc):
+        """The white noise level matches the count rate inside GTIs, with or without filling."""
+        lc, _ = self._gappy_lc()
+        gcps = GtiCorrPowerspectrum(lc, norm=norm, fill_lc=fill_lc)
+        expected = poisson_level(norm, meanrate=20.0)
+        high = gcps.freq > 0.1  # far from the window features
+        # Nearby powers are correlated by the gaps, so the scatter is larger than usual
+        assert np.isclose(np.mean(gcps.power[high]), expected, rtol=0.06)
+
+    @pytest.mark.parametrize("norm", ["leahy", "frac", "abs", "none"])
+    def test_gti_corr_all_powers_rescaled(self, norm):
+        """``power_err`` and the unnormalized powers get the same correction as ``power``."""
+        lc, _ = self._gappy_lc()
+        gcps = GtiCorrPowerspectrum(lc, norm=norm)
+        frac = GtiCorrPowerspectrum(lc, norm="frac")
+        assert np.allclose(gcps.power_err, gcps.power)
+        assert np.allclose(gcps.to_norm("frac").power, frac.power)
+
+    def test_gti_corr_compute_rms(self):
+        """``compute_rms`` recovers the rms of the variability inside GTIs."""
+        lc, _ = self._gappy_lc(frac_rms=0.3)
+        gcps = GtiCorrPowerspectrum(lc, norm="frac")
+        with pytest.warns(UserWarning, match="M<30"):
+            rms, _ = gcps.compute_rms(gcps.freq[0], gcps.freq[-1])
+        assert np.isclose(rms, 0.3, rtol=0.05)
+
+    def test_gti_corr_nofill_ignores_data_in_btis(self):
+        """With ``fill_lc=False``, counts outside GTIs are replaced by zeros."""
+        lc, _ = self._gappy_lc()
+        bad = copy.deepcopy(lc)
+        bad.counts[~create_gti_mask(lc.time, lc.gti, dt=1)] = 1000
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=False)
+        gcps_bad = GtiCorrPowerspectrum(bad, norm="leahy", fill_lc=False)
+        assert np.allclose(gcps.power, gcps_bad.power)
+
+    def test_gti_corr_notch_constant_source(self):
+        """Filled gaps leave no jumps for a constant source, so nothing is removed;
+        gaps filled with zeros do leave jumps, and the notch removes frequencies."""
+        lc, _ = self._gappy_lc()
+        filled = GtiCorrPowerspectrum(lc, norm="leahy")
+        assert filled.clean_gti_features().freq.size == filled.freq.size
+        zeros = GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=False)
+        assert zeros.clean_gti_features().freq.size < zeros.freq.size
+
+    def test_gti_corr_notch_slow_variability(self):
+        """With slow variability, the notch removes frequencies, scaled by the measured Fvar."""
+        lc, _ = self._gappy_lc(slow_rms=0.2)
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy")
+        clean = gcps.clean_gti_features()
+        assert clean.freq.size < gcps.freq.size
+        assert np.isclose(gcps.fvar, 0.2, rtol=0.1)
+
+    def test_gti_corr_fvar_bin_time(self):
+        """Fvar is measured on bins of ``fvar_bin_time``: longer bins average out fast variability."""
+        lc, _ = self._gappy_lc(frac_rms=0.3)
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy")
+        gcps.clean_gti_features()
+        assert np.isclose(gcps.fvar, 0.3 / np.sqrt(10), rtol=0.15)
+        gcps.clean_gti_features(fvar_bin_time=100)
+        assert gcps.fvar < 0.3 / np.sqrt(10) / 2
+        with pytest.raises(ValueError, match="fvar_bin_time"):
+            gcps.clean_gti_features(fvar_bin_time=0.1)
+
+    def test_gti_corr_clean_twice(self):
+        """Cleaning an already cleaned spectrum works and removes nothing more."""
+        lc, _ = self._gappy_lc(slow_rms=0.2)
+        clean = GtiCorrPowerspectrum(lc, norm="leahy").clean_gti_features()
+        assert clean.freq.size < lc.n // 2
+        assert np.array_equal(clean.clean_gti_features().freq, clean.freq)
+
+    def test_gti_corr_linear_rebin_after_notch(self):
+        """Linear rebinning counts only the powers left after notch filtering."""
+        lc, _ = self._gappy_lc()
+        clean = GtiCorrPowerspectrum(lc, norm="leahy", fill_lc=False).clean_gti_features()
+        new_df = 20 * clean.df
+        rebinned = clean.rebin(df=new_df)
+        edges = clean.df / 2 + np.arange(lc.n // 2 // 20 + 2) * new_df
+        counts = np.histogram(clean.freq, bins=edges)[0]
+        assert np.array_equal(rebinned.m, counts[counts > 0])
+
+    def test_gti_corr_gti_keyword(self):
+        """GTIs passed with ``gti=`` are used, as if they were the light curve's own."""
+        lc, _ = self._gappy_lc()
+        no_gti = copy.deepcopy(lc)
+        no_gti.gti = np.array([[0, lc.n]])
+        gcps = GtiCorrPowerspectrum(no_gti, norm="leahy", gti=lc.gti)
+        assert np.allclose(gcps.power, GtiCorrPowerspectrum(lc, norm="leahy").power)
+
+    @pytest.mark.parametrize(
+        "data, kwargs, error",
+        [
+            ("events", {}, "dt"),
+            ("list", {}, "single"),
+        ],
+    )
+    def test_gti_corr_bad_inputs(self, data, kwargs, error):
+        """Unsupported inputs raise a clear error."""
+        inputs = {"events": self.events, "list": [self.lc, self.lc]}
+        with pytest.raises((ValueError, TypeError), match=error):
+            GtiCorrPowerspectrum(inputs[data], **kwargs)
+
+    @pytest.mark.parametrize("slow_rms", [0.0, 0.2])
+    def test_gti_corr_plot(self, slow_rms):
+        """Plotting the cleaning works, also for a constant source, where all scaled window
+        powers are zero."""
+        lc, _ = self._gappy_lc(slow_rms=slow_rms)
+        gcps = GtiCorrPowerspectrum(lc, norm="leahy")
         with tempfile.NamedTemporaryFile(delete=False) as tmpfile:
             figname = tmpfile.name
         try:
@@ -568,6 +690,21 @@ class TestPowerspectrum(object):
     def test_initialize_empty(self, skip_checks):
         cs = Powerspectrum(skip_checks=skip_checks)
         assert cs.freq is None
+
+    @pytest.mark.parametrize("segment_size", [None, 10])
+    def test_zero_counts_fail_with_clear_message(self, segment_size):
+        """Light curves without any counts should raise an error that says so."""
+        lc = Lightcurve(np.arange(100), np.zeros(100), dt=1, skip_checks=True)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            Powerspectrum.from_lightcurve(lc, segment_size=segment_size)
+
+    @pytest.mark.parametrize("segment_size", [None, 10])
+    @pytest.mark.parametrize("gti", [None, [[0, 100]]])
+    def test_no_events_fail_with_clear_message(self, segment_size, gti):
+        """Event lists without any events should raise an error that says so."""
+        empty = EventList(np.array([]), gti=gti)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            Powerspectrum.from_events(empty, dt=1, segment_size=segment_size)
 
     def test_make_empty_periodogram(self):
         ps = Powerspectrum()
@@ -1097,7 +1234,9 @@ class TestDynamicalPowerspectrum(object):
             dps = DynamicalPowerspectrum(self.lc, segment_size=3)
         minfreq = 21
         maxfreq = 24
-        max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
+        # The signal (25 Hz) is just above the band, so the maximum is at its edge
+        with pytest.warns(UserWarning, match="band edge"):
+            max_pos = dps.trace_maximum(min_freq=minfreq, max_freq=maxfreq)
 
         assert np.max(dps.freq[max_pos]) <= maxfreq
         assert np.min(dps.freq[max_pos]) >= minfreq
@@ -1358,6 +1497,68 @@ class TestDynamicalPowerspectrum(object):
             expected /= 4
         assert np.allclose(rebinned.poisson_power, expected)
         assert np.allclose(by_n.poisson_power, expected)
+
+    @staticmethod
+    def _dps_with_gap(scale=1.0, gti=((0, 50), (200, 247))):
+        """White noise in two GTIs, with 50 and 47 segments, 150 segments apart.
+        Segments last ``scale`` seconds, and ``gti`` is in units of segments."""
+        times = np.arange(0.05, 247, 0.1) * scale
+        counts = np.random.default_rng(1).poisson(100, times.size)
+        gti = np.array(gti) * scale
+        lc = Lightcurve(times, counts, dt=0.1 * scale, gti=gti, skip_checks=True)
+        return DynamicalPowerspectrum(lc, segment_size=scale, norm="leahy", use_common_mean=False)
+
+    @pytest.mark.parametrize("method", ["average", "sum"])
+    def test_rebin_time_with_gap(self, method):
+        """Each rebinned spectrum only combines segments from the same side of a
+        gap, and no spectra are created inside the gap."""
+        dps = self._dps_with_gap()
+        new = dps.rebin_time(dt_new=8.0, method=method)
+
+        # Six full bins before the gap, five after; the incomplete ones are dropped
+        good = np.r_[0:48, 50:90]
+        func = np.mean if method == "average" else np.sum
+        assert np.allclose(new.time, np.r_[4:48:8, 204:240:8])
+        assert np.allclose(new.dyn_ps, func(dps.dyn_ps[:, good].reshape(-1, 11, 8), axis=2))
+        assert np.allclose(new.poisson_power, func(dps.poisson_power[good].reshape(11, 8), axis=1))
+        for attr in ["nphots_all", "unnorm_conversion"]:
+            expected = getattr(dps, attr)[good].reshape(11, 8).mean(axis=1)
+            assert np.allclose(getattr(new, attr), expected)
+        assert new.m == 8
+
+    @pytest.mark.parametrize("gti", [[[0, 50], [200, 247]], [[0, 48]]])
+    def test_rebin_time_rounding(self, gti):
+        """Segment sizes that are not exact in binary do not add or lose bins
+        at the end of each stretch of data, with or without gaps."""
+        dps = self._dps_with_gap(scale=0.1, gti=gti)
+        for n in range(2, 48):
+            new = dps.rebin_time(dt_new=n * 0.1)
+            assert new.time.size == new.dyn_ps.shape[1] == sum((b - a) // n for a, b in gti)
+            assert new.m == n
+            assert np.all(np.isfinite(new.dyn_ps))
+
+    def test_rebin_time_longer_than_data(self):
+        """If no stretch of data is long enough to fill a bin, the error says so."""
+        with pytest.raises(ValueError, match="No stretch of data"):
+            self._dps_with_gap().rebin_time(dt_new=51.0)
+
+    def test_rebin_by_n_intervals_does_not_change_original(self):
+        """Rebinning returns a new object, with an array of times, and leaves the
+        powers of the original object as they were."""
+        dps = self._dps_with_gap()
+        original = dps.dyn_ps.copy()
+        new = dps.rebin_by_n_intervals(8)
+        assert isinstance(new.time, np.ndarray)
+        assert np.array_equal(dps.dyn_ps, original)
+
+    @pytest.mark.parametrize("n", [3, 7, 8, 47])
+    def test_rebin_by_n_intervals_bins_do_not_overlap(self, n):
+        """Bins that combine data across a gap do not overlap with the others, so
+        that ``time - dt / 2`` and ``time + dt / 2`` can be used as edges in plots."""
+        new = self._dps_with_gap().rebin_by_n_intervals(n)
+        start, end = new.time - new.dt / 2, new.time + new.dt / 2
+        assert new.time.size == new.dyn_ps.shape[1] == 97 // n
+        assert np.all(start[1:] > end[:-1] - 1e-6)
 
     def test_shift_and_add(self):
         power_list = [[2, 5, 2, 2, 2], [1, 1, 5, 1, 1], [3, 3, 3, 5, 3]]

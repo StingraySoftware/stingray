@@ -85,6 +85,15 @@ def simple_events_from_lc(lc):
     return EventList(time=times, gti=lc.gti)
 
 
+def _check_events_not_empty(spectrum_name, *event_lists):
+    """Raise a ``ValueError`` if any of the event lists has no events."""
+    if any(events.time is None or np.size(events.time) == 0 for events in event_lists):
+        raise ValueError(
+            f"No usable segments were found to compute the {spectrum_name}: "
+            "the input data are empty or have zero counts."
+        )
+
+
 class EventList(StingrayTimeseries):
     """
     Basic class for event list data. Event lists generally correspond to individual events (e.g. photons)

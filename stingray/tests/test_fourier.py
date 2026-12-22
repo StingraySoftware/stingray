@@ -1,3 +1,4 @@
+import itertools
 import warnings
 import os
 
@@ -23,6 +24,7 @@ from stingray.fourier import get_rms_from_rms_norm_periodogram, get_rms_from_unn
 from stingray.fourier import check_powers_for_intrinsic_coherence
 from stingray.fourier import _ft_iterable_from_events, _ft_iterable_from_fluxes
 from stingray.fourier import cross_detector_coherence, _cross_coherence_score_variance
+from stingray.fourier import _best_track, _drift_from_peaks
 
 from stingray.utils import check_allclose_and_print, HAS_FINUFFT
 from astropy.modeling.models import Lorentz1D
@@ -339,6 +341,16 @@ class TestFourier(object):
         with pytest.warns(UserWarning) as record:
             error_on_averaged_cross_spectrum(4 + 1.0j, 2, 4, 29, 2, 2)
         assert np.any(["n_ave is below 30." in r.message.args[0] for r in record])
+
+    @pytest.mark.parametrize("n_ave, warns", [([30, 100], False), ([29, 100], True)])
+    def test_error_on_averaged_cross_spectrum_nave_array(self, n_ave, warns):
+        """The low ``n_ave`` warning appears only if at least one value is below 30."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            error_on_averaged_cross_spectrum(
+                np.array([4 + 1.0j, 4 + 1.0j]), 2, 4, np.array(n_ave), 2, 2
+            )
+        assert np.any(["n_ave is below 30." in str(r.message) for r in record]) == warns
 
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
@@ -1231,6 +1243,46 @@ def test_lags(phlag):
     assert np.isclose(measured_lag, phlag, atol=0.02, rtol=0.02)
 
 
+@pytest.mark.parametrize("method", ["fast", "slow"])
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("t_ref", [None, 50.0])
+def test_lsft_matches_dft(method, sign, t_ref):
+    """At unevenly sampled times, the Lomb-Scargle transform of a sum of sinusoids matches the
+    discrete Fourier transform referenced to ``t_ref`` (its complex conjugate for ``sign=1``)."""
+    rand = np.random.default_rng(3)
+    t = np.sort(rand.uniform(100, 300, 3000))
+    freqs = np.arange(1, 1000) / 200
+    y = 10 + np.cos(2 * np.pi * 0.7 * t - 0.4) + 0.5 * np.sin(2 * np.pi * 1.2 * t)
+    kwargs = {} if t_ref is None else {"t_ref": t_ref}
+    t0 = t[0] if t_ref is None else t_ref
+    y_ = y - y.mean()
+    dft = np.array([np.sum(y_ * np.exp(-2j * np.pi * f * (t - t0))) for f in freqs])
+    if sign == 1:
+        dft = np.conj(dft)
+    if method == "fast":
+        ft = lsft_fast(y, t, freqs, sign=sign, **kwargs)
+    else:
+        ft = lsft_slow(y, t, freqs, sign=sign, **kwargs)
+    for f in [0.7, 1.2]:
+        i = np.argmin(np.abs(freqs - f))
+        assert np.abs(ft[i] - dft[i]) < 0.05 * np.abs(dft[i])
+
+
+def test_lsft_fast_no_power_excess_near_nyquist():
+    """On evenly sampled white noise with a gap, the fast method gives the same mean power as the
+    slow one up to the Nyquist frequency, with no excess (the "wiggle") above half of it."""
+    rand = np.random.default_rng(0)
+    dt, length = 0.05, 200.0
+    t = np.arange(0, length, dt) + dt / 2
+    t = t[(t < 80) | (t > 110)]
+    y = rand.poisson(2, t.size).astype(float)
+    freqs = np.arange(1, int(0.5 / dt * length) + 1) / length
+    high = freqs >= 0.7 * 0.5 / dt
+    slow = np.abs(lsft_slow(y, t, freqs[high])) ** 2
+    fast = np.abs(lsft_fast(y, t, freqs)[high]) ** 2
+    assert np.abs(np.mean(fast - slow)) < 3e-5 * np.mean(slow)
+
+
 def test_lsft_slow_fast():
     np.random.seed(0)
     rand = np.random.default_rng(42)
@@ -1927,3 +1979,37 @@ def test_cross_detector_coherence_interval_coverage_grid():
     )
     assert np.all((cov > 0.61) & (cov < 0.80))
     assert np.mean(np.abs(cov - 0.68)) < 0.03
+
+
+@pytest.mark.parametrize("jump_penalty", [2.0, np.inf])
+def test_best_track_is_the_optimal_path(jump_penalty):
+    """The fast track search finds the same best total as trying every possible path, when
+    a move costs a quadratic penalty or, if that is cheaper, the penalty of a jump."""
+    rng = np.random.default_rng(5)
+    nbin, ntime = 7, 4
+    paths = np.array(list(itertools.product(range(nbin), repeat=ntime)))
+    for sigma in ([0.5, 0.5, 0.5], [0.8, 3.0, 1.0], [50.0, 50.0, 50.0]):
+        sigma = np.array(sigma)
+        score = rng.normal(0, 2, (nbin, ntime))
+
+        def total(path):
+            cost = np.minimum(0.5 * (np.diff(path, axis=-1) / sigma) ** 2, jump_penalty)
+            return score[path, np.arange(ntime)].sum(axis=-1) - cost.sum(axis=-1)
+
+        assert np.isclose(total(_best_track(score, sigma, jump_penalty)), total(paths).max())
+
+
+@pytest.mark.parametrize("step", [1.5, 8])
+def test_drift_from_peaks_when_most_peaks_are_noise(step):
+    """The typical move of a QPO is recovered, within a factor of two, even if only 30% of the
+    maxima belong to the QPO, and the others are noise peaks at random frequencies."""
+    rng = np.random.default_rng(8)
+    nbin, ntime = 200, 1000
+    walk = 100 + np.cumsum(rng.normal(0, step, ntime))
+    qpo = 180 - np.abs((walk - 20) % 320 - 160)  # fold the walk back into bins 20-180
+    is_qpo = rng.uniform(size=ntime) < 0.3
+    peaks = np.where(is_qpo, qpo, rng.integers(0, nbin, ntime)).astype(int)
+    power = np.zeros((nbin, ntime))
+    power[peaks, np.arange(ntime)] = 1
+    drift = _drift_from_peaks(power, np.ones(ntime - 1, dtype=bool))
+    assert step / 2 < drift < 2 * step

@@ -1,0 +1,1 @@
+Calculating a power spectrum, cross spectrum or bispectrum from light curves without any counts, or from empty event lists, now raises a clear ``ValueError``, instead of messages like ``'NoneType' object has no attribute 'meta'``.

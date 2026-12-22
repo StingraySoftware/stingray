@@ -59,6 +59,10 @@ We're especially interested in hearing from you:
 
 Even better: if you have code you'd be willing to contribute, please send a `pull request`_ or open an `issue`_.
 
+If you need Stingray for your research, your issues and pull requests are always welcome, however rough: we will do our best to help you get them into shape.
+Contributions from accounts that open many pull requests across unrelated projects get low priority, and we may close them without a review.
+See `how we prioritize contributions`_.
+
 Related Packages
 ----------------
 
@@ -105,3 +109,4 @@ The code is distributed under the MIT license; see `LICENSE.rst <LICENSE.rst>`_ 
 .. _Issues: https://www.github.com/stingraysoftware/stingray/issues
 .. _Issue: https://www.github.com/stingraysoftware/stingray/issues
 .. _pull request: https://github.com/StingraySoftware/stingray/pulls
+.. _how we prioritize contributions: https://github.com/StingraySoftware/stingray/blob/main/CONTRIBUTING.md#how-we-prioritize-contributions

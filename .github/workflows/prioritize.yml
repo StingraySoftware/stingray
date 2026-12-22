@@ -1,0 +1,84 @@
+name: Prioritize contributions
+
+# Adds the ``low-priority`` label, and a comment explaining why, to new issues
+# and pull requests from people who open many pull requests across unrelated
+# projects. See "How we prioritize contributions" in CONTRIBUTING.md.
+#
+# It looks at each issue or pull request once, when it is opened. If it makes a
+# mistake, just remove the label: it will not come back. It never closes
+# anything.
+#
+# Settings, in "Settings > Secrets and variables > Actions" on GitHub:
+#
+# - secret BULK_LIMITS, with the format ``prs=<n> days=<n> repos=<n>``: the
+#   author is a bulk contributor if, in the last ``days`` days, they opened at
+#   least ``prs`` pull requests in at least ``repos`` projects that are not
+#   their own. It is a secret so that nobody can stay just below the limits: do
+#   not write the numbers in the code, in issues or in pull requests. Without
+#   this secret, the bot does nothing.
+# - secret BULK_EXEMPT: user names that are never flagged, separated by spaces.
+#   Members of the organization are always exempt.
+# - variable BULK_BOT: the bot only acts if this is ``on``. Otherwise it writes
+#   in the log what it would have done.
+#
+# To check an existing issue or pull request, use the "Run workflow" button in
+# the Actions tab.
+#
+# Safety: ``pull_request_target`` runs with permission to write, even for pull
+# requests from forks. This is safe only because the job checks out our own main
+# branch, and never downloads or runs code from the pull request. Keep it so.
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Number of the issue or pull request to check
+        required: true
+        type: number
+  # Only to test changes to the bot itself
+  pull_request:
+    paths:
+      - .github/scripts/**
+      - .github/workflows/prioritize.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test the bot
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts
+
+  prioritize:
+    name: Set priority
+    if: github.event_name != 'pull_request' && github.repository == 'StingraySoftware/stingray'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out our own main branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check the author
+        run: python3 .github/scripts/flag_bulk_author.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.number || github.event.issue.number || github.event.pull_request.number }}
+          BULK_LIMITS: ${{ secrets.BULK_LIMITS }}
+          BULK_EXEMPT: ${{ secrets.BULK_EXEMPT }}
+          BULK_BOT: ${{ vars.BULK_BOT }}

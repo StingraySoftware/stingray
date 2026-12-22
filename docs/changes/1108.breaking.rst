@@ -1,0 +1,1 @@
+``LombScargleCrossspectrum.phase_lag()`` and ``time_lag()`` return the lag and its error, like ``AveragedCrossspectrum``; the error is meaningful after rebinning, and equals half a period where the lag is unconstrained.

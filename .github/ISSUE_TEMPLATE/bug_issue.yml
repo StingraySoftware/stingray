@@ -2,7 +2,6 @@ name: Report a Bug
 description: State the bug affecting Stingray.
 labels: 
   - bug
-  - help wanted
 
 body:
   - type: markdown
@@ -45,6 +44,11 @@ body:
         "# Paste your traceback here."
     validations:
       required: true
+  - type: textarea
+    attributes:
+      label: What do you need Stingray for in your research?
+      description: >
+        Optional. One sentence is enough. It helps us decide what to look at first.
   - type: markdown
     attributes:
       value: >

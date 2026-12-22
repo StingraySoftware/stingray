@@ -430,6 +430,7 @@ class TestLightcurve(object):
         start, stop, res = lc.analyze_segments(func, 2)
         assert start[0] == 0.5
         assert np.allclose(start + lc.dt / 2, res)
+        assert np.allclose(stop - start, 2)
 
     def test_bin_edges(self):
         bin_lo = [0.5, 1.5, 2.5, 3.5]
@@ -1404,6 +1405,59 @@ class TestLightcurve(object):
             lc_empty = Lightcurve(time=[], counts=[], dt=1.0)
         assert lc_empty.split(min_gap=1.0) == []
 
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            lambda lc: lc,
+            lambda lc: lc[20:48],
+            lambda lc: lc.truncate(10),
+            lambda lc: lc.apply_mask(lc.time >= 20),
+            lambda lc: lc.apply_gtis(inplace=False),
+            lambda lc: lc.shift(100),
+            lambda lc: lc.sort(reverse=True),
+            lambda lc: lc.concatenate(lc.shift(100)).shift(1),
+        ],
+        ids=["create", "slice", "truncate", "mask", "gtis", "shift", "reverse", "concatenate"],
+    )
+    @pytest.mark.filterwarnings("ignore:Attribute .* is different in the time series")
+    def test_tstart_tseg_follow_time_bins(self, operation):
+        """``tstart`` and ``tseg`` always describe the current time bins, not the GTIs (#910)."""
+        gti = [[24.5, 29.5], [39.5, 44.5]]
+        lc = operation(Lightcurve(np.arange(50.0), np.ones(50), gti=gti, dt=1, skip_checks=True))
+        assert lc.tstart == lc.time.min() - 0.5
+        assert lc.tseg == lc.time.max() - lc.time.min() + 1
+
+    def test_tstart_tseg_follow_new_time_array(self):
+        """Assigning a new time array updates ``tstart``, which cannot be set by hand."""
+        lc = Lightcurve(self.times, self.counts, dt=1)
+        lc.time = lc.time + 100
+        assert lc.tstart == 100.5
+        with pytest.raises(AttributeError):
+            lc.tstart = 0
+
+    def test_tstart_tseg_empty_lightcurve(self):
+        """An empty light curve has no start time and no duration."""
+        lc = Lightcurve()
+        assert lc.tstart is None
+        assert lc.tseg is None
+
+    def test_tstart_tseg_are_printed(self):
+        """``print(lc)`` still shows ``tstart`` and ``tseg``."""
+        text = str(Lightcurve(self.times, self.counts, dt=1))
+        assert "tstart " in text
+        assert "tseg " in text
+
+    @pytest.mark.parametrize("package", ["pandas", "xarray"])
+    def test_tstart_tseg_from_old_objects_are_ignored(self, package):
+        """Objects exported by Stingray < 3 contain ``tstart`` and ``tseg``; they are still read."""
+        pytest.importorskip(package)
+        lc = Lightcurve(self.times, self.counts, dt=1)
+        exported = getattr(lc, f"to_{package}")()
+        exported.attrs.update({"tstart": -1000.0, "tseg": 1.0})
+        back = getattr(Lightcurve, f"from_{package}")(exported)
+        assert back.tstart == lc.tstart
+        assert back.tseg == lc.tseg
+
     def test_shift(self):
         times = [1, 2, 3, 4, 5, 6, 7, 8]
         counts = [1, 1, 1, 1, 2, 3, 3, 2]
@@ -1948,6 +2002,16 @@ class TestArraydt(object):
             ]
         )
 
+    def test_tstart_tseg_when_dt_is_array(self):
+        """After truncation, ``tstart`` and ``tseg`` use the widths of the remaining bins."""
+        with pytest.warns(UserWarning, match="Some functionalities of Stingray Lightcurve"):
+            lc = Lightcurve(
+                [1, 3, 6, 10], [1, 1, 1, 1], dt=np.array([1, 2, 4, 4]), skip_checks=True
+            )
+        lc = lc.truncate(1)
+        assert lc.tstart == 2
+        assert lc.tseg == 10
+
     def test_truncate_by_index_when_dt_is_array(self):
         """
         Checks if `truncate_by_index()` works if `dt` is an array.
@@ -1972,7 +2036,8 @@ class TestArraydt(object):
         assert np.allclose(lc1.bg_counts, np.array([0, 0, 1]))
         assert np.allclose(lc1.bg_ratio, np.array([1, 0.5, 1]))
         assert np.allclose(lc1.frac_exp, np.array([1, 1, 1]))
-        np.testing.assert_almost_equal(lc1.gti[0][0], 2.5)
+        # The first bin left is centered on 3 and is 2 s wide
+        np.testing.assert_almost_equal(lc1.gti[0][0], 2)
         assert lc1.mjdref == lc.mjdref
 
         lc2 = lc.truncate(stop=2)
@@ -1982,8 +2047,54 @@ class TestArraydt(object):
         assert np.allclose(lc2.bg_counts, np.array([1, 0]))
         assert np.allclose(lc2.bg_ratio, np.array([1, 1]))
         assert np.allclose(lc2.frac_exp, np.array([1, 1]))
-        np.testing.assert_almost_equal(lc2.gti[-1][-1], 4.5)
+        # The last bin left is centered on 3 and is 2 s wide
+        np.testing.assert_almost_equal(lc2.gti[-1][-1], 4)
         assert lc2.mjdref == lc.mjdref
+
+    def _uneven_lc(self, gti=None):
+        """Light curve with contiguous bins of different widths."""
+        edges = np.array([0, 1, 4, 7, 12, 13, 16.0])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            return Lightcurve(
+                (edges[1:] + edges[:-1]) / 2,
+                np.arange(6) + 1,
+                dt=np.diff(edges),
+                gti=gti,
+                skip_checks=True,
+            )
+
+    @pytest.mark.filterwarnings("ignore:Some functionalities of Stingray Lightcurve")
+    @pytest.mark.parametrize(
+        "operation, expected",
+        [
+            (lambda lc: lc.truncate(1, 4), [[1, 12]]),
+            (lambda lc: lc[1:4], [[1, 12]]),
+            (lambda lc: lc[1:6:2], [[1, 4], [7, 12], [13, 16]]),
+        ],
+        ids=["truncate", "slice", "slice with step"],
+    )
+    def test_gtis_are_at_bin_edges_when_dt_is_array(self, operation, expected):
+        """GTIs start and stop half a bin from the outer bin centers, using those bins' widths."""
+        lc = operation(self._uneven_lc())
+        assert np.array_equal(lc.gti, expected)
+        assert np.size(lc.dt) == lc.n
+        assert np.all(lc.mask)
+
+    @pytest.mark.filterwarnings("ignore:Some functionalities of Stingray Lightcurve")
+    def test_split_when_dt_is_array_keeps_all_bins(self):
+        """Splitting by GTI or at gaps loses no bins when the bins have different widths."""
+        lc0, lc1 = self._uneven_lc(gti=[[0, 4], [12, 16]]).split_by_gti(min_points=1)
+        assert np.array_equal(lc0.counts, [1, 2])
+        assert np.array_equal(lc1.counts, [5, 6])
+
+        lc = self._uneven_lc()
+        lc = lc.apply_mask(np.arange(lc.n) != 2)
+        lc0, lc1 = lc.split(3.5)
+        assert np.array_equal(lc0.counts, [1, 2])
+        assert np.array_equal(lc0.gti, [[0, 4]])
+        assert np.array_equal(lc1.counts, [4, 5, 6])
+        assert np.array_equal(lc1.gti, [[7, 16]])
 
     def test_split_has_correct_data_points_when_dt_is_array(self):
         """
@@ -2035,7 +2146,7 @@ class TestArraydt(object):
         bg_counts = np.array([0, 0, 0, 1, 0, 1, 2, 0])
         bg_ratio = np.array([0.1, 0.1, 0.1, 0.2, 0.1, 0.2, 0.2, 0.1])
         frac_exp = np.array([1, 0.5, 1, 1, 1, 0.5, 0.5, 1])
-        gti = np.array([[0.5, 5.5], [7.5, 10.5]])
+        gti = np.array([[0.5, 6], [7.5, 11]])
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
@@ -2056,8 +2167,8 @@ class TestArraydt(object):
         assert np.allclose(lc1.time, [8, 10])
         assert np.allclose(lc0.counts, [1, 1, 1, 1])
         assert np.allclose(lc1.counts, [3, 3])
-        assert np.allclose(lc0.gti, [[0.5, 5.5]])
-        assert np.allclose(lc1.gti, [[7.5, 10.5]])
+        assert np.allclose(lc0.gti, [[0.5, 6]])
+        assert np.allclose(lc1.gti, [[7.5, 11]])
         assert np.allclose(lc0.bg_counts, [0, 0, 0, 1])
         assert np.allclose(lc1.bg_counts, [1, 2])
         assert np.allclose(lc0.bg_ratio, [0.1, 0.1, 0.1, 0.2])

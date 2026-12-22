@@ -1670,9 +1670,7 @@ def error_on_averaged_cross_spectrum(
         Error on the modulus of the cross spectrum
 
     """
-    if (not isinstance(n_ave, Iterable) and n_ave < 30) or (
-        isinstance(n_ave, Iterable) and np.any(n_ave) < 30
-    ):
+    if np.any(np.asarray(n_ave) < 30):
         warnings.warn(
             "n_ave is below 30. Please note that the error bars "
             "on the quantities derived from the cross spectrum "
@@ -2192,6 +2190,338 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
         final_powers = final_powers / rebin
 
     return final_freqs, final_powers, count
+
+
+def _smooth_along_frequency(power, smooth_bins):
+    """Boxcar-average a (frequency, time) array along frequency, ignoring NaNs.
+
+    Near the band edges, and next to NaNs, fewer bins enter the average, so its
+    noise scatters more. The returned ``weight`` (the square root of the fraction
+    of the boxcar that had data) makes up for this: multiplying deviations from
+    the typical level by ``weight`` gives them the same noise scatter everywhere,
+    so that noise peaks do not gather at the edges.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    smooth_bins : int or None
+        Width of the boxcar, in bins. ``None`` or values below 2 do nothing.
+
+    Returns
+    -------
+    smoothed : np.array
+        The smoothed powers. A bin with no finite value in its window is NaN.
+    weight : np.array
+        The square root of the fraction of each window that had data.
+    """
+    if smooth_bins is None or int(smooth_bins) < 2:
+        return power, np.ones_like(power)
+    from scipy.ndimage import uniform_filter1d
+
+    width = int(smooth_bins)
+
+    def boxcar(array):
+        smooth = uniform_filter1d(array, width, axis=0, mode="constant")
+        if width % 2 == 0:
+            # An even window is half a bin off center: average it with its mirror image
+            mirror = uniform_filter1d(array, width, axis=0, mode="constant", origin=-1)
+            smooth = 0.5 * (smooth + mirror)
+        return smooth
+
+    good = np.isfinite(power)
+    total = boxcar(np.where(good, power, 0.0))
+    fraction = boxcar(good.astype(float))
+    # A threshold well below 1/width avoids rounding residuals of empty windows
+    has_data = fraction > 0.25 / width
+    with np.errstate(invalid="ignore", divide="ignore"):
+        smoothed = np.where(has_data, total / fraction, np.nan)
+    return smoothed, np.sqrt(np.where(has_data, fraction, 0.0))
+
+
+def _parabolic_peak(power, idx):
+    """Refine the peak index of each column of ``power`` to a fraction of a bin.
+
+    A parabola is drawn through the peak bin and its two neighbours, and its
+    vertex is returned. Positions that are not a local maximum, at the edges, or
+    next to non-finite values are returned unchanged, so that the refinement never
+    moves a position by more than half a bin.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    idx : np.array of int
+        Index of the peak in each column.
+
+    Returns
+    -------
+    refined : np.array of float
+        The refined peak positions, in bins.
+    """
+    idx = np.asarray(idx)
+    nbin = power.shape[0]
+    cols = np.arange(power.shape[1])
+    left = power[np.clip(idx - 1, 0, nbin - 1), cols]
+    mid = power[idx, cols]
+    right = power[np.clip(idx + 1, 0, nbin - 1), cols]
+    curvature = left - 2 * mid + right
+    ok = (idx > 0) & (idx < nbin - 1) & np.isfinite(left + mid + right)
+    ok &= (mid >= left) & (mid >= right) & (curvature < 0)
+    refined = idx.astype(float)
+    refined[ok] += 0.5 * (left - right)[ok] / curvature[ok]
+    return refined
+
+
+def _standardize_over_time(power, center=None):
+    """Remove the continuum from a (frequency, time) array of powers.
+
+    At each frequency, ``center`` (by default the median over time) is
+    subtracted, and the result is divided by its robust scatter over time
+    (1.4826 times the median absolute deviation). Unlike a division by the
+    continuum, this works for any normalization and for powers that scatter
+    around zero, like the real part of a cross spectrum.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+
+    Other Parameters
+    ----------------
+    center : np.array, optional
+        Continuum model, with the shape of ``power`` or with one value per frequency.
+
+    Returns
+    -------
+    standardized : np.array
+        The powers in units of the noise scatter at each frequency.
+    """
+    with warnings.catch_warnings():
+        # All-NaN frequencies are left as NaN
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        if center is None:
+            center = np.nanmedian(power, axis=1, keepdims=True)
+        elif np.ndim(center) == 1:
+            center = np.asarray(center)[:, None]
+        residual = power - center
+        scatter = 1.4826 * np.nanmedian(np.abs(residual), axis=1, keepdims=True)
+    scatter = np.where(np.isfinite(scatter) & (scatter > 0), scatter, 1.0)
+    return residual / scatter
+
+
+def _peak_scores(power):
+    """Express each column of ``power`` in units of its own noise scatter.
+
+    The median is subtracted and the result divided by the scatter, estimated
+    from the median absolute deviation so that a narrow peak does not inflate it.
+    NaNs get a score of 0 (no evidence either way).
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+
+    Returns
+    -------
+    score : np.array
+        The scores, same shape as ``power``.
+    """
+    with warnings.catch_warnings():
+        # All-NaN columns are expected (e.g. bad segments); they get score 0 below
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        median = np.nanmedian(power, axis=0)
+        scatter = 1.4826 * np.nanmedian(np.abs(power - median), axis=0)
+    scatter = np.where(np.isfinite(scatter) & (scatter > 0), scatter, 1.0)
+    score = (power - median) / scatter
+    return np.where(np.isfinite(score), score, 0.0)
+
+
+def _drift_from_peaks(power, contiguous, n_iter=100):
+    """Estimate how far a peak typically moves between consecutive columns.
+
+    The per-column maxima are found, and their moves between columns that are
+    contiguous in time are modelled as a mix of two populations: a Gaussian
+    "core", from a feature (e.g. a QPO) that moves little, and a "background"
+    of moves between unrelated noise peaks, which follows the triangular
+    distribution of the difference of two random positions in the band. The
+    two are separated by expectation-maximization (alternately giving each move
+    a probability of belonging to the core, and refitting the core with these
+    weights). Unlike a median-based scatter, this keeps working when most
+    maxima are noise.
+
+    Parameters
+    ----------
+    power : np.array
+        Powers, with frequency along the first axis.
+    contiguous : np.array of bool
+        For each pair of consecutive columns, whether they are adjacent in time.
+
+    Other Parameters
+    ----------------
+    n_iter : int, default 100
+        Number of expectation-maximization iterations.
+
+    Returns
+    -------
+    drift : float
+        The standard deviation of the core, in bins; at least 1.
+    """
+    finite = np.isfinite(power)
+    has_data = np.any(finite, axis=0)
+    peaks = np.argmax(np.where(finite, power, -np.inf), axis=0)
+    good = contiguous & has_data[1:] & has_data[:-1]
+    moves = np.diff(peaks)[good].astype(float)
+    if moves.size < 3:
+        return 1.0
+    nbin = power.shape[0]
+    background = np.clip(nbin - np.abs(moves), 0.5, None) / nbin**2
+
+    def likelihood_terms(mean, sigma, frac_bkg):
+        core = np.exp(-0.5 * ((moves - mean) / sigma) ** 2) / (np.sqrt(2 * np.pi) * sigma)
+        return (1 - frac_bkg) * core, frac_bkg * background
+
+    # With many noise peaks, the fit can get stuck in a wrong solution, with a very wide
+    # core: start from several widths and keep the solution with the highest likelihood
+    best_drift, best_likelihood = float(nbin), -np.inf
+    for sigma in 2.0 ** np.arange(max(np.log2(nbin / 3), 1)):
+        mean, frac_bkg = 0.0, 0.5
+        for _ in range(n_iter):
+            core, bkg = likelihood_terms(mean, sigma, frac_bkg)
+            weight = core / (core + bkg)
+            total = weight.sum()
+            if total < 1e-3:
+                break  # No core at all: moves are all noise
+            mean = np.sum(weight * moves) / total
+            sigma = max(np.sqrt(np.sum(weight * (moves - mean) ** 2) / total), 1.0)
+            frac_bkg = np.clip(1 - total / moves.size, 1e-6, 1 - 1e-6)
+        else:
+            likelihood = np.sum(np.log(np.add(*likelihood_terms(mean, sigma, frac_bkg))))
+            if likelihood > best_likelihood:
+                best_drift, best_likelihood = sigma, likelihood
+    return best_drift
+
+
+def _track_gain(score, path, sigma, n_null=3, seed=0):
+    """Compare the score collected by a track with that of tracks through scrambled data.
+
+    Each column of ``score`` is rolled along frequency by a random offset, so that no
+    continuous track exists, and the best track through it is found without jumps
+    (with jumps it would just collect a strong feature, wherever the roll put it).
+    The gain is the median score along ``path`` minus the average of the same quantity
+    along these null tracks: in pure noise it is close to zero.
+
+    Parameters
+    ----------
+    score : np.array
+        Scores (no NaNs), with frequency along the first axis.
+    path : np.array of int
+        The frequency index of the track in each column.
+    sigma : np.array
+        Typical move, in bins, between each pair of consecutive columns.
+
+    Other Parameters
+    ----------------
+    n_null : int
+        Number of scrambled copies.
+    seed : int
+        Seed of the random offsets, so that the result is reproducible.
+
+    Returns
+    -------
+    gain : float
+        The excess median score of the track over the null tracks.
+    null_scatter : float
+        The standard deviation of the median score along the null tracks.
+    """
+    rng = np.random.default_rng(seed)
+    nbin, ntime = score.shape
+    cols = np.arange(ntime)
+    null = []
+    for _ in range(n_null):
+        shift = rng.integers(0, nbin, ntime)
+        rolled = score[(np.arange(nbin)[:, None] - shift) % nbin, cols]
+        null.append(np.median(rolled[_best_track(rolled, sigma, np.inf), cols]))
+    return np.median(score[path, cols]) - np.mean(null), np.std(null)
+
+
+@njit()
+def _best_quadratic_move(total, curvature, best_from):
+    """For each bin ``j``, find the ``k`` maximizing ``total[k] - curvature * (k - j)**2``.
+
+    Seen as a function of ``j``, each ``k`` is a parabola with the same width. Only the
+    parabolas on the upper envelope can win, and they are found in a single pass
+    (Felzenszwalb & Huttenlocher 2012, Theory of Computing 8, 415), so that the time
+    does not depend on ``curvature``. The result is written to ``best_from``.
+    """
+    nbin = total.size
+    peak = np.zeros(nbin, dtype=np.int64)  # centers of the parabolas on the envelope
+    start = np.empty(nbin)  # position from which each of them is the highest
+    last = 0
+    start[0] = -np.inf
+    for k in range(1, nbin):
+        while True:
+            p = peak[last]
+            cross = 0.5 * (k + p) + (total[p] - total[k]) / (2 * curvature * (k - p))
+            if cross > start[last]:
+                break
+            last -= 1
+        last += 1
+        peak[last] = k
+        start[last] = cross
+    i = 0
+    for j in range(nbin):
+        while i < last and start[i + 1] < j:
+            i += 1
+        best_from[j] = peak[i]
+
+
+@njit()
+def _best_track(score, sigma, jump_penalty):
+    """Find the path through a (frequency, time) score image with the highest total.
+
+    This is the Viterbi algorithm (dynamic programming). Moving by ``d`` bins
+    between columns ``i - 1`` and ``i`` costs ``0.5 * (d / sigma[i - 1])**2``, or
+    ``jump_penalty`` if this is cheaper.
+
+    Parameters
+    ----------
+    score : np.array
+        Scores, with frequency along the first axis.
+    sigma : np.array
+        Typical move, in bins, between each pair of consecutive columns.
+    jump_penalty : float
+        Cost of a jump, in the units of ``score``.
+
+    Returns
+    -------
+    path : np.array of int
+        The frequency index of the best path in each column.
+    """
+    nbin, ntime = score.shape
+    back = np.zeros((nbin, ntime), dtype=np.int32)
+    total = score[:, 0].copy()
+    new_total = np.empty(nbin)
+    best_from = np.empty(nbin, dtype=np.int64)
+    for i in range(1, ntime):
+        curvature = 0.5 / sigma[i - 1] ** 2
+        _best_quadratic_move(total, curvature, best_from)
+        jump_from = np.argmax(total)
+        jump_value = total[jump_from] - jump_penalty
+        for j in range(nbin):
+            k = best_from[j]
+            value = total[k] - curvature * (k - j) ** 2
+            if value < jump_value:
+                value = jump_value
+                k = jump_from
+            new_total[j] = value + score[j, i]
+            back[j, i] = k
+        total[:] = new_total
+    path = np.empty(ntime, dtype=np.int64)
+    path[-1] = np.argmax(total)
+    for i in range(ntime - 1, 0, -1):
+        path[i - 1] = back[path[i], i]
+    return path
 
 
 def avg_pds_from_iterable(
@@ -4284,6 +4614,7 @@ def lsft_fast(
     freqs: npt.ArrayLike,
     sign: Optional[int] = 1,
     oversampling: Optional[int] = 10,
+    t_ref: Optional[float] = None,
 ) -> npt.NDArray:
     """
     Calculates the Lomb-Scargle Fourier transform of a light curve.
@@ -4309,6 +4640,10 @@ def lsft_fast(
     oversampling : float, optional, default: 10
         Interpolation Oversampling Factor
 
+    t_ref : float, optional, default: ``t[0]``
+        Reference time of the phases. Use the same value for light curves that will be
+        cross-correlated, so that their phases can be compared.
+
     Returns
     -------
     ft_res : numpy.ndarray
@@ -4327,15 +4662,27 @@ def lsft_fast(
     ft_real = ft_imag = np.zeros((num_ww))
     f0, df, N = freqs[0], freqs[1] - freqs[0], len(freqs)
 
+    # The trig sums spread each point over Mfft grid points before the FFT. Astropy's default,
+    # Mfft=4, overestimates the power by ~0.1% close to the Nyquist frequency; Mfft=8 brings
+    # this below 1e-5 at about the same speed.
+    Mfft = 8
+
     # Sum (y_i * cos(wt - wtau))
-    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling)
+    Sh, Ch = trig_sum(t, y_, df, N, f0, oversampling=oversampling, Mfft=Mfft)
 
     # Angular Frequency
     w = freqs * 2 * np.pi
 
     # Summation of cos(2wt) and sin(2wt)
     ssum, csum = trig_sum(
-        t, np.ones_like(y_) / len(y_), df, N, f0, freq_factor=2, oversampling=oversampling
+        t,
+        np.ones_like(y_) / len(y_),
+        df,
+        N,
+        f0,
+        freq_factor=2,
+        oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     S2, C2 = trig_sum(
@@ -4346,6 +4693,7 @@ def lsft_fast(
         f0,
         freq_factor=2,
         oversampling=oversampling,
+        Mfft=Mfft,
     )
 
     wtau = 0.5 * np.arctan2(ssum, csum)
@@ -4410,9 +4758,13 @@ def lsft_fast(
     ft_real[freqs == 0] = sum_xx / np.sqrt(num_xt)
     ft_imag[freqs == 0] = 0
 
-    phase = wtau - w * t[0]
+    if t_ref is None:
+        t_ref = t[0]
+    # The sums above are phased to t - tau; rotate them back to t - t_ref. The direction of
+    # the rotation follows the sign of the transform.
+    phase = np.sign(sign) * (wtau - w * t_ref)
 
-    ft_res = np.complex128(ft_real + (1j * ft_imag)) * np.exp(-1j * phase)
+    ft_res = np.complex128(ft_real + (1j * ft_imag)) * np.exp(1j * phase)
 
     return ft_res
 
@@ -4422,6 +4774,7 @@ def lsft_slow(
     t: npt.ArrayLike,
     freqs: npt.ArrayLike,
     sign: Optional[int] = 1,
+    t_ref: Optional[float] = None,
 ) -> npt.NDArray:
     """
     Calculates the Lomb-Scargle Fourier transform of a light curve.
@@ -4444,6 +4797,10 @@ def lsft_slow(
     sign : int, optional, default: 1
         The sign of the fourier transform. 1 implies positive sign and -1 implies negative sign.
 
+    t_ref : float, optional, default: ``t[0]``
+        Reference time of the phases. Use the same value for light curves that will be
+        cross-correlated, so that their phases can be compared.
+
     Returns
     -------
     ft_res : numpy.ndarray
@@ -4456,6 +4813,8 @@ def lsft_slow(
     ft_imag = np.zeros_like(freqs)
     ft_res = np.zeros_like(freqs, dtype=np.complex128)
 
+    if t_ref is None:
+        t_ref = t[0]
     num_y = y_.shape[0]
     num_freqs = freqs.shape[0]
     sum_y = np.sum(y_)
@@ -4495,9 +4854,10 @@ def lsft_slow(
             ft_real = const1 * sumr / np.sqrt(scos2)
             ft_imag = const2 * sumi / np.sqrt(ssin2)
 
-            phase_this = wtau - wrun * t[0]
+            # Rotate from t - tau back to t - t_ref, as in lsft_fast
+            phase_this = np.sign(sign) * (wtau - wrun * t_ref)
 
-        ft_res[i] = np.complex128(ft_real + (1j * ft_imag)) * np.exp(-1j * phase_this)
+        ft_res[i] = np.complex128(ft_real + (1j * ft_imag)) * np.exp(1j * phase_this)
     return ft_res
 
 
