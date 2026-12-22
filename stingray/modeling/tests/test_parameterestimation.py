@@ -193,6 +193,29 @@ class TestParameterEstimation(object):
     #                                   burnin=50, print_results=True, plot=True,
     #                                   pool=True)
 
+    @pytest.mark.skipif("not can_sample")
+    def test_walkers_stay_inside_the_prior(self):
+        """When the best fit is close to the edge of the prior, many walkers are drawn outside.
+        None of the final samples can be there, where the posterior probability is zero."""
+        rng = np.random.default_rng(12)
+        power = 2.0 * rng.exponential(size=100)
+        priors = {"amplitude": lambda a: scipy.stats.uniform(2.0, 3.0).pdf(a)}
+        lpost = PSDPosterior(np.arange(1, 101), power, models.Const1D(2.0), priors=priors, m=1)
+
+        np.random.seed(12)
+        res = ParameterEstimation().sample(
+            lpost, [2.05], cov=[[0.04]], nwalkers=30, niter=50, burnin=50, print_results=False
+        )
+        assert np.all((res.samples >= 2.0) & (res.samples <= 5.0))
+
+    @pytest.mark.skipif("not can_sample")
+    def test_sampling_fails_if_all_walkers_are_outside_the_prior(self):
+        """Starting far from the region allowed by the prior gives a clear error."""
+        priors = {"amplitude": lambda a: scipy.stats.uniform(2.0, 3.0).pdf(a)}
+        lpost = PSDPosterior(np.arange(1, 11), np.ones(10), models.Const1D(), priors=priors, m=1)
+        with pytest.raises(ValueError, match="outside the prior"):
+            ParameterEstimation().sample(lpost, [100.0], cov=[[0.01]], nwalkers=10, niter=5)
+
     @pytest.mark.skipif("can_sample")
     def test_sample_raises_error_without_emcee(self):
         pe = ParameterEstimation()
