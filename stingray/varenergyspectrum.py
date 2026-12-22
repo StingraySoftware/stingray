@@ -304,32 +304,44 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         self.spectrum = np.zeros(len(self.energy_intervals), dtype=dtype) + np.nan
         self.spectrum_error = np.zeros_like(self.spectrum, dtype=dtype) + np.nan
 
-    def _get_times_from_energy_range(self, events, erange, use_pi=False):
+    def _get_times_from_energy_range(self, events, erange):
         """Get event times from the wanted energy range.
 
         Parameters
         ----------
         events : :class:`~stingray.events.EventList`
             Input event list
-        erange : [e0, e1]
-            Energy range in keV
-
-        Other parameters
-        ----------------
-        use_pi : bool, default False
-            Use the PI channel instead of energies
+        erange : [e0, e1] or [[e0, e1], [e2, e3], ...]
+            Energy range(s) in keV, or PI channel range(s) if ``self.use_pi`` is True
 
         Returns
         -------
         out_ev : :class:`~stingray.events.EventList`
             The filtered event list.
         """
-        if use_pi:
-            energies = events.pi
-        else:
-            energies = events.energy
-        mask = (energies >= erange[0]) & (energies < erange[1])
-        return events.time[mask]
+        return events.time[self._get_energy_mask(events, erange)]
+
+    def _get_energy_mask(self, events, erange):
+        """Select the events in one or more energy (or PI channel) ranges."""
+        energies = events.pi if self.use_pi else events.energy
+        mask = np.zeros(len(energies), dtype=bool)
+        for emin, emax in np.atleast_2d(erange):
+            mask |= (energies >= emin) & (energies < emax)
+        return mask
+
+    def _get_shared_count_rate(self, erange):
+        """Count rate of the photons that are both in the subject and in the reference band.
+
+        The Poisson noise of these photons is the same in the two bands, so that it does
+        not average out in the cross spectrum.
+        """
+        if not self.same_events:
+            return 0.0
+        mask = self._get_energy_mask(self.events1, erange)
+        mask &= self._get_energy_mask(self.events1, self.ref_band)
+        if not np.any(mask):
+            return 0.0
+        return get_average_ctrate(self.events1.time[mask], self.gti, self.segment_size)
 
     def _get_good_frequency_bins(self, freq=None):
         """Get frequency mask corresponding to the wanted frequency interval
@@ -468,19 +480,34 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             return False
         return True
 
+    @property
+    def _is_integrated_over_bins(self):
+        """Whether the values are totals in each energy bin, like counts or absolute rms."""
+        return getattr(self, "norm", "frac") != "frac"
+
     def save_as_xspec(self, outroot, header_keywords=None):
-        """Save the cross spectrum in a format that can be read by XSPEC.
+        """Save the spectrum in a format that can be read by XSPEC.
 
-        For power spectra (``self.type == "powerspectrum"``), the method will
-        produce three files using ``outroot`` as the base name:
+        XSPEC works with the total in each energy bin. Counts, and rms and covariance
+        in absolute units, are already totals and are saved unchanged. Fractional
+        quantities and lags are multiplied by the bin width: XSPEC divides by it when
+        plotting, so that the plot shows the original values.
 
-        * ``outroot.txt``: a plain-text file containing the frequency, power,
-          and error columns used as input to XSPEC.
+        The response file is flat: it contains no effective area or energy resolution.
+        This is a good approximation for fractional quantities and lags, where the
+        effective area cancels out. For counts and absolute units, it means that a fit
+        describes the *detected* counts, not the spectrum emitted by the source.
+
+        For real-valued spectra, the method will produce three files using
+        ``outroot`` as the base name:
+
+        * ``outroot.txt``: a plain-text file containing the energy edges, the
+          spectrum and its error, used as input to create the XSPEC files.
         * ``outroot.pha``: the spectral file.
         * ``outroot.rsp``: the corresponding response file.
 
-        For non-powerspectrum cross spectra, the method will produce six files,
-        corresponding to the real and imaginary parts of the cross spectrum:
+        For complex spectra, the method will produce six files, corresponding to the
+        real and imaginary parts of the spectrum:
 
         * ``outroot_real.txt``, ``outroot_real.pha``, ``outroot_real.rsp`` for
           the real part.
@@ -496,9 +523,6 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         Raises
         ------
-        ValueError
-            If the object has no ``df`` attribute or ``power_err`` attribute, or
-            if either of them is ``None``.
         RuntimeError
             If the underlying XSPEC/HEASOFT tools needed to create the XSPEC
             files are not available. This is raised by :func:`stingray.io.save_as_xspec`.
@@ -509,6 +533,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         energies = np.sum(eints, axis=1) / 2
         de = np.diff(eints, axis=1).flatten()
 
+        spectrum, spectrum_error = self.spectrum, self.spectrum_error
+        if self._is_integrated_over_bins:
+            # `stingray.io.save_as_xspec` expects densities, and multiplies them by the bin width
+            spectrum, spectrum_error = spectrum / de, spectrum_error / de
+            warnings.warn(
+                "Counts and absolute-norm spectra are saved with a flat response, without the "
+                "effective area and energy resolution of the instrument. Fits in XSPEC will "
+                "describe the detected counts, not the spectrum of the source."
+            )
+
         simon(
             "The XSPEC-compatible files created by the mission pipelines often include "
             "corrections that we cannot reproduce here. When comparing or simultaneously "
@@ -517,12 +551,12 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             "necessary keywords using the `header_keywords` keyword argument if needed. "
         )
 
-        if "complex" not in str(self.spectrum.dtype):
+        if "complex" not in str(spectrum.dtype):
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum,
-                self.spectrum_error,
+                spectrum,
+                spectrum_error,
                 outroot,
                 header_keywords=header_keywords,
             )
@@ -530,16 +564,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum.real,
-                self.spectrum_error.real,
+                spectrum.real,
+                spectrum_error.real,
                 outroot + "_real",
                 header_keywords=header_keywords,
             )
             save_as_xspec(
                 energies,
                 de,
-                self.spectrum.imag,
-                self.spectrum_error.imag,
+                spectrum.imag,
+                spectrum_error.imag,
                 outroot + "_imag",
                 header_keywords=header_keywords,
             )
@@ -644,20 +678,32 @@ class RmsSpectrum(VarEnergySpectrum):
             # and Poisson noise level.
             sub_events = self._get_times_from_energy_range(self.events1, eint)
             countrate_sub = get_average_ctrate(sub_events, self.gti, self.segment_size)
-            sub_power_noise = poisson_level(norm="abs", meanrate=countrate_sub)
             if not self.check_phot_per_segment(countrate_sub * self.segment_size, eint):
                 continue
+
+            # Calculate the PDS
+            results = avg_pds_from_timeseries(
+                sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
+            )
+            if results is None:
+                continue
+            mean_sub_power = np.mean(results["power"][good])
 
             # If we provided the `events2` array, calculate the rms from the
             # cospectrum, otherwise from the PDS
             if not self.same_events:
                 # Extract events from the subject band in the other array, and
-                # calculate the count rate and Poisson noise level.
+                # calculate the count rate and the PDS.
                 sub_events2 = self._get_times_from_energy_range(self.events2, eint)
                 countrate_sub2 = get_average_ctrate(sub_events2, self.gti, self.segment_size)
-                sub2_power_noise = poisson_level(norm="abs", meanrate=countrate_sub2)
                 if not self.check_phot_per_segment(countrate_sub2 * self.segment_size, eint):
                     continue
+                results2 = avg_pds_from_timeseries(
+                    sub_events2, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
+                )
+                if results2 is None:
+                    continue
+                mean_sub_power2 = np.mean(results2["power"][good])
 
                 # Calculate the cross spectrum
                 results = avg_cs_from_timeseries(
@@ -671,36 +717,26 @@ class RmsSpectrum(VarEnergySpectrum):
                 )
                 if results is None:
                     continue
-                cross = results["power"]
-
-                m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
-                mean_power = np.mean(cross[good])
-                power_noise = 0
-                rmsnoise = np.sqrt(
-                    delta_nu_after_mean * np.sqrt(sub_power_noise * sub2_power_noise)
-                )
+                # The noise of the two detectors is independent, and it is not in the cospectrum
+                signal_power = np.abs(np.mean(results["power"][good]))
+                # Variance of the cospectrum, before averaging (Ingram 2019, eq. 13)
+                power_var = (mean_sub_power * mean_sub_power2 + signal_power**2) / 2
             else:
-                results = avg_pds_from_timeseries(
-                    sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-                )
-                if results is None:
-                    continue
-                sub_power = results["power"]
-                m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
+                power_noise = poisson_level(norm="abs", meanrate=countrate_sub)
+                signal_power = np.abs(mean_sub_power - power_noise)
+                # The standard deviation of the power is the power itself, noise included
+                # (Ingram 2019, eq. 20 with zero coherence. Note that eq. 22, for the rms, has a
+                # misprint: the last term should be 2 * rms**2 * rms_noise**2)
+                power_var = mean_sub_power**2
 
-                mean_power = np.mean(sub_power[good])
-                power_noise = sub_power_noise
-                rmsnoise = np.sqrt(delta_nu_after_mean * power_noise)
-
+            m_ave, mean = [results.meta[key] for key in ["m", "mean"]]
             meanrate = mean / self.bin_time
 
-            rms = np.sqrt(np.abs(mean_power - power_noise) * delta_nu_after_mean)
+            rms = np.sqrt(signal_power * delta_nu_after_mean)
 
-            # Assume coherence 0, use Ingram+2019
-            num = rms**4 + rmsnoise**4 + 2 * rms * rmsnoise
-            den = 4 * m_ave * n_ave_bin * rms**2
-
-            rms_err = np.sqrt(num / den)
+            # Propagate the error of the averaged power to the rms
+            power_err = np.sqrt(power_var / (m_ave * n_ave_bin))
+            rms_err = power_err * delta_nu_after_mean / (2 * rms)
             if self.norm == "frac":
                 rms, rms_err = rms / meanrate, rms_err / meanrate
 
@@ -828,6 +864,8 @@ class CountSpectrum(VarEnergySpectrum):
         the errorbars corresponding to spectrum
     """
 
+    _is_integrated_over_bins = True
+
     def __init__(self, events, energy_spec, use_pi=False):
         VarEnergySpectrum.__init__(
             self,
@@ -841,7 +879,7 @@ class CountSpectrum(VarEnergySpectrum):
         events = self.events1
 
         for i, eint in show_progress(enumerate(self.energy_intervals)):
-            sub_events = self._get_times_from_energy_range(events, eint, use_pi=self.use_pi)
+            sub_events = self._get_times_from_energy_range(events, eint)
 
             sp = sub_events.size
             self.spectrum[i] = sp
@@ -852,8 +890,8 @@ class LagSpectrum(VarEnergySpectrum):
     """Calculate the lag-energy spectrum.
 
     For each energy interval, calculate the lag between two bands.
-    If ``events2`` is specified, the energy bands are chosen from this second
-    event list, while the reference band from ``events``.
+    If ``events2`` is specified, the reference band is chosen from this second
+    event list, while the energy bands from ``events``.
 
     Parameters
     ----------
@@ -870,9 +908,10 @@ class LagSpectrum(VarEnergySpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy
@@ -928,7 +967,7 @@ class LagSpectrum(VarEnergySpectrum):
 
     def _spectrum_function(self):
         # Extract the photon arrival times from the reference band
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band[0])
+        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
 
         # Calculate the PDS in the reference band. Needed to calculate errors.
         results = avg_pds_from_timeseries(
@@ -980,14 +1019,16 @@ class LagSpectrum(VarEnergySpectrum):
             cross = results_cross["power"]
             sub_power = results_ps["power"]
 
+            # Do the subject and the reference band share photons? If so, subtract their noise
+            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            shared_rate = self._get_shared_count_rate(eint)
+            common_ref = shared_rate > 0
+            if common_ref:
+                cross = cross - poisson_level(norm="none", n_ph=shared_rate * self.segment_size)
+
             Cmean = np.mean(cross[good])
 
             mean_sub_power = np.mean(sub_power[good])
-
-            # Is the subject band overlapping with the reference band?
-            # This will be used to correct the error bars, following
-            # Ingram 2019.
-            common_ref = self.same_events and len(cross_two_gtis([eint], self.ref_band)) > 0
 
             _, _, phi_e, _ = error_on_averaged_cross_spectrum(
                 Cmean,
@@ -1017,8 +1058,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     """Calculate the complex covariance spectrum.
 
     For each energy interval, calculate the covariance between two bands.
-    If ``events2`` is specified, the energy bands are chosen from this second
-    event list, while the reference band from ``events``.
+    If ``events2`` is specified, the reference band is chosen from this second
+    event list, while the energy bands from ``events``.
 
     Mastroserio et al. 2018, MNRAS, 475, 4027
 
@@ -1040,9 +1081,10 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy
@@ -1107,7 +1149,7 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     def _spectrum_function(self):
         # Extract events from the reference band and calculate the PDS and
         # the Poisson noise level.
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band[0])
+        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
         countrate_ref = get_average_ctrate(ref_events, self.gti, self.segment_size)
         ref_power_noise = poisson_level(norm="abs", meanrate=countrate_ref)
 
@@ -1158,14 +1200,13 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
             sub_power = results_ps["power"]
             mean = results_ps.meta["mean"]
 
-            # Is the subject band overlapping with the reference band?
-            # This will be used to correct the error bars, following
-            # Ingram 2019.
-            common_ref = self.same_events and len(cross_two_gtis([eint], self.ref_band)) > 0
+            # Do the subject and the reference band share photons? If so, subtract their noise
+            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            shared_rate = self._get_shared_count_rate(eint)
+            common_ref = shared_rate > 0
             Cmean = np.mean(cross[good])
             if common_ref:
-                # Equation 6 from Ingram+2019
-                Cmean -= sub_power_noise
+                Cmean -= poisson_level(norm="abs", meanrate=shared_rate)
 
             Cmean_real = np.abs(Cmean)
 
@@ -1222,9 +1263,10 @@ class CovarianceSpectrum(ComplexCovarianceSpectrum):
 
     Other Parameters
     ----------------
-    ref_band : ``[emin, emax]``, float; default ``None``
-        minimum and maximum energy of the reference band. If ``None``, the
-        full band is used.
+    ref_band : ``[emin, emax]`` or ``[[emin0, emax0], [emin1, emax1], ...]``; default ``None``
+        minimum and maximum energy of the reference band, that can be split in more
+        intervals. If ``None``, the full band is used. It can contain the energy bands,
+        or parts of them: the noise of the photons in common is subtracted.
 
     use_pi : bool, default ``False``
         Use channel instead of energy

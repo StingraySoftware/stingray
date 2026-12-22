@@ -209,7 +209,8 @@ def get_parameters(counts, dt, model):
 
     n = X.size
     timestep = dt
-    ffreq = np.fft.fftfreq(n, d=timestep)
+    # find_nearest needs sorted frequencies: leave out the negative ones, which come last
+    ffreq = np.fft.fftfreq(n, d=timestep)[: (n + 1) // 2]
 
     x_0_0 = model[0].x_0.value
     x_0_1 = model[1].x_0.value
@@ -275,6 +276,9 @@ def psi_distance(avg_psi, psi):
     Return the distance between array of phase differences of the segments
     and the mean phase difference.
 
+    Phase differences between harmonics repeat every pi, so the distance is
+    measured along the shortest way and is never larger than pi / 2.
+
     Parameters
     ----------
     avg_psi : float
@@ -288,9 +292,8 @@ def psi_distance(avg_psi, psi):
     dm : np.array
 
     """
-    delta = np.abs(psi - avg_psi)
-    dm = np.array([delta_i if avg_psi < np.pi / 2 else np.pi - delta for delta_i in delta])
-    return dm
+    delta = np.abs(psi - avg_psi) % np.pi
+    return np.minimum(delta, np.pi - delta)
 
 
 def x_2_function(x, *args):
@@ -320,7 +323,7 @@ def get_mean_phase_difference(cs, model):
     Returns
     -------
     avg_psi : float
-        Mean phase difference.
+        Mean phase difference, between 0 and pi.
 
     stddev:
         Standard deviation on the mean.
@@ -339,6 +342,7 @@ def get_mean_phase_difference(cs, model):
         small_psis = np.append(small_psis, small_psi_m)
 
     avg_psi, _, _, _ = brent(x_2_function, args=tuple(small_psis), full_output=True)
+    avg_psi = avg_psi % np.pi
 
     stddev = avg_psi / n_seg
 

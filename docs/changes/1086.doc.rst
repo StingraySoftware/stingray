@@ -1,0 +1,1 @@
+We added a policy on how issues and pull requests are prioritized: people who need Stingray for their research come first, and bulk contributions get low priority.

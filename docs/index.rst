@@ -324,6 +324,7 @@ Stingray fundamentals
    simulator
    deadtime
    coherence
+   lombscargle_lags
 
 Advanced
 --------

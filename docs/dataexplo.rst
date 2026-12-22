@@ -30,14 +30,15 @@ layer dependent extraction, etc.)
    notebooks/LAXPC analysis/laxpc_analysis.ipynb
 
 
-Studying very slow variability with the Lomb-Scargle periodogram
-================================================================
+Treating gappy observations: Lomb-Scargle and GtiCorrPowerspectrum
+==================================================================
 
-In this Tutorial, we will show an example of how to use the Lomb-Scargle
-periodogram and cross spectrum to study very slow variability in a light curve.
+In this Tutorial, we will show how to study very slow variability in a light curve
+with frequent gaps, using the Lomb-Scargle periodogram and cross spectrum, and the
+``GtiCorrPowerspectrum``.
 
 .. toctree::
    :maxdepth: 2
 
-   notebooks/LombScargle/Very slow variability with Lomb-Scargle methods.ipynb
+   notebooks/GappyObservations/Treating gappy observations with Lomb-Scargle and GtiCorrPowerspectrum.ipynb
 

@@ -1076,6 +1076,17 @@ class TestCrossBispectrum(object):
         nf = self.xbs.freq.size
         assert self.xbs.bispec.shape == (nf, nf)
 
+    def test_no_events_fail_with_clear_message(self):
+        """Event lists without any events should raise an error that says so."""
+        empty = EventList(np.array([]), gti=[[0, 100]])
+        events = EventList(np.arange(0.5, 100), gti=[[0, 100]])
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            bispectrum_module.bispectrum_from_events(empty, dt=1, segment_size=10)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            bispectrum_module.crossbispectrum_from_events(
+                events, empty, events, dt=1, segment_size=10
+            )
+
     def test_empty(self):
         xbs = CrossBispectrum()
         assert xbs.freq is None

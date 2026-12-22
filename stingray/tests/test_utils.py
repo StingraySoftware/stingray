@@ -111,6 +111,37 @@ class TestRebinData(object):
         assert np.allclose(ybin, expected)
         assert np.allclose(ybin, 4.5 if method == "sum" else 3.0)
 
+    @pytest.mark.parametrize("x0", [0.0, 3e8])
+    @pytest.mark.parametrize("dx", [0.1, 0.3])
+    def test_rebin_data_rounding(self, dx, x0):
+        """Bin sizes that are not exact in binary must not add, lose or double bins."""
+        y = np.arange(1.0, 49.0)
+        x = x0 + (np.arange(48) + 0.5) * dx
+        for n in [1, 2, 3, 4.8, 6, 7, 16, 48]:
+            nbins = int(round(48 / n, 6))
+            xbin, ybin, _, step = utils.rebin_data(x, y, n * dx, dx=dx)
+            assert xbin.size == ybin.size == nbins
+            assert np.isclose(step, n)
+            # The cumulative sum at the new bin edges does not depend on the binning
+            total = np.interp(np.arange(nbins + 1) * n, np.arange(49), np.append(0, np.cumsum(y)))
+            assert np.allclose(ybin, np.diff(total), rtol=1e-5)
+
+    def test_rebin_data_matrix(self):
+        """Rebinning a matrix is the same as rebinning its rows one by one."""
+        rng = np.random.default_rng(1)
+        x = np.cumsum(rng.uniform(0.5, 1, 30))
+        y, yerr = rng.random((2, 3, 30))
+        xbin, ybin, ybinerr, step = utils.rebin_data(x, y, 2.5, yerr=yerr, method="mean")
+        for i in range(3):
+            row = utils.rebin_data(x, y[i], 2.5, yerr=yerr[i], method="mean")
+            for matrix_result, row_result in zip((xbin, ybin[i], ybinerr[i], step), row):
+                assert np.allclose(matrix_result, row_result)
+
+    def test_rebin_data_longer_than_data(self):
+        """If the data do not fill a single new bin, the error says so."""
+        with pytest.raises(ValueError, match="longer than the data"):
+            utils.rebin_data(self.x, self.y, 11.0, dx=self.dx)
+
 
 class TestRebinDataLog(object):
     @classmethod
@@ -993,3 +1024,19 @@ def test_excess_variance_uses_unbiased_sample_variance():
     var_nxs, _ = utils.excess_variance(lc, normalization="norm_xs")
     assert np.isclose(var_xs, expected_xs)
     assert np.isclose(var_nxs, expected_xs / 11.5**2)
+
+
+@pytest.mark.parametrize("rms", [0.0, 0.2])
+def test_excess_variance_poisson_low_counts(rms):
+    """For a Poisson light curve with a few counts per bin, the normalized excess variance
+    recovers the intrinsic rms squared, with a finite error even when the estimate is negative."""
+    from stingray import Lightcurve
+
+    rng = np.random.default_rng(1234)
+    n_bins = 2000
+    rate = 3 * (1 + rms * rng.standard_normal(n_bins))
+    lc = Lightcurve(np.arange(n_bins), rng.poisson(np.clip(rate, 0, None)), skip_checks=True)
+
+    var_nxs, var_nxs_err = utils.excess_variance(lc, normalization="norm_xs")
+    assert np.isfinite(var_nxs_err)
+    assert np.abs(var_nxs - rms**2) < 3 * var_nxs_err
