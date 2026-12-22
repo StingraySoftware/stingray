@@ -18,7 +18,7 @@ from stingray.modeling import (
 from stingray.modeling import set_logprior
 from stingray.modeling.posterior import logmin
 from stingray.modeling.posterior import IncorrectParameterError
-from stingray.modeling.posterior import LogLikelihood
+from stingray.modeling.posterior import LogLikelihood, PSDLogLikelihood
 
 np.random.seed(20150907)
 
@@ -635,6 +635,20 @@ class TestLaplacePosterior(object):
         assert np.isclose(lpost(t0), logmin, 1e-5)
 
 
+@pytest.mark.parametrize("m", [1, 2, 30, np.repeat([1, 4, 20, 100], 25)])
+def test_psd_loglikelihood_matches_exact_distribution(m):
+    """Averaged powers follow a chi-squared distribution with 2m degrees of freedom, scaled by
+    the model. The change of the log-likelihood between two models must match ``scipy``'s."""
+    rng = np.random.default_rng(76)
+    power = 2.0 * rng.chisquare(2 * m, size=100) / (2 * m)
+    loglike = PSDLogLikelihood(np.arange(1, 101), power, models.Const1D(), m=m)
+
+    def exact(mean):
+        return np.sum(scipy.stats.chi2(2 * m, scale=mean / (2 * m)).logpdf(power))
+
+    assert np.isclose(loglike([2.5]) - loglike([2.0]), exact(2.5) - exact(2.0))
+
+
 class TestPerPosteriorAveragedPeriodogram(object):
     @classmethod
     def setup_class(cls):
@@ -697,14 +711,10 @@ class TestPerPosteriorAveragedPeriodogram(object):
         self.model.amplitude = t0[0]
         mean_model = self.model(self.ps.freq)
 
-        loglike = (
-            -2.0
-            * self.m
-            * (
-                np.sum(np.log(mean_model))
-                + np.sum(self.ps.power / mean_model)
-                + np.sum((2.0 / (2.0 * self.m) - 1.0) * np.log(self.ps.power))
-            )
+        loglike = -self.m * (
+            np.sum(np.log(mean_model))
+            + np.sum(self.ps.power / mean_model)
+            + np.sum((1.0 / self.m - 1.0) * np.log(self.ps.power))
         )
 
         lpost = PSDPosterior(self.ps.freq, self.ps.power, self.model, m=self.ps.m)
@@ -720,14 +730,10 @@ class TestPerPosteriorAveragedPeriodogram(object):
 
         mean_model = self.model(self.ps.freq)
 
-        loglike = (
-            2.0
-            * self.m
-            * (
-                np.sum(np.log(mean_model))
-                + np.sum(self.ps.power / mean_model)
-                + np.sum((2.0 / (2.0 * self.m) - 1.0) * np.log(self.ps.power))
-            )
+        loglike = self.m * (
+            np.sum(np.log(mean_model))
+            + np.sum(self.ps.power / mean_model)
+            + np.sum((1.0 / self.m - 1.0) * np.log(self.ps.power))
         )
 
         lpost = PSDPosterior(self.ps.freq, self.ps.power, self.model, m=self.ps.m)
@@ -747,14 +753,10 @@ class TestPerPosteriorAveragedPeriodogram(object):
 
         post_test = lpost(t0, neg=False)
 
-        loglike = (
-            -2.0
-            * self.m
-            * (
-                np.sum(np.log(mean_model))
-                + np.sum(self.ps.power / mean_model)
-                + np.sum((2.0 / (2.0 * self.m) - 1.0) * np.log(self.ps.power))
-            )
+        loglike = -self.m * (
+            np.sum(np.log(mean_model))
+            + np.sum(self.ps.power / mean_model)
+            + np.sum((1.0 / self.m - 1.0) * np.log(self.ps.power))
         )
 
         logprior = np.log(scipy.stats.norm(2.0, 1.0).pdf(t0))
@@ -772,14 +774,10 @@ class TestPerPosteriorAveragedPeriodogram(object):
 
         post_test = lpost(t0, neg=True)
 
-        loglike = (
-            -2.0
-            * self.m
-            * (
-                np.sum(np.log(mean_model))
-                + np.sum(self.ps.power / mean_model)
-                + np.sum((2.0 / (2.0 * self.m) - 1.0) * np.log(self.ps.power))
-            )
+        loglike = -self.m * (
+            np.sum(np.log(mean_model))
+            + np.sum(self.ps.power / mean_model)
+            + np.sum((1.0 / self.m - 1.0) * np.log(self.ps.power))
         )
 
         logprior = np.log(scipy.stats.norm(2.0, 1.0).pdf(t0))
