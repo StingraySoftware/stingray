@@ -757,7 +757,13 @@ class TestNorms(object):
         )
 
         pdsunnorm_var = unnormalize_periodograms(
-            pdsnorm, self.dt, self.N, n_ph=self.nph, variance=self.mean, norm=norm, power_type=power_type
+            pdsnorm,
+            self.dt,
+            self.N,
+            n_ph=self.nph,
+            variance=self.mean,
+            norm=norm,
+            power_type=power_type,
         )
 
         check_allclose_and_print(pdsunnorm_var, pdsunnorm, rtol=0.001)
