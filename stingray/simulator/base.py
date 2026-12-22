@@ -2,7 +2,6 @@ import numpy as np
 import numpy.random as ra
 import scipy.interpolate as sci
 from stingray import Lightcurve
-from stingray.gti import gti_border_bins
 
 
 def simulate_times(lc, use_spline=False):
@@ -77,9 +76,13 @@ def simulate_times_from_count_array(time, counts, gti, dt, use_spline=False):
     Parameters
     ----------
     time: array-like
+        The centers of the time bins
     counts: array-like
+        The expected number of photons in each bin. Bins that are partially outside GTIs will have
+        fewer photons, in proportion to the time inside GTIs.
     gti: [[gti00, gti01], ..., [gtin0, gtin1]]
     dt: float
+        The length of the time bins
 
     Other Parameters
     ----------------
@@ -121,24 +124,32 @@ def simulate_times_from_count_array(time, counts, gti, dt, use_spline=False):
     if np.any(counts < 0):
         raise ValueError("simulate_times can only work with positive-definite light curves")
 
-    if len(gti) > 1:  # Work GTI by GTI, to avoid the spillover of events
-        all_events = []
-        start_bins, stop_bins = gti_border_bins(gti, time, dt=dt)
-        for i, (start, stop) in enumerate(zip(start_bins, stop_bins)):
-            new_events = simulate_times_from_count_array(
-                time[start:stop], counts[start:stop], [gti[i]], dt, use_spline=use_spline
+    dt = np.broadcast_to(dt, time.shape)
+    bin_starts, bin_stops = time - dt / 2, time + dt / 2
+
+    all_events = [np.array([])]
+    # Work GTI by GTI, to avoid the spillover of events
+    for start, stop in gti:
+        good = np.flatnonzero((bin_stops > start) & (bin_starts < stop))
+        # Split where bins are missing
+        gaps = np.flatnonzero(bin_starts[good[1:]] - bin_stops[good[:-1]] > 0.01 * dt[good[1:]])
+        for bins in np.split(good, gaps + 1):
+            n_events_predict = np.random.poisson(np.sum(counts[bins]))
+            if n_events_predict == 0:
+                continue
+            edges = np.append(bin_starts[bins], bin_stops[bins[-1]])
+            times = simulate_with_inverse_cdf(
+                counts[bins],
+                n_events_predict,
+                sorted=True,
+                x_range=[edges[0], edges[-1]],
+                edges=edges,
+                interp_kind=kind if bins.size > 2 else "linear",
             )
-            all_events.append(new_events)
-        return np.concatenate(all_events)
+            # The first and the last bin can be partially outside the GTI
+            all_events.append(times[(times >= start) & (times <= stop)])
 
-    n_events_predict = np.random.poisson(np.sum(counts))
-    tmin = gti[0, 0]
-    tmax = gti[-1, 1]
-    times = simulate_with_inverse_cdf(
-        counts, n_events_predict, sorted=True, x_range=[tmin, tmax], interp_kind=kind
-    )
-
-    return times
+    return np.concatenate(all_events)
 
 
 def simulate_with_inverse_cdf(
