@@ -1,0 +1,1 @@
+``fit_crossspectrum()`` fits the real part of the cross spectrum instead of its modulus, and no longer underestimates the amplitude of the signal when averaging few cross spectra.
