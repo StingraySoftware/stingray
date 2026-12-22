@@ -10,7 +10,7 @@ from stingray.exceptions import StingrayError
 from stingray.utils import rebin_data, rebin_data_log, simon
 
 from .base import StingrayObject
-from .events import EventList
+from .events import EventList, _check_events_not_empty
 from .gti import cross_two_gtis, time_intervals_from_gtis
 from .lightcurve import Lightcurve
 from .fourier import avg_cs_from_iterables, error_on_averaged_cross_spectrum
@@ -1607,6 +1607,9 @@ class Crossspectrum(StingrayObject):
             raise ValueError(f"Unknown ft_method: {ft_method}. Use one of {FT_METHODS}")
         if ft_method == "nufft" and not isinstance(data1, EventList):
             raise ValueError("ft_method='nufft' is only available for event data")
+        if isinstance(data1, EventList):
+            # Before applying the GTIs below, which fails with empty event lists
+            _check_events_not_empty("cross spectrum", data1, data2)
         if segment_size is None and isinstance(data1, StingrayObject):
             common_gti = cross_two_gtis(data1.gti, data2.gti)
             data1.gti = common_gti
@@ -3193,6 +3196,7 @@ def crossspectrum_from_events(
     spec : :class:`~stingray.AveragedCrossspectrum` or :class:`~stingray.Crossspectrum`
         The output cross spectrum.
     """
+    _check_events_not_empty("cross spectrum", events1, events2)
 
     if gti is None:
         gti = cross_two_gtis(events1.gti, events2.gti)

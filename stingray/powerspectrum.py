@@ -8,7 +8,7 @@ import scipy
 from stingray.crossspectrum import AveragedCrossspectrum, Crossspectrum, DynamicalCrossspectrum
 from stingray.stats import pds_probability, amplitude_upper_limit, pds_detection_level
 
-from .events import EventList
+from .events import EventList, _check_events_not_empty
 from .gti import cross_two_gtis, time_intervals_from_gtis, create_gti_mask
 
 from .lightcurve import Lightcurve
@@ -1952,6 +1952,8 @@ def powerspectrum_from_events(
     spec : :class:`~stingray.AveragedPowerspectrum` or :class:`~stingray.Powerspectrum`
         The output periodogram.
     """
+    _check_events_not_empty("power spectrum", events)
+
     if gti is None:
         gti = events.gti
 
