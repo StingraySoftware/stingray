@@ -217,12 +217,12 @@ class OptimizationResults(object):
         The deviance, calculated as ``-2*log(likelihood)``
 
     aic : float
-        The Akaike Information Criterion, derived from the log(likelihood) and often used
+        The Akaike Information Criterion, ``-2*log(likelihood) + 2*npar``, often used
         in model comparison between non-nested models;
         For more details, see [#]_
 
     bic : float
-        The Bayesian Information Criterion, derived from the log(likelihood) and often used
+        The Bayesian Information Criterion, ``-2*log(likelihood) + npar*log(ndata)``, often used
         in model comparison between non-nested models;
         For more details, see [#]_
 
@@ -388,10 +388,10 @@ class OptimizationResults(object):
             self.deviance = 2.0 * self.result
 
         # Akaike Information Criterion
-        self.aic = self.result + 2.0 * self.p_opt.shape[0]
+        self.aic = self.deviance + 2.0 * self.p_opt.shape[0]
 
         # Bayesian Information Criterion
-        self.bic = self.result + self.p_opt.shape[0] * np.log(lpost.x.shape[0])
+        self.bic = self.deviance + self.p_opt.shape[0] * np.log(lpost.x.shape[0])
 
         # Deviance Information Criterion
         # TODO: Add Deviance Information Criterion
