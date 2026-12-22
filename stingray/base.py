@@ -2705,7 +2705,9 @@ class StingrayTimeseries(StingrayObject):
 
         rough_estimate = np.ceil(min_counts / mean_ctrate / step) * step
 
-        segment_size = np.max([rough_estimate, min_samples * step])
+        segment_size = rough_estimate
+        if min_samples is not None:
+            segment_size = np.max([rough_estimate, min_samples * step])
 
         keep_searching = True
 
