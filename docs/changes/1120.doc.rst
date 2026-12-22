@@ -1,0 +1,1 @@
+The contribution guidelines ask authors of low-priority contributions to keep only one pull request open at a time.

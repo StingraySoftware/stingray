@@ -1,7 +1,9 @@
+import contextlib
 import copy
 from multiprocessing import Event
 import os
 import shutil
+import warnings
 import numpy as np
 from astropy.io import fits
 from stingray.events import EventList
@@ -183,6 +185,102 @@ class TestCountSpectrum(object):
     def test_counts(self, use_pi):
         ctsspec = CountSpectrum(self.events, [1.5, 3.5, 6.5], use_pi=use_pi)
         assert np.allclose(ctsspec.spectrum, 2)
+
+
+@pytest.mark.parametrize("two_detectors", [False, True])
+@pytest.mark.parametrize("func", [RmsSpectrum, LagSpectrum, CovarianceSpectrum])
+def test_use_pi_gives_same_results_as_energy(func, two_detectors):
+    """Spectra in PI channels are the same as in the corresponding energies."""
+    rng = np.random.default_rng(1234)
+
+    def simulate_events():
+        times = np.sort(rng.uniform(0, 40, 20000))
+        times = times[rng.uniform(size=times.size) < 0.5 + 0.4 * np.sin(2 * np.pi * times)]
+        pi = rng.integers(30, 200, times.size)
+        return EventList(time=times, pi=pi, energy=1.6 + 0.04 * pi, gti=[[0, 40]])
+
+    events = simulate_events()
+    kwargs = dict(freq_interval=[0.5, 1.5], bin_time=0.1, segment_size=4)
+    if two_detectors:
+        kwargs["events2"] = simulate_events()
+
+    pi_edges, pi_ref = np.array([29.5, 79.5, 199.5]), np.array([49.5, 149.5])
+    from_pi = func(events, energy_spec=pi_edges, ref_band=pi_ref, use_pi=True, **kwargs)
+    from_energy = func(
+        events, energy_spec=1.6 + 0.04 * pi_edges, ref_band=1.6 + 0.04 * pi_ref, **kwargs
+    )
+
+    assert np.all(np.isfinite(from_energy.spectrum))
+    assert np.allclose(from_pi.spectrum, from_energy.spectrum)
+    # The error on a lag can be NaN in both, when the two bands are almost perfectly coherent
+    assert np.allclose(from_pi.spectrum_error, from_energy.spectrum_error, equal_nan=True)
+
+
+@pytest.mark.parametrize("two_detectors, variability", [(False, 0.3), (True, 0.1)])
+def test_rms_errors_match_scatter(two_detectors, variability):
+    """The error bars of the rms are the same as its scatter over many simulations, also when the
+    signal and the noise are comparable, with one detector or with two."""
+    rng = np.random.default_rng(20261218)
+    n_sims, n_bins, bin_time = 200, 2048, 1 / 16
+    length = n_bins * bin_time
+
+    def simulate_events(rate):
+        counts = rng.poisson(rate * bin_time)
+        times = np.repeat(np.arange(n_bins), counts) + rng.uniform(size=counts.sum())
+        return EventList(
+            time=np.sort(times) * bin_time, energy=np.full(times.size, 5.0), gti=[[0, length]]
+        )
+
+    rms, rms_err = [], []
+    for _ in range(n_sims):
+        rate = 100 * np.clip(1 + variability * rng.normal(size=n_bins), 0, None)
+        spec = RmsSpectrum(
+            simulate_events(rate),
+            energy_spec=[3, 10],
+            freq_interval=[1, 5],
+            bin_time=bin_time,
+            segment_size=16,
+            events2=simulate_events(rate) if two_detectors else None,
+            norm="abs",
+        )
+        rms.append(spec.spectrum[0])
+        rms_err.append(spec.spectrum_error[0])
+
+    assert np.isclose(np.median(rms_err), np.std(rms), rtol=0.15)
+
+
+@pytest.mark.parametrize("ref_band", [None, [3, 4], [[3, 5], [7, 9]]])
+def test_shared_photons_do_not_bias_lag_and_covariance(ref_band):
+    """The lags and the covariance are correct when some or all photons of the subject bands are
+    also in the reference band, and when the reference band is split."""
+    rng = np.random.default_rng(20261218)
+    n_bins, bin_time, rate, variability, lag_bins = 65536, 1 / 16, 60, 0.35, 2
+    freq_interval = [0.5, 2]
+
+    # The same variable signal in three energy bands, the third one with a delay
+    signal = rate * np.clip(1 + variability * rng.normal(size=n_bins), 0, None)
+    times, energies = [], []
+    for emin, shift in [(3, 0), (5, 0), (7, lag_bins)]:
+        counts = rng.poisson(np.roll(signal, shift) * bin_time)
+        times.append(np.repeat(np.arange(n_bins), counts) + rng.uniform(size=counts.sum()))
+        energies.append(rng.uniform(emin, emin + 2, counts.sum()))
+    times, energies = np.concatenate(times) * bin_time, np.concatenate(energies)
+    order = np.argsort(times)
+    events = EventList(time=times[order], energy=energies[order], gti=[[0, n_bins * bin_time]])
+
+    kwargs = dict(
+        freq_interval=freq_interval,
+        energy_spec=[3, 5, 7, 9],
+        ref_band=ref_band,
+        bin_time=bin_time,
+        segment_size=16,
+    )
+    lag = LagSpectrum(events, **kwargs).spectrum
+    assert np.allclose(lag - lag[0], [0, 0, lag_bins * bin_time], atol=0.02)
+
+    expected_cov = rate * variability * np.sqrt(2 * bin_time * np.diff(freq_interval))
+    cov = CovarianceSpectrum(events, norm="abs", **kwargs).spectrum
+    assert np.allclose(cov, expected_cov, rtol=0.12)
 
 
 @pytest.mark.slow
@@ -417,6 +515,48 @@ class TestRmsAndCovSpectrum(object):
         assert np.all(np.isnan(rms.spectrum_error))
 
 
+@pytest.mark.parametrize(
+    "func,norm,integrated",
+    [
+        (CountSpectrum, None, True),
+        (RmsSpectrum, "abs", True),
+        (CovarianceSpectrum, "abs", True),
+        (ComplexCovarianceSpectrum, "abs", True),
+        (RmsSpectrum, "frac", False),
+        (CovarianceSpectrum, "frac", False),
+        (LagSpectrum, None, False),
+    ],
+)
+def test_save_as_xspec_bin_width(func, norm, integrated, tmp_path):
+    """Counts and absolute-norm spectra are totals in each bin: they reach XSPEC unchanged.
+
+    Fractional quantities and lags are multiplied by the bin width, that XSPEC divides by in plots.
+    Only the former need an instrument response, so only they warn that it is missing.
+    """
+    kwargs = {} if norm is None else {"norm": norm}
+    spec = func(None, energy_spec=[3, 5, 10], **kwargs)
+    values, errors = np.array([4.0, 6.0]), np.array([0.4, 0.6])
+    spec.spectrum, spec.spectrum_error = values, errors
+    if func is ComplexCovarianceSpectrum:
+        spec.spectrum, spec.spectrum_error = values * (1 + 1j), errors * (1 + 1j)
+
+    # The text file is written before the conversion, which fails without HEASOFT. For complex
+    # spectra, this means that the imaginary part is only written if HEASOFT is available.
+    expected_error = contextlib.nullcontext() if _HAS_FLX2XSP else pytest.raises(RuntimeError)
+    with warnings.catch_warnings(record=True) as record, expected_error:
+        warnings.simplefilter("always")
+        spec.save_as_xspec(str(tmp_path / "spec"))
+    assert any("flat response" in str(w.message) for w in record) == integrated
+
+    factor = 1 if integrated else np.array([2, 5])
+    text_files = list(tmp_path.glob("*.txt"))
+    assert len(text_files) > 0
+    for text_file in text_files:
+        _, _, flux, flux_err = np.loadtxt(text_file, unpack=True)
+        assert np.allclose(flux, values * factor)
+        assert np.allclose(flux_err, errors * factor)
+
+
 import abc
 
 
@@ -573,6 +713,7 @@ class BaseTestIO(abc.ABC):
 
         assert so == new_so
 
+    @pytest.mark.filterwarnings("ignore:Counts and absolute-norm spectra:UserWarning")
     def test_save_as_xspec_without_xspec(self):
         from unittest.mock import patch
 
@@ -589,6 +730,7 @@ class BaseTestIO(abc.ABC):
             self.full_xspec_tst()
 
     @pytest.mark.skipif("not _HAS_FLX2XSP", reason="ftflx2xsp is not available")
+    @pytest.mark.filterwarnings("ignore:Counts and absolute-norm spectra:UserWarning")
     def test_save_as_xspec_with_xspec(self):
         from unittest.mock import patch
 

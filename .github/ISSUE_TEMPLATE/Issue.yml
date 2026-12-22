@@ -1,7 +1,5 @@
 name: General Issue
 description: Your issue does not fit the categories already mentioned.
-labels:
-  - help wanted
 body:
   - type: markdown
     attributes:

@@ -28,6 +28,7 @@ from .utils import (
     show_progress,
 )
 from .gti import (
+    _gti_from_bins,
     create_gti_mask,
     check_gtis,
     cross_two_gtis,
@@ -111,6 +112,11 @@ class StingrayObject(object):
         if getattr(self, self.main_array_attr, None) is None:
             return 0
         return np.shape(np.asanyarray(getattr(self, self.main_array_attr)))[0]
+
+    def _is_read_only(self, attr) -> bool:
+        """Whether ``attr`` is a property calculated by the class, that cannot be set."""
+        prop = getattr(type(self), attr, None)
+        return isinstance(prop, property) and prop.fset is None
 
     def data_attributes(self) -> list[str]:
         """Clean up the list of attributes, only giving out those pointing to data.
@@ -451,10 +457,7 @@ class StingrayObject(object):
 
         attributes_left_unchanged = []
         for key, val in ts.meta.items():
-            if (
-                isinstance(getattr(cls.__class__, key.lower(), None), property)
-                and getattr(cls.__class__, key.lower(), None).fset is None
-            ):
+            if cls._is_read_only(key.lower()):
                 attributes_left_unchanged.append(key)
                 continue
 
@@ -524,7 +527,7 @@ class StingrayObject(object):
                 setattr(cls, attr, np.array(ts[attr]))
 
         for key, val in ts.attrs.items():
-            if key not in all_array_attrs:
+            if key not in all_array_attrs and not cls._is_read_only(key):
                 setattr(cls, key, val)
 
         return cls
@@ -605,7 +608,7 @@ class StingrayObject(object):
             setattr(cls, attr, make_1d_arrays_into_nd(ts, attr))
 
         for key, val in ts.attrs.items():
-            if key not in array_attrs:
+            if key not in array_attrs and not cls._is_read_only(key):
                 setattr(cls, key, val)
 
         return cls
@@ -1299,12 +1302,7 @@ class StingrayTimeseries(StingrayObject):
     @property
     def gti(self):
         if self._gti is None and self._time is not None:
-            if isinstance(self.dt, Iterable):
-                dt0 = self.dt[0]
-                dt1 = self.dt[-1]
-            else:
-                dt0 = dt1 = self.dt
-            self._gti = np.asanyarray([[self._time[0] - dt0 / 2, self._time[-1] + dt1 / 2]])
+            self._gti = _gti_from_bins(self._time, self.dt)
         return self._gti
 
     @gti.setter
@@ -1471,16 +1469,11 @@ class StingrayTimeseries(StingrayObject):
                 continue
 
             new_gti = np.array([gti[i]])
-            dt = self.dt if not isinstance(self.dt, Iterable) else None
-            mask = create_gti_mask(self.time, new_gti, dt=dt)
+            mask = create_gti_mask(self.time, new_gti, dt=self.dt)
 
             # Note: GTIs are consistent with default in this case!
             new_ts = self.apply_mask(mask)
             new_ts.gti = new_gti
-            if hasattr(new_ts, "tstart") and new_ts.tstart is not None:
-                new_ts.tstart = new_gti[0, 0]
-            if hasattr(new_ts, "tseg") and new_ts.tseg is not None:
-                new_ts.tseg = new_gti[-1, 1] - new_gti[0, 0]
 
             list_of_tss.append(new_ts)
 
@@ -1593,7 +1586,7 @@ class StingrayTimeseries(StingrayObject):
         return ts
 
     def shift(self, time_shift: float, inplace=False) -> StingrayTimeseries:
-        """Shift the time, GTIs and tstart by the same amount
+        """Shift the time and GTIs by the same amount
 
         Parameters
         ----------
@@ -1621,9 +1614,6 @@ class StingrayTimeseries(StingrayObject):
         # access the property,
         if ts._gti is not None:
             ts._gti = np.asanyarray(ts._gti) + time_shift  # type: ignore
-
-        if hasattr(ts, "tstart") and ts.tstart is not None:
-            ts.tstart += time_shift
 
         return ts
 
@@ -1777,17 +1767,8 @@ class StingrayTimeseries(StingrayObject):
         if isinstance(index, slice):
             step = assign_value_if_none(index.step, 1)
 
-        dt = self.dt
-        if np.isscalar(dt):
-            delta_gti_start = delta_gti_stop = dt * 0.5
-        else:
-            delta_gti_start = new_ts.dt[0] * 0.5
-            delta_gti_stop = new_ts.dt[-1] * 0.5
-
-        new_gti = np.asanyarray(
-            [[new_ts.time[0] - delta_gti_start, new_ts.time[-1] + delta_gti_stop]]
-        )
-        if step > 1 and delta_gti_start > 0:
+        new_gti = _gti_from_bins(new_ts.time, new_ts.dt)
+        if step > 1 and np.all(np.asanyarray(new_ts.dt) > 0):
             new_gt1 = np.array(list(zip(new_ts.time - new_ts.dt / 2, new_ts.time + new_ts.dt / 2)))
             new_gti = cross_two_gtis(new_gti, new_gt1)
         new_gti = cross_two_gtis(self.gti, new_gti)
@@ -1850,8 +1831,6 @@ class StingrayTimeseries(StingrayObject):
             new_ts = self._truncate_by_index(start, stop)
         else:
             new_ts = self._truncate_by_time(start, stop)
-        new_ts.tstart = new_ts.gti[0, 0]
-        new_ts.tseg = new_ts.gti[-1, 1] - new_ts.gti[0, 0]
         return new_ts
 
     def _truncate_by_index(self, start, stop):
@@ -1859,17 +1838,7 @@ class StingrayTimeseries(StingrayObject):
 
         new_ts = self.apply_mask(slice(start, stop))
 
-        dtstart = dtstop = new_ts.dt
-        if isinstance(self.dt, Iterable):
-            dtstart = self.dt[0]
-            dtstop = self.dt[-1]
-
-        gti = cross_two_gtis(
-            self.gti,
-            np.asanyarray([[new_ts.time[0] - 0.5 * dtstart, new_ts.time[-1] + 0.5 * dtstop]]),
-        )
-
-        new_ts.gti = gti
+        new_ts.gti = cross_two_gtis(self.gti, _gti_from_bins(new_ts.time, new_ts.dt))
 
         return new_ts
 
@@ -2180,12 +2149,10 @@ class StingrayTimeseries(StingrayObject):
         if np.any(dt_new < np.asanyarray(self.dt)):
             raise ValueError("The new time resolution must be larger than the old one!")
 
-        gti_new = []
-
         new_ts = type(self)()
 
         for attr in self.array_attrs() + self.internal_array_attrs():
-            bin_time, bin_counts, bin_err = [], [], []
+            bin_time, bin_counts, bin_err, gti_new = [], [], [], []
             if attr.endswith("_err"):
                 continue
             e_temp = None
@@ -2210,7 +2177,8 @@ class StingrayTimeseries(StingrayObject):
                     bin_time.extend(bin_t)
                     bin_counts.extend(bin_c)
                     bin_err.extend(bin_e)
-                    gti_new.append(g)
+                    if len(bin_t) > 0:
+                        gti_new.extend(cross_two_gtis([g], _gti_from_bins(bin_t, dt_new)))
             if new_ts.time is None:
                 new_ts.time = np.array(bin_time)
             setattr(new_ts, attr, bin_counts)
@@ -2222,7 +2190,7 @@ class StingrayTimeseries(StingrayObject):
         new_ts.gti = np.asanyarray(gti_new)
 
         for attr in self.meta_attrs():
-            if attr == "dt":
+            if attr in ("dt", "gti"):
                 continue
             setattr(new_ts, attr, copy.deepcopy(getattr(self, attr)))
         new_ts.dt = dt_new
@@ -2822,7 +2790,7 @@ class StingrayTimeseries(StingrayObject):
             start_times = self.time[start] - 0.5 * self.dt
             # Remember that stop is one element above the last element, because
             # it's defined to be used in intervals start:stop
-            stop_times = self.time[stop - 1] + self.dt * 1.5
+            stop_times = self.time[stop - 1] + 0.5 * self.dt
         else:
             start_times, stop_times = time_intervals_from_gtis(
                 self.gti, segment_size, fraction_step=fraction_step

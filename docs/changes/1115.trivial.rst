@@ -1,0 +1,1 @@
+Pull requests run fewer test jobs (macOS and development-dependency tests run after merges and weekly), and a new push cancels the outdated test run.

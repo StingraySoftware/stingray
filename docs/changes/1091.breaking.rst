@@ -1,0 +1,1 @@
+``Lightcurve.tstart`` and ``Lightcurve.tseg`` are now read-only and always calculated from the time bins, so that they are correct after ``truncate()``, ``apply_mask()``, ``concatenate()`` and all other operations; ``StingrayTimeseries.truncate()`` no longer adds them to other time series.

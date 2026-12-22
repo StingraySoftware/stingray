@@ -10,6 +10,10 @@ line.
 
 ## Before writing code
 
+- Check that the human needs Stingray for their research, or is solving an issue
+  labelled `accepted`. Bulk contributions (many pull requests across unrelated projects)
+  get low priority and may be closed without a review: see "How we prioritize
+  contributions" in `CONTRIBUTING.md`, and tell the human.
 - Agree on a plan with the human first. Say which files change, which tests you
   will add, and what the changelog entry will say. If you need to deviate from
   the agreed plan, stop and discuss it.

@@ -689,6 +689,50 @@ def simon(message, **kwargs):
     warnings.warn("SIMON says: {0}".format(message), **kwargs)
 
 
+def _round_if_close(values, tolerance):
+    """Round to the nearest integer the values that are closer to it than ``tolerance``."""
+    nearest = np.rint(values)
+    return np.where(np.abs(values - nearest) < tolerance, nearest, values)
+
+
+def _sum_between_edges(y, edges, power=1):
+    """Sum the samples of ``y`` (along the last axis) between consecutive edges.
+
+    Edges are in units of samples, and can be fractional: between 0.5 and 2, we sum half of
+    the first sample and all of the second. Fractions are elevated to ``power`` (2 is needed
+    to propagate variances).
+
+    Examples
+    --------
+    >>> y = np.array([2, 4, 6, 8])
+    >>> assert np.allclose(_sum_between_edges(y, np.array([0.5, 2, 2.25, 2.5, 4])), [5, 1.5, 1.5, 11])
+    """
+    start, stop = edges[:-1], edges[1:]
+    # First and last whole samples, and the fractions of samples before and after them.
+    first, last = np.ceil(start).astype(int), np.floor(stop).astype(int)
+    before, after = first - start, stop - last
+    # If the edges are inside the same sample, there is a single fraction
+    same = first > last
+    before = np.where(same, stop - start, before)
+    after = np.where(same, 0, after)
+
+    # An additional zero, so that indices can point to the end of the data.
+    y = np.concatenate([y, np.zeros_like(y[..., :1])], axis=-1)
+    total = np.zeros(y.shape[:-1] + start.shape, dtype=np.result_type(y.dtype, float))
+
+    whole = last > first
+    if np.any(whole):
+        # reduceat also sums the samples between one bin and the next: take every other sum
+        indices = np.column_stack([first[whole], last[whole]]).ravel()
+        total[..., whole] = np.add.reduceat(y, indices, axis=-1)[..., ::2]
+
+    for fraction, index in ((before, first - 1), (after, last)):
+        good = fraction > 0
+        total[..., good] += y[..., index[good]] * fraction[good] ** power
+
+    return total
+
+
 def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     """Rebin some data to an arbitrary new data resolution. Either sum
     the data points in the new bins or average them.
@@ -700,7 +744,8 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
         the time series.
 
     y: iterable
-        The independent variable to be binned
+        The independent variable to be binned. It can be a matrix, whose rows are
+        rebinned all at once. Its last axis corresponds to ``x``.
 
     dx_new: float
         The new resolution of the dependent variable ``x``
@@ -708,7 +753,7 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     Other parameters
     ----------------
     yerr: iterable, optional
-        The uncertainties of ``y``, to be propagated during binning.
+        The uncertainties of ``y``, to be propagated during binning. Same shape as ``y``.
 
     method: {``sum`` | ``average`` | ``mean``}, optional, default ``sum``
         The method to be used in binning. Either sum the samples ``y`` in
@@ -730,7 +775,8 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
         The uncertainties of the binned values of ``y``.
 
     step_size: float
-        The size of the binning step
+        The size of the binning step, in number of old bins per new bin. If the old
+        resolution is variable, this is an array with one value per new bin.
 
     Examples
     --------
@@ -747,14 +793,16 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     >>> assert np.allclose(ybinerr, 0.1)  # sqrt(400 * 2**2) / 400 = 0.1
     """
 
+    if method not in ["sum", "mean", "avg", "average", "arithmetic mean"]:
+        raise ValueError(
+            "Method for summing or averaging not recognized. Please enter either 'sum' or 'mean'."
+        )
+
+    x = np.asanyarray(x)
     y = np.asanyarray(y)
-    if yerr is None:
-        yerr = np.zeros_like(y)
-    else:
-        yerr = np.asanyarray(yerr)
 
     if isinstance(dx, Iterable):
-        dx_old = dx
+        dx_old = np.asanyarray(dx)
     elif dx is None or dx == 0:
         dx_old = np.diff(x)
     else:
@@ -763,71 +811,41 @@ def rebin_data(x, y, dx_new, yerr=None, method="sum", dx=None):
     if np.any(dx_new < dx_old):
         raise ValueError("New frequency resolution must be larger than old frequency resolution.")
 
-    # left and right bin edges
-    # assumes that the points given in ``x`` correspond to
-    # the left bin edges
-    xedges = np.hstack([x, x[-1] + dx_old[-1]])
+    # Edges of the old bins, from the start of the data.
+    # Assumes that the points given in ``x`` correspond to the left bin edges
+    old_edges = np.append(x - x[0], x[-1] - x[0] + dx_old[-1]).astype(float)
 
-    # new regularly binned resolution
-    xbin = np.arange(xedges[0], xedges[-1] + dx_new, dx_new)
+    # Count only full bins. Numbers closer to an integer than the precision of ``x`` are
+    # that integer, or else rounding errors would add or drop bins.
+    x_precision = 8 * np.spacing(float(np.max(np.abs(x))))
+    nbins = int(_round_if_close(old_edges[-1] / dx_new, 1e-9 + x_precision / dx_new))
 
-    # Partial bins add fractions of y, so integer input must not stay integer
-    output = np.zeros(xbin.shape[0] - 1, dtype=np.result_type(y.dtype, float))
-    outputvar = np.zeros(xbin.shape[0] - 1, dtype=np.result_type(yerr.dtype, float))
-    step_size = np.zeros(xbin.shape[0] - 1)
+    # Edges of the new bins, in units of old bins: 2.5 is halfway through the third bin
+    # (np.interp does not accept long doubles)
+    new_edges = (np.arange(nbins + 1) * dx_new).astype(float)
+    edges = np.interp(new_edges, old_edges, np.arange(old_edges.size))
+    edges = _round_if_close(edges, 1e-9 + x_precision / np.min(dx_old))
+    step_size = np.diff(edges)
 
-    all_x = np.searchsorted(xedges, xbin)
-    min_inds = all_x[:-1]
-    max_inds = all_x[1:]
-    xmins = xbin[:-1]
-    xmaxs = xbin[1:]
-    for i, (xmin, xmax, min_ind, max_ind) in enumerate(zip(xmins, xmaxs, min_inds, max_inds)):
-        filtered_y = y[min_ind : max_ind - 1]
-        filtered_yerr = yerr[min_ind : max_ind - 1]
-        output[i] = np.sum(filtered_y)
-        outputvar[i] = np.sum(filtered_yerr**2)
-        step_size[i] = max_ind - 1 - min_ind
-
-        prev_dx = xedges[min_ind] - xedges[min_ind - 1]
-        prev_frac = (xedges[min_ind] - xmin) / prev_dx
-        output[i] += y[min_ind - 1] * prev_frac
-        outputvar[i] += (yerr[min_ind - 1] * prev_frac) ** 2
-        step_size[i] += prev_frac
-
-        if not max_ind == xedges.size:
-            dx_post = xedges[max_ind] - xedges[max_ind - 1]
-            post_frac = (xmax - xedges[max_ind - 1]) / dx_post
-            output[i] += y[max_ind - 1] * post_frac
-            outputvar[i] += (yerr[max_ind - 1] * post_frac) ** 2
-            step_size[i] += post_frac
-
-    if method in ["mean", "avg", "average", "arithmetic mean"]:
-        ybin = output / step_size
-        ybinerr = np.sqrt(outputvar) / step_size
-
-    elif method == "sum":
-        ybin = output
-        ybinerr = np.sqrt(outputvar)
-
+    ybin = _sum_between_edges(y, edges)
+    if yerr is None:
+        ybinerr = np.zeros_like(ybin)
     else:
-        raise ValueError(
-            "Method for summing or averaging not recognized. Please enter either 'sum' or 'mean'."
-        )
+        ybinerr = np.sqrt(_sum_between_edges(np.asanyarray(yerr) ** 2, edges, power=2))
 
-    tseg = x[-1] - x[0] + dx_old[-1]
-
-    if (tseg / dx_new % 1) > 0:
-        ybin = ybin[:-1]
-        ybinerr = ybinerr[:-1]
-        step_size = step_size[:-1]
+    if method != "sum":
+        ybin = ybin / step_size
+        ybinerr = ybinerr / step_size
 
     dx_var = np.var(dx_old) / np.mean(dx_old)
 
     if np.size(dx_old) == 1 or dx_var < 1e-6:
+        if nbins == 0:
+            raise ValueError("The new resolution is longer than the data.")
         step_size = step_size[0]
 
     new_x0 = (x[0] - (0.5 * dx_old[0])) + (0.5 * dx_new)
-    xbin = np.arange(ybin.shape[0]) * dx_new + new_x0
+    xbin = np.arange(nbins) * dx_new + new_x0
 
     return xbin, ybin, ybinerr, step_size
 
@@ -1397,6 +1415,12 @@ def excess_variance(lc, normalization="fvar"):
 
     .. math:: F_{var} = \sqrt{\dfrac{\sigma_{XS}}{\overline{x}^2}}
 
+    If ``lc.err_dist`` is ``"poisson"``, the mean squared error
+    :math:`\overline{\sigma_{err}^2}` is the mean counts per bin, the expected
+    Poisson variance, and the error bars of the light curve are not used. To
+    use your own error bars, set ``lc.err_dist = "gauss"``.
+    If the excess variance is negative, :math:`F_{var}` and its error are NaN.
+
     Parameters
     ----------
     lc : a :class:`~stingray.Lightcurve` object
@@ -1410,21 +1434,28 @@ def excess_variance(lc, normalization="fvar"):
     var_xs : float
     var_xs_err : float
     """
-    lc_mean_var = np.mean(lc.counts_err**2)
+    mean_lc = np.mean(lc.counts)
+    if lc.err_dist.lower() == "poisson":
+        # The expected Poisson variance per bin. The symmetrical Poisson error bars
+        # of the light curve overestimate it at low counts.
+        lc_mean_var = mean_lc
+    else:
+        lc_mean_var = np.mean(lc.counts_err**2)
     lc_actual_var = np.var(lc.counts, ddof=1)
     var_xs = lc_actual_var - lc_mean_var
-    mean_lc = np.mean(lc.counts)
-    mean_ctvar = mean_lc**2
     var_nxs = var_xs / mean_lc**2
 
-    fvar = np.sqrt(var_xs / mean_ctvar)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fvar = np.sqrt(var_nxs)
 
     N = len(lc.counts)
     var_nxs_err_A = np.sqrt(2 / N) * lc_mean_var / mean_lc**2
-    var_nxs_err_B = np.sqrt(lc_mean_var / N) * 2 * fvar / mean_lc
+    # Vaughan et al. (2003), eq. 11, with F_var^2 clipped at zero
+    var_nxs_err_B = np.sqrt(lc_mean_var / N) * 2 * np.sqrt(max(var_nxs, 0)) / mean_lc
     var_nxs_err = np.sqrt(var_nxs_err_A**2 + var_nxs_err_B**2)
 
-    fvar_err = var_nxs_err / (2 * fvar)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fvar_err = var_nxs_err / (2 * fvar)
 
     if normalization == "fvar":
         return fvar, fvar_err
