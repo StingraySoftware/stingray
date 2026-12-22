@@ -10,7 +10,7 @@ from astropy.modeling import models
 from stingray import Powerspectrum, AveragedPowerspectrum
 from stingray.modeling import ParameterEstimation, PSDParEst, OptimizationResults, SamplingResults
 from stingray.modeling import PSDPosterior, set_logprior, PSDLogLikelihood, LogLikelihood
-from stingray.modeling import PoissonLogLikelihood, LaplaceLogLikelihood
+from stingray.modeling import GaussianLogLikelihood, PoissonLogLikelihood, LaplaceLogLikelihood
 from stingray.modeling.posterior import fitter_to_model_params
 from stingray.loggingconfig import CustomFormatter
 
@@ -1118,11 +1118,77 @@ class TestFitErrors(object):
     def test_errors_of_averaged_power_spectra(self, method, scale):
         """All fitting methods report the correct error, also for very small powers."""
         lpost = PSDLogLikelihood(self.x, self.y * scale, models.Const1D(2.0 * scale), m=100)
-        options = {"options": {"xatol": 1e-12}} if method == "Nelder-Mead" else None
         pe = ParameterEstimation(method, max_post=False)
-        res = pe.fit(lpost, [2.0 * scale], scipy_optimize_options=options)
+        res = pe.fit(lpost, [2.0 * scale])
         assert np.allclose(res.err, self.err * scale, rtol=0.01, atol=0)
         assert np.allclose(res.cov, res.err**2, atol=0)
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B", "Nelder-Mead"])
+    @pytest.mark.parametrize("scale", [1e-6, 1e3])
+    def test_best_fit_does_not_depend_on_units(self, method, scale):
+        """Multiplying the powers by a constant multiplies the best-fit amplitudes, and nothing
+        else. The narrow, bright peak is a difficult case for optimizers."""
+        truth = np.array([500.0, 5.0, 0.5, 2.0])
+        model = models.Lorentz1D(*truth[:3]) + models.Const1D(truth[3])
+        power = model(self.x) * np.random.default_rng(8).chisquare(100, self.x.size) / 100
+        pe = ParameterEstimation(method, max_post=False)
+
+        res = pe.fit(PSDLogLikelihood(self.x, power, model.copy(), m=50), truth * 1.1)
+        units = np.array([scale, 1, 1, scale])
+        lpost = PSDLogLikelihood(self.x, power * scale, model.copy(), m=50)
+        res_scaled = pe.fit(lpost, truth * 1.1 * units)
+
+        difference = (res_scaled.p_opt / units - res.p_opt) / res.err
+        assert np.all(np.abs(difference) < 0.01)
+        assert np.allclose(res_scaled.err / units, res.err, rtol=0.01)
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
+    def test_best_fit_from_a_distant_start(self, method):
+        """A starting frequency that is off by 1.2 line widths leads to the same best fit as the
+        correct one. The likelihood has no curvature there, so its scale is not reliable."""
+        x = np.arange(1, 301) * 0.05
+        truth = np.array([4.0, 4.0, 4.0, 5.0, 0.5, 0.0])
+        model = models.Lorentz1D(4.0, 0.0, 4.0, fixed={"x_0": True})
+        model = model + models.Lorentz1D(*truth[2:5]) + models.Const1D(0.0)
+        yerr = (model(x) + 2) / 6
+        pe = ParameterEstimation(method, max_post=False)
+        start = truth * 1.1
+        start[3] = 5.6
+        np.random.seed(1)  # fit() shifts the starting point randomly
+        for seed in range(6):
+            y = np.random.default_rng(seed).normal(model(x), yerr)
+            lpost = GaussianLogLikelihood(x, y, yerr, model.copy())
+            result = pe.fit(lpost, truth).result
+            assert np.isclose(pe.fit(lpost, start).result, result, atol=0.1, rtol=0)
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
+    def test_best_fit_of_a_parameter_that_starts_close_to_zero(self, method):
+        """An additional component whose amplitude starts close to zero reaches the best fit, even
+        if the power spectrum is bright. Otherwise, likelihood ratios would miss it."""
+        x = np.arange(1, 301) * 0.05
+        truth = np.array([100.0, 1.5, 2.0, 0.0])
+        model = models.PowerLaw1D(100.0, 1.0, 1.5, fixed={"x_0": True}) + models.Const1D(2.0)
+        fixed = {"mean": True, "stddev": True}
+        model = model + models.Gaussian1D(0.0, 5.0, 0.5, fixed=fixed)
+        pe = ParameterEstimation(method, max_post=False)
+        np.random.seed(1)  # fit() shifts the starting point randomly
+        for seed in range(6):
+            y = model(x) * np.random.default_rng(seed).chisquare(200, x.size) / 200
+            lpost = PSDLogLikelihood(x, y, model.copy(), m=100)
+            result = pe.fit(lpost, truth + [0, 0, 0, 1.0]).result
+            res = pe.fit(lpost, truth + [0, 0, 0, 1e-3])
+            assert np.isclose(res.result, result, atol=0.1, rtol=0)
+
+    def test_custom_derivatives_are_in_the_original_units(self):
+        """Functions of the parameters passed to ``scipy`` receive them in their own units."""
+        lpost = PSDLogLikelihood(self.x, self.y * 1e-3, models.Const1D(2e-3), m=100)
+
+        def jac(pars, neg):
+            return np.atleast_1d(100 * np.sum(1 / pars[0] - lpost.y / pars[0] ** 2))
+
+        pe = ParameterEstimation("BFGS", max_post=False)
+        res = pe.fit(lpost, [2.1e-3], scipy_optimize_options={"jac": jac})
+        assert np.isclose(res.p_opt[0], np.mean(lpost.y), rtol=1e-4, atol=0)
 
     @pytest.mark.parametrize("max_post", [True, False])
     def test_errors_include_the_prior_only_in_map_fits(self, max_post):

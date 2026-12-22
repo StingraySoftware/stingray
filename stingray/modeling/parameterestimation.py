@@ -49,6 +49,83 @@ logger = setup_logger()
 UNRELIABLE_ERRORS = "The errors of the fit are not reliable"
 
 
+def _steps_for_change(func, pars, delta):
+    """
+    Find how much each parameter has to move for a function to change by a given amount.
+
+    Parameters
+    ----------
+    func : function
+        Function of an array of parameters, returning a number
+    pars : numpy.ndarray
+        The starting parameters
+    delta : float
+        The desired change of ``func``. Changes between ``delta / 5`` and ``5 * delta`` are
+        accepted. This is the mean change on the two sides, so that slopes cancel out.
+
+    Returns
+    -------
+    steps : numpy.ndarray
+        The step in each parameter. It is NaN if ``func`` does not change with that parameter, or
+        if there is no room to move around the starting value.
+    """
+    func_start = func(pars)
+    steps = np.full(pars.size, np.nan)
+    for i in range(pars.size):
+        step = 1e-4 * np.abs(pars[i]) if pars[i] != 0 else 1e-4
+        max_step = np.inf
+        for _ in range(50):
+            shift = np.zeros(pars.size)
+            shift[i] = step
+            diff = np.abs((func(pars + shift) + func(pars - shift)) / 2 - func_start)
+            if not diff < np.abs(logmin) / 10:
+                # Too far: outside the prior, or where the model is not valid
+                max_step = step
+                step /= 10
+                continue
+            if delta / 5 < diff < delta * 5:
+                steps[i] = step
+                break
+            factor = np.clip(np.sqrt(delta / max(diff, 1e-300)), 1e-3, 1e3)
+            step = min(step * factor, max_step / 2)
+    return steps
+
+
+def _parameter_scales(func, pars, max_fraction=np.inf):
+    """
+    Approximate size of the change in each parameter that matters for the fit.
+
+    Optimizers assume that all parameters are numbers around 1. Dividing the parameters by these
+    scales, this is always the case, whatever their units.
+
+    Parameters
+    ----------
+    func : function
+        The function to be minimized
+    pars : numpy.ndarray
+        The starting parameters
+    max_fraction : float, default infinity
+        Maximum scale, as a fraction of the parameter (ignored if the parameter is zero). Far from
+        the minimum, ``func`` can be almost flat, and large scales would let the optimizer jump
+        away.
+
+    Returns
+    -------
+    scales : numpy.ndarray
+        For each parameter, the change that modifies ``func`` by ~0.5: close to the minimum, this
+        is about the error on the parameter. If it cannot be calculated, the absolute value of
+        the parameter, or 1 if it is zero.
+    """
+    delta = 0.01
+    # Close to the minimum, func is a parabola
+    scales = np.full(pars.size, np.nan)
+    if np.abs(func(pars)) < np.abs(logmin) / 10:
+        scales = _steps_for_change(func, pars, delta) * np.sqrt(0.5 / delta)
+    fallback = np.where(pars == 0, 1.0, np.abs(pars))
+    scales = np.where(np.isfinite(scales), scales, fallback)
+    return np.where(pars == 0, scales, np.minimum(scales, max_fraction * fallback))
+
+
 def _numerical_hessian(func, pars, delta=0.01):
     """
     Second derivatives of a function around its minimum, from finite differences.
@@ -82,31 +159,13 @@ def _numerical_hessian(func, pars, delta=0.01):
             new_pars[i] += step
         return func(new_pars)
 
-    def change(i, step):
-        return (shifted((i, step)) + shifted((i, -step))) / 2 - func_min
-
-    steps = np.zeros(npar)
-    for i in range(npar):
-        step = 1e-4 * np.abs(pars[i]) if pars[i] != 0 else 1e-4
-        max_step = np.inf
-        for _ in range(50):
-            diff = np.abs(change(i, step))
-            if not diff < np.abs(logmin) / 10:
-                # Too far: outside the prior, or where the model is not valid
-                max_step = step
-                step /= 10
-                continue
-            if delta / 5 < diff < delta * 5:
-                steps[i] = step
-                break
-            factor = np.clip(np.sqrt(delta / max(diff, 1e-300)), 1e-3, 1e3)
-            step = min(step * factor, max_step / 2)
-        else:
-            return np.full((npar, npar), np.nan)
+    steps = _steps_for_change(func, pars, delta)
+    if not np.all(np.isfinite(steps)):
+        return np.full((npar, npar), np.nan)
 
     hessian = np.zeros((npar, npar))
     for i, di in enumerate(steps):
-        hessian[i, i] = 2 * change(i, di) / di**2
+        hessian[i, i] = (shifted((i, di)) + shifted((i, -di)) - 2 * func_min) / di**2
         for j, dj in enumerate(steps[:i]):
             hessian[i, j] = hessian[j, i] = (
                 shifted((i, di), (j, dj))
@@ -162,6 +221,33 @@ def _free_parameter_bounds(model):
     lower = np.array([-np.inf if low is None else low for low, _ in bounds], dtype=float)
     upper = np.array([np.inf if high is None else high for _, high in bounds], dtype=float)
     return lower, upper
+
+
+def _restore_units(opt, scales):
+    """
+    Convert the results of ``scipy.optimize.minimize`` to the original units of the parameters.
+
+    Parameters
+    ----------
+    opt : ``scipy.optimize.OptimizeResult`` object
+        The results of a minimization over ``pars / scales``
+    scales : numpy.ndarray
+        The scale of each parameter
+
+    Returns
+    -------
+    opt : ``scipy.optimize.OptimizeResult`` object
+        The same object, with the parameters and their derivatives in the original units
+    """
+    opt.x = np.atleast_1d(opt.x) * scales
+    if "jac" in opt:
+        opt.jac = opt.jac / scales
+    if "hess_inv" in opt:
+        hess_inv = opt.hess_inv
+        if not isinstance(hess_inv, np.ndarray):
+            hess_inv = hess_inv.todense()
+        opt.hess_inv = hess_inv * np.outer(scales, scales)
+    return opt
 
 
 class OptimizationResults(object):
@@ -543,6 +629,9 @@ class ParameterEstimation(object):
         scipy_optimize_options : dict, optional, default ``None``
             A dictionary with options for ``scipy.optimize.minimize``,
             directly passed on as keyword arguments.
+            The optimizer works with rescaled parameters, in units of roughly their
+            error: options such as ``eps`` or ``xatol`` are in these units. Parameters are not
+            rescaled if this contains functions (``jac``, ``hess``, ``constraints``, ...).
 
         Returns
         -------
@@ -568,8 +657,50 @@ class ParameterEstimation(object):
         if not scipy_optimize_options:
             scipy_optimize_options = {}
 
-        # different commands for different fitting methods,
-        # at least until scipy 0.11 is out
+        # Maximum-A-Posteriori fit, or Maximum Likelihood fit
+        if self.max_post:
+            func = lpost
+        elif isinstance(lpost, Posterior):
+            func = lpost.loglikelihood
+        else:
+            func = lpost.evaluate
+
+        lower, upper = _free_parameter_bounds(newmod)
+        use_bounds = bool(np.any(np.isfinite([lower, upper])))
+        if use_bounds and self.fitmethod not in ["L-BFGS-B", "TNC", "SLSQP"]:
+            logger.warning(
+                "Fitting method %s " % self.fitmethod + "cannot incorporate the bounds you set!"
+            )
+            use_bounds = False
+
+        # Functions provided by the user expect the original parameters
+        rescale = not {"jac", "hess", "hessp", "constraints", "callback"}.intersection(
+            scipy_optimize_options
+        )
+
+        def objective(pars):
+            return func(pars, neg)
+
+        def minimize(start, scales):
+            """Minimize ``objective``, with the parameters divided by ``scales``."""
+            options = dict(scipy_optimize_options)
+            if use_bounds:
+                options["bounds"] = np.array([lower / scales, upper / scales]).T
+            opt = scipy.optimize.minimize(
+                lambda pars, *args: func(pars * scales, *args),
+                start / scales,
+                method=self.fitmethod,
+                args=args,
+                tol=1.0e-10,
+                **options,
+            )
+            at_lower, at_upper = opt.x <= lower / scales, opt.x >= upper / scales
+            opt = _restore_units(opt, scales)
+            if use_bounds:
+                # Avoid rounding errors in best fits that are exactly at the bounds
+                opt.x = np.where(at_lower, lower, np.where(at_upper, upper, opt.x))
+            return opt
+
         funcval = 100.0
         i = 0
 
@@ -579,90 +710,21 @@ class ParameterEstimation(object):
                     "Fitting unsuccessful! Check that the starting parameters are inside the "
                     "prior, and that the model is valid there."
                 )
-            # perturb parameters slightly
-            t0_p = np.random.multivariate_normal(p0, np.diag(np.abs(p0) / 100.0))
+            # perturb parameters slightly, by 10% at most
+            variance = np.minimum(np.abs(p0), np.square(p0)) / 100.0
+            t0_p = np.random.multivariate_normal(p0, np.diag(variance))
 
-            lower, upper = _free_parameter_bounds(newmod)
-            bounds = np.array([lower, upper]).T
-            use_bounds = bool(np.any(np.isfinite(bounds)))
-
-            if use_bounds and self.fitmethod not in ["L-BFGS-B", "TNC", "SLSQP"]:
-                logger.warning(
-                    "Fitting method %s " % self.fitmethod + "cannot incorporate the bounds you set!"
-                )
-                use_bounds = False
-
-            # if max_post is True, do the Maximum-A-Posteriori Fit
-            if self.max_post:
-                if use_bounds:
-                    opt = scipy.optimize.minimize(
-                        lpost,
-                        t0_p,
-                        method=self.fitmethod,
-                        args=args,
-                        tol=1.0e-10,
-                        bounds=bounds,
-                        **scipy_optimize_options,
-                    )
-
-                else:
-                    opt = scipy.optimize.minimize(
-                        lpost,
-                        t0_p,
-                        method=self.fitmethod,
-                        args=args,
-                        tol=1.0e-10,
-                        **scipy_optimize_options,
-                    )
-
-            # if max_post is False, then do a Maximum Likelihood Fit
+            if rescale:
+                # Start with small steps, not to jump away from the starting parameters...
+                scales = _parameter_scales(objective, t0_p, max_fraction=0.03)
+                opt = minimize(t0_p, scales)
+                # ...but they are too small for parameters that start close to zero. Now that the
+                # other parameters are close to the best fit, the scales are reliable.
+                new_opt = minimize(opt.x, _parameter_scales(objective, opt.x))
+                if new_opt.fun <= opt.fun:
+                    opt = new_opt
             else:
-                if isinstance(lpost, Posterior):
-                    if use_bounds:
-                        # This could be a `Posterior` object
-                        opt = scipy.optimize.minimize(
-                            lpost.loglikelihood,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            bounds=bounds,
-                            **scipy_optimize_options,
-                        )
-                    else:
-                        opt = scipy.optimize.minimize(
-                            lpost.loglikelihood,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            **scipy_optimize_options,
-                        )
-
-                elif isinstance(lpost, LogLikelihood):
-                    if use_bounds:
-                        # Except this could be a `LogLikelihood object
-                        # In which case, use the evaluate function
-                        # if it's not either, give up and break!
-                        opt = scipy.optimize.minimize(
-                            lpost.evaluate,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            bounds=bounds,
-                            **scipy_optimize_options,
-                        )
-
-                    else:
-                        opt = scipy.optimize.minimize(
-                            lpost.evaluate,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            **scipy_optimize_options,
-                        )
+                opt = minimize(t0_p, np.ones(t0_p.size))
 
             funcval = opt.fun
 
