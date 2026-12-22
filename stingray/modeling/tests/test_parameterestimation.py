@@ -288,9 +288,9 @@ class TestOptimizationResults(object):
     def test_compute_criteria_works_correctly(self):
         res = OptimizationResults(self.lpost, self.opt, neg=self.neg)
 
-        test_aic = res.result + 2.0 * res.p_opt.shape[0]
-        test_bic = res.result + res.p_opt.shape[0] * np.log(self.lpost.x.shape[0])
         test_deviance = -2 * self.lpost.loglikelihood(res.p_opt, neg=False)
+        test_aic = test_deviance + 2.0 * res.p_opt.shape[0]
+        test_bic = test_deviance + res.p_opt.shape[0] * np.log(self.lpost.x.shape[0])
 
         assert np.isclose(res.aic, test_aic, atol=0.1, rtol=0.1)
         assert np.isclose(res.bic, test_bic, atol=0.1, rtol=0.1)
@@ -342,6 +342,7 @@ class TestOptimizationResults(object):
         assert np.isclose(test_sobs, self.optres.sobs, atol=0.01, rtol=0.01)
 
     def test_compute_criteria_returns_correct_attributes(self):
+        """Deviance, AIC and BIC follow their definitions."""
         self.optres._compute_criteria(self.lpost)
 
         assert hasattr(self.optres, "aic")
@@ -350,9 +351,10 @@ class TestOptimizationResults(object):
 
         npar = self.optres.p_opt.shape[0]
 
-        test_aic = self.optres.result + 2.0 * npar
-        test_bic = self.optres.result + npar * np.log(self.ps.freq.shape[0])
+        # From the definitions: they contain the likelihood only, even if the fit used priors
         test_deviance = -2 * self.lpost.loglikelihood(self.optres.p_opt, neg=False)
+        test_aic = test_deviance + 2.0 * npar
+        test_bic = test_deviance + npar * np.log(self.ps.freq.shape[0])
 
         assert np.isclose(test_aic, self.optres.aic)
         assert np.isclose(test_bic, self.optres.bic)
