@@ -44,6 +44,7 @@ from stingray.modeling.posterior import (
     PSDLogLikelihood,
     logmin,
     fitter_to_model_params,
+    _free_parameter_values,
 )
 from stingray.loggingconfig import CustomFormatter, setup_logger
 
@@ -374,8 +375,11 @@ class ParameterEstimation(object):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : {``list`` | ``numpy.ndarray``}
-            List/array with set of initial parameters
+        t0 : {``list`` | ``numpy.ndarray`` | ``dict``}
+            List/array with the initial values of the free parameters (not frozen, not tied), in
+            the order of the model. Or a dictionary, ``{"parameter name": value}``: the free
+            parameters that are not listed start from their value in the model (after a fit, this
+            is the best-fit value).
 
         neg : bool, optional, default ``True``
             Boolean to be passed to ``lpost``, setting whether to use the
@@ -398,7 +402,7 @@ class ParameterEstimation(object):
 
         newmod = lpost.model.copy()
 
-        p0 = t0
+        p0 = _free_parameter_values(lpost, t0, use_model_values=True)
 
         # p0 will be shorter than t0, if there are any frozen/tied parameters
         # this has to match with the npar attribute.
@@ -535,14 +539,14 @@ class ParameterEstimation(object):
         lpost1 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 1
 
-        t1 : iterable
-            The starting parameters for model 1
+        t1 : iterable or dict
+            The starting parameters for model 1, as in :meth:`ParameterEstimation.fit`
 
         lpost2 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 2
 
-        t2 : iterable
-            The starting parameters for model 2
+        t2 : iterable or dict
+            The starting parameters for model 2, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean flag to decide whether to use the negative log-likelihood
@@ -602,9 +606,9 @@ class ParameterEstimation(object):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         nwalkers : int, optional, default 500
             The number of walkers (chains) to use during the MCMC procedure.
@@ -659,6 +663,7 @@ class ParameterEstimation(object):
         if not can_sample:
             raise ImportError("emcee not installed! Can't sample!")
 
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
         ndim = len(t0)
 
         if cov is None:
@@ -840,14 +845,14 @@ class ParameterEstimation(object):
         lpost1 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 1
 
-        t1 : iterable
-            The starting parameters for model 1
+        t1 : iterable or dict
+            The starting parameters for model 1, as in :meth:`ParameterEstimation.fit`
 
         lpost2 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 2
 
-        t2 : iterable
-            The starting parameters for model 2
+        t2 : iterable or dict
+            The starting parameters for model 2, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean flag to decide whether to use the negative
@@ -862,6 +867,10 @@ class ParameterEstimation(object):
         pvalue : float [0,1]
             p-value 'n stuff
         """
+
+        # Fits change the values in the model: read the starting ones before that
+        t1 = _free_parameter_values(lpost1, t1, use_model_values=True)
+        t2 = _free_parameter_values(lpost2, t2, use_model_values=True)
 
         # compute the observed likelihood ratio
         lrt_obs, res1, res2 = self.compute_lrt(lpost1, t1, lpost2, t2, neg=neg, max_post=max_post)
@@ -1262,8 +1271,8 @@ class PSDParEst(ParameterEstimation):
             An instance of class :class:`stingray.modeling.PSDPosterior` that defines the
             function to be minimized (either in ``loglikelihood`` or ``logposterior``)
 
-        t0 : {list | numpy.ndarray}
-            List/array with set of initial parameters
+        t0 : {list | numpy.ndarray | dict}
+            Initial values of the free parameters, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean to be passed to ``lpost``, setting whether to use the
@@ -1315,9 +1324,9 @@ class PSDParEst(ParameterEstimation):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         nwalkers : int, optional, default 500
             The number of walkers (chains) to use during the MCMC procedure.
@@ -1436,13 +1445,13 @@ class PSDParEst(ParameterEstimation):
         lpost1 : :class:`LogLikelihood` or :class:`Posterior` subclass object
             Object containing the null hypothesis model
 
-        t1 : iterable of length ``lpost1.npar``
+        t1 : iterable of length ``lpost1.npar``, or dict
             A starting guess for fitting the model in ``lpost1``
 
         lpost2 : :class:`LogLikelihood` or :class:`Posterior` subclass object
             Object containing the alternative hypothesis model
 
-        t2 : iterable of length ``lpost2.npar``
+        t2 : iterable of length ``lpost2.npar``, or dict
             A starting guess for fitting the model in ``lpost2``
 
         seed : int, optional default ``None``
@@ -1460,6 +1469,10 @@ class PSDParEst(ParameterEstimation):
         assert lpost1.__class__ == lpost2.__class__, (
             "Both LogLikelihood or Posterior objects must be of the same class!"
         )
+
+        # Fits change the values in the model: read the starting ones before that
+        t1 = _free_parameter_values(lpost1, t1, use_model_values=True)
+        t2 = _free_parameter_values(lpost2, t2, use_model_values=True)
 
         nsim = s_all.shape[0]
         lrt_sim = np.zeros(nsim)
@@ -1544,8 +1557,8 @@ class PSDParEst(ParameterEstimation):
             An instance of class :class:`stingray.modeling.PSDPosterior` that defines the
             function to be minimized (either in ``loglikelihood`` or ``logposterior``)
 
-        t0 : {list | numpy.ndarray}
-            List/array with set of initial parameters
+        t0 : {list | numpy.ndarray | dict}
+            Initial values of the free parameters, as in :meth:`ParameterEstimation.fit`
 
         sample : :class:`SamplingResults` instance, optional, default ``None``
             If a sampler has already been run, the :class:`SamplingResults` instance can be
@@ -1596,6 +1609,9 @@ class PSDParEst(ParameterEstimation):
             * Vaughan, 2010: https://arxiv.org/abs/0910.2706
             * Huppenkothen et al, 2013: https://arxiv.org/abs/1212.1011
         """
+        # Fits change the values in the model: read the starting ones before that
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
+
         # fit the model to the data
         res = self.fit(lpost, t0, neg=True)
 
@@ -1666,9 +1682,9 @@ class PSDParEst(ParameterEstimation):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         max_post: bool, optional, default ``False``
             If ``True``, do MAP fits on the power spectrum to find the highest data/model outlier
@@ -1686,6 +1702,9 @@ class PSDParEst(ParameterEstimation):
         max_y_all : numpy.ndarray
             An array of maximum outliers for each simulated power spectrum
         """
+        # Fits change the values in the model: read the starting ones before that
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
+
         # the number of simulations
         nsim = s_all.shape[0]
 

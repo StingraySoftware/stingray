@@ -1,9 +1,11 @@
 import numpy as np
+import pytest
 
 from astropy.modeling import models
 
 from stingray import Powerspectrum, Crossspectrum
 
+from stingray.modeling import PSDLogLikelihood, PSDParEst
 from stingray.modeling.scripts import fit_lorentzians
 from stingray.modeling.scripts import fit_powerspectrum, fit_crossspectrum
 
@@ -191,3 +193,44 @@ class TestFitLorentzians(object):
         assert np.all(np.isclose(t0, res1.p_opt, rtol=0.5, atol=0.5))
         assert np.all(np.isclose(t0, res2.p_opt, rtol=0.5, atol=0.5))
         assert np.all(np.isclose(t0, res3.p_opt, rtol=0.5, atol=0.5))
+
+
+class TestStartingParameterDictionaries(object):
+    @classmethod
+    def setup_class(cls):
+        cls.model = models.PowerLaw1D(5.0, 1.0, 1.5) + models.Const1D(2.0)
+        cls.model.x_0_0.fixed = True
+        cls.ps = Powerspectrum()
+        cls.ps.freq = np.linspace(0.1, 10, 100)
+        rng = np.random.default_rng(42)
+        cls.ps.power = cls.model(cls.ps.freq) * rng.chisquare(200, 100) / 200
+        cls.ps.power_err = cls.ps.power / 10
+        cls.ps.df = 0.1
+        cls.ps.m = 100
+
+    @pytest.mark.parametrize("fit", [fit_powerspectrum, fit_crossspectrum])
+    @pytest.mark.parametrize(
+        "start", [None, {}, {"alpha_0": 1.4}, {"amplitude_1": 2.1, "amplitude_0": 4.0}]
+    )
+    def test_same_fit_as_with_array(self, fit, start):
+        """Named, partial or absent starting parameters lead to the same best fit as an array,
+        with a frozen parameter in the model."""
+        _, expected = fit(self.ps, self.model.copy(), [5.0, 1.5, 2.0])
+        _, res = fit(self.ps, self.model.copy(), start)
+        assert np.allclose(res.p_opt, expected.p_opt, rtol=0.01)
+
+    def test_calibration_functions_accept_dictionaries(self):
+        """With the same seeds, simulations started from a dictionary and from an array agree."""
+        pvals = []
+        for t1, t2 in (([2.0], [2.0, 0.1]), ({"amplitude": 2.0}, {"c0": 2.0, "c1": 0.1})):
+            like1 = PSDLogLikelihood(self.ps.freq, self.ps.power, models.Const1D(), m=100)
+            like2 = PSDLogLikelihood(self.ps.freq, self.ps.power, models.Polynomial1D(1), m=100)
+            pe = PSDParEst(self.ps, max_post=False)
+            np.random.seed(1)
+            pvals.append(
+                (
+                    pe.calibrate_lrt(like1, t1, like2, t2, nsim=5, seed=1),
+                    pe.calibrate_highest_outlier(like1, t1, nsim=5, seed=1),
+                )
+            )
+        assert pvals[0] == pvals[1]

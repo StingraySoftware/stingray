@@ -34,10 +34,11 @@ def fit_powerspectrum(
         The parametric model supposed to represent the data. For details
         see the astropy.modeling documentation
 
-    starting_pars : iterable, optional, default None
-        The list of starting guesses for the optimizer. If it is not provided,
-        then default parameters are taken from `model`. See explanation above
-        for ordering of parameters in this list.
+    starting_pars : iterable or dict, optional, default None
+        The starting guesses for the optimizer: either the list of free parameters
+        (not frozen, not tied), ordered as explained above, or a dictionary,
+        ``{"parameter name": value}``. Free parameters missing from the dictionary,
+        or all of them if this is not provided, start from their value in ``model``.
 
     max_post : bool, optional, default False
         If True, perform a Maximum-A-Posteriori fit of the data rather than a
@@ -93,25 +94,31 @@ def fit_powerspectrum(
     >>> ps.df = freq[1] - freq[0]
     >>> ps.norm = "leahy"
 
-    Now we have to guess starting parameters. For each Lorentzian, we have
-    amplitude, centroid position and fwhm, and this pattern repeats for each
-    Lorentzian in the fit. The white noise level is the last parameter.
+    Now we have to guess starting parameters, in the order of the model: the
+    amplitude and the index of the power law (its ``x_0`` will be frozen), and
+    the white noise level.
     >>> t0 = [80, 1.5, 2.5]
 
     Let's also make a model to test:
     >>> model_to_test = models.PowerLaw1D() + models.Const1D()
-    >>> model_to_test.amplitude_1.fixed = True
+    >>> model_to_test.x_0_0.fixed = True
 
     We're ready for doing the fit:
     >>> parest, res = fit_powerspectrum(ps, model_to_test, t0)
 
-    `res` contains a whole array of useful information about the fit, for
+    Instead of keeping track of which parameters are frozen, and of their order, we
+    can name the ones we want to set. The others start from their value in the model
+    (after a fit, this is the best-fit value):
+    >>> t0 = {"amplitude_0": 80, "alpha_0": 1.5}
+    >>> parest, res = fit_powerspectrum(ps, model_to_test, t0)
+
+    ``res`` contains a whole array of useful information about the fit, for
     example the parameters at the optimum:
     >>> p_opt = res.p_opt
 
     """
-    if not (isinstance(starting_pars, np.ndarray) or isinstance(starting_pars, list)):
-        starting_pars = model.parameters
+    if starting_pars is None:
+        starting_pars = {}
 
     if priors:
         lpost = PSDPosterior(ps.freq, ps.power, model, priors=priors, m=ps.m)
@@ -150,10 +157,11 @@ def fit_crossspectrum(
         The parametric model supposed to represent the data. For details
         see the astropy.modeling documentation
 
-    starting_pars : iterable, optional, default None
-        The list of starting guesses for the optimizer. If it is not provided,
-        then default parameters are taken from `model`. See explanation above
-        for ordering of parameters in this list.
+    starting_pars : iterable or dict, optional, default None
+        The starting guesses for the optimizer: either the list of free parameters
+        (not frozen, not tied), ordered as explained above, or a dictionary,
+        ``{"parameter name": value}``. Free parameters missing from the dictionary,
+        or all of them if this is not provided, start from their value in ``model``.
 
     max_post : bool, optional, default False
         If True, perform a Maximum-A-Posteriori fit of the data rather than a
@@ -177,8 +185,8 @@ def fit_crossspectrum(
         The OptimizationResults object storing useful results and quantities
         relating to the fit
     """
-    if not (isinstance(starting_pars, np.ndarray) or isinstance(starting_pars, list)):
-        starting_pars = model.parameters
+    if starting_pars is None:
+        starting_pars = {}
     if priors:
         lgauss = GaussianPosterior(cs.freq, np.abs(cs.power), cs.power_err, model, priors)
     else:
@@ -215,10 +223,9 @@ def fit_lorentzians(
     nlor : int
         The number of Lorentzians to fit
 
-    starting_pars : iterable
-        The list of starting guesses for the optimizer. If it is not provided,
-        then default parameters are taken from `model`. See explanation above
-        for ordering of parameters in this list.
+    starting_pars : iterable or dict
+        The starting guesses for the optimizer: either the full list, ordered as
+        explained above, or a dictionary, ``{"parameter name": value}``.
 
     fit_whitenoise : bool, optional, default True
         If True, the code will attempt to fit a white noise level along with
