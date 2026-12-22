@@ -1,0 +1,1 @@
+Tied parameters are no longer counted as free by Gaussian and Poisson likelihoods, posteriors, and priors.

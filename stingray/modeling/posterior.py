@@ -2,7 +2,7 @@ import abc
 import warnings
 
 import numpy as np
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 np.seterr("warn")
 
@@ -54,6 +54,59 @@ class LikelihoodUndefinedError(Exception):
 
 class IncorrectParameterError(Exception):
     """Raised when the parameters passed in do not match those of the model."""
+
+
+def _free_parameter_names(model):
+    """List the parameters of ``model`` that are neither frozen nor tied, in model order."""
+    return [name for name in model.param_names if not (model.fixed[name] or model.tied[name])]
+
+
+def _free_parameter_values(lpost, pars, use_model_values=False):
+    """
+    Turn a dictionary of parameters into the array of free parameters of ``lpost.model``.
+
+    Tied parameters in the dictionary are ignored, because their value follows from the others.
+
+    Parameters
+    ----------
+    lpost : :class:`LogLikelihood` or :class:`Posterior` object
+        The object whose ``model`` the parameters refer to
+
+    pars : dict of form ``{"parameter name": value}``, or iterable
+        The parameters. Anything that is not a dictionary is returned unchanged.
+
+    use_model_values : bool, optional, default ``False``
+        If ``True``, free parameters missing from ``pars`` take their current value in
+        ``model``. Otherwise, missing parameters raise an error.
+
+    Returns
+    -------
+    values : numpy.ndarray
+        The values of the free parameters, in model order
+    """
+    if not isinstance(pars, Mapping):
+        return pars
+
+    model = lpost.model
+    for name, value in pars.items():
+        if name not in model.param_names:
+            raise IncorrectParameterError(
+                f"The model has no parameter {name!r}. Its parameters are: "
+                f"{', '.join(model.param_names)}"
+            )
+        frozen_value = getattr(model, name).value
+        if model.fixed[name] and not np.isclose(value, frozen_value):
+            raise IncorrectParameterError(
+                f"{name} is frozen at {frozen_value}, but the value passed is {value}. "
+                f"Change it in the model, or thaw it with ``model.{name}.fixed = False``"
+            )
+
+    free = _free_parameter_names(model)
+    missing = [name for name in free if name not in pars]
+    if missing and not use_model_values:
+        raise IncorrectParameterError(f"Missing free parameters: {', '.join(missing)}")
+
+    return np.array([pars[n] if n in pars else getattr(model, n).value for n in free], dtype=float)
 
 
 def set_logprior(lpost, priors):
@@ -115,10 +168,8 @@ def set_logprior(lpost, priors):
     >>> lpost.logprior = set_logprior(lpost, priors)
     """
 
-    # get the number of free parameters in the model
-    # free_params = [p for p in lpost.model.param_names if not
-    #                getattr(lpost.model, p).fixed]
-    free_params = [key for key, l in lpost.model.fixed.items() if not l]
+    # the parameters that need a prior: neither frozen nor tied
+    free_params = _free_parameter_names(lpost.model)
 
     # define the logprior
     def logprior(t0, neg=False):
@@ -128,8 +179,8 @@ def set_logprior(lpost, priors):
 
         Parameters
         ----------
-        t0 : {list | numpy.ndarray}
-            The list with parameters for the model
+        t0 : {list | numpy.ndarray | dict}
+            The free parameters of the model, as a list or as ``{"parameter name": value}``
 
         Returns
         -------
@@ -138,6 +189,7 @@ def set_logprior(lpost, priors):
             parameters given.
         """
 
+        t0 = _free_parameter_values(lpost, t0)
         if len(t0) != len(free_params):
             raise IncorrectParameterError(
                 "The number of parameters passed into "
@@ -149,11 +201,11 @@ def set_logprior(lpost, priors):
         ii = 0  # counter for the variable parameter
 
         # loop through all parameter names, but only compute
-        # prior for those that are not fixed
+        # prior for those that are neither frozen nor tied
         # Note: need to do it this way to preserve order of parameters
         # correctly!
         for pname in lpost.model.param_names:
-            if not lpost.model.fixed[pname]:
+            if pname in free_params:
                 with warnings.catch_warnings(record=True) as out:
                     logp += np.log(priors[pname](t0[ii]))
                     if len(out) > 0:
@@ -211,7 +263,13 @@ class LogLikelihood(object, metaclass=abc.ABCMeta):
         pass
 
     def __call__(self, parameters, neg=False):
-        return self.evaluate(parameters, neg)
+        """
+        Evaluate the log-likelihood. See ``evaluate`` for details.
+
+        ``parameters`` can also be a dictionary, ``{"parameter name": value}``, with all the
+        free parameters of the model.
+        """
+        return self.evaluate(_free_parameter_values(self, parameters), neg)
 
 
 class GaussianLogLikelihood(LogLikelihood):
@@ -262,10 +320,7 @@ class GaussianLogLikelihood(LogLikelihood):
         self.yerr = yerr
         self.model = model
 
-        self.npar = 0
-        for pname in self.model.param_names:
-            if not self.model.fixed[pname]:
-                self.npar += 1
+        self.npar = len(_free_parameter_names(self.model))
 
     def evaluate(self, pars, neg=False):
         """
@@ -350,10 +405,7 @@ class PoissonLogLikelihood(LogLikelihood):
         self.x = x
         self.y = y
         self.model = model
-        self.npar = 0
-        for pname in self.model.param_names:
-            if not self.model.fixed[pname]:
-                self.npar += 1
+        self.npar = len(_free_parameter_names(self.model))
 
     def evaluate(self, pars, neg=False):
         """
@@ -440,10 +492,7 @@ class PSDLogLikelihood(LogLikelihood):
         LogLikelihood.__init__(self, freq, power, model)
 
         self.m = m
-        self.npar = 0
-        for pname in self.model.param_names:
-            if not self.model.fixed[pname] and not self.model.tied[pname]:
-                self.npar += 1
+        self.npar = len(_free_parameter_names(self.model))
 
     def evaluate(self, pars, neg=False):
         """
@@ -537,10 +586,7 @@ class LaplaceLogLikelihood(LogLikelihood):
         LogLikelihood.__init__(self, x, y, model)
         self.yerr = yerr
 
-        self.npar = 0
-        for pname in self.model.param_names:
-            if not self.model.fixed[pname] and not self.model.tied[pname]:
-                self.npar += 1
+        self.npar = len(_free_parameter_names(self.model))
 
     def evaluate(self, pars, neg=False):
         """
@@ -642,10 +688,7 @@ class Posterior(object):
 
         self.model = model
 
-        self.npar = 0
-        for pname in self.model.param_names:
-            if not self.model.fixed[pname]:
-                self.npar += 1
+        self.npar = len(_free_parameter_names(self.model))
 
     def logposterior(self, t0, neg=False):
         """
@@ -658,11 +701,12 @@ class Posterior(object):
 
         Parameters
         ----------
-        t0 : numpy.ndarray
-            An array of parameters at which to evaluate the model
-            and subsequently the log-posterior. Note that the
-            length of this array must match the free parameters in
-            ``model``, i.e. ``npar``
+        t0 : {numpy.ndarray | dict}
+            The parameters at which to evaluate the model
+            and subsequently the log-posterior. If an array, its
+            length must match the free parameters in
+            ``model``, i.e. ``npar``. If a dictionary of form
+            ``{"parameter name": value}``, it must have all free parameters.
 
         neg : bool, optional, default ``False``
             If ``True``, return the *negative* log-posterior, i.e.
@@ -686,6 +730,7 @@ class Posterior(object):
                 "There is no likelihood implemented. " + "Cannot calculate posterior!"
             )
 
+        t0 = _free_parameter_values(self, t0)
         logpr = self.logprior(t0)
         loglike = self.loglikelihood(t0)
 
