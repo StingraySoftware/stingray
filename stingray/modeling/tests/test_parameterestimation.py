@@ -392,8 +392,8 @@ if can_sample:
             self.samples = sampler.get_chain(flat=True)
 
             chain_ndims = sampler.get_chain().shape
-            self.nwalkers = float(chain_ndims[0])
-            self.niter = float(chain_ndims[1])
+            self.niter = float(chain_ndims[0])
+            self.nwalkers = float(chain_ndims[1])
 
             # store number of dimensions
             self.ndim = chain_ndims[2]
@@ -408,8 +408,9 @@ if can_sample:
             m = 1
             nfreq = 100
             freq = np.arange(nfreq)
-            noise = np.random.exponential(size=nfreq)
-            power = noise * 2.0
+            noise = np.random.default_rng(200).exponential(size=nfreq)
+            # The mean of the data is exactly 2
+            power = 2.0 * noise / np.mean(noise)
 
             ps = Powerspectrum()
             ps.freq = freq
@@ -465,13 +466,29 @@ if can_sample:
             assert s.acceptance > 0.25
             assert np.isclose(s.L, s.acceptance * self.nwalkers * self.niter)
 
+        def test_numbers_of_walkers_and_steps(self):
+            """The numbers of walkers and steps are not swapped."""
+            s = SamplingResults(self.sampler)
+            assert (s.nwalkers, s.niter) == (self.nwalkers, self.niter)
+
+        def test_rhat_is_large_without_convergence(self):
+            """If walkers are stuck around two different values, R_hat is far from 1, whatever the
+            units of the parameter."""
+            for scale in [1.0, 1e-3]:
+                sampler = emcee.EnsembleSampler(
+                    20, 1, lambda p: -((abs(p[0]) - 100 * scale) ** 2) / (2 * scale**2)
+                )
+                start = np.repeat([-100.0, 100.0], 10) + np.random.default_rng(1).normal(size=20)
+                sampler.run_mcmc(start[:, None] * scale, 200)
+                assert SamplingResults(sampler).rhat[0] > 10
+
         def test_check_convergence_works(self):
             s = SamplingResultsDummy(self.sampler)
             s._check_convergence(self.sampler)
             assert hasattr(s, "rhat")
 
-            rhat_test = 0.038688
-            assert np.isclose(rhat_test, s.rhat[0], atol=0.02, rtol=0.1)
+            # Close to 1, for chains that have converged
+            assert 1.0 < s.rhat[0] < 1.3
 
             s._infer()
             assert hasattr(s, "mean")
