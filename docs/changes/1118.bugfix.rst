@@ -1,0 +1,1 @@
+``unnormalize_periodograms()`` now uses ``n_bin`` instead of ``n_ph`` for Leahy normalization with ``variance``, matching ``normalize_leahy_from_variance()``.
