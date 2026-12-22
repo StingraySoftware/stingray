@@ -1117,8 +1117,10 @@ class SamplingResults(object):
         than the chains themselves for independent sampling
 
     rhat : float
-        weighted average of between-sequence variance and within-sequence
-        variance; Gelman-Rubin convergence statistic [#]_
+        Gelman-Rubin convergence statistic [#]_, for each parameter. It compares the differences
+        between walkers with the scatter inside each of them. It is close to 1 if the chains
+        have converged; values above ~1.1 suggest that they need more steps. Walkers are not
+        independent of each other, so this is only an indication
 
     mean : numpy.ndarray
         An array of size ``ndim``, with the posterior means of the parameters
@@ -1152,8 +1154,9 @@ class SamplingResults(object):
         self.samples = sampler.get_chain(flat=True)
 
         chain_dims = sampler.get_chain().shape
-        self.nwalkers = float(chain_dims[0])
-        self.niter = float(chain_dims[1])
+        # chains have shape (steps, walkers, parameters)
+        self.niter = float(chain_dims[0])
+        self.nwalkers = float(chain_dims[1])
 
         # store number of dimensions
         self.ndim = chain_dims[2]
@@ -1205,26 +1208,17 @@ class SamplingResults(object):
         ----------
         .. [#] https://projecteuclid.org/euclid.ss/1177011136
         """
+        # shape: (steps, walkers, parameters)
         chain = sampler.get_chain()
-        # between-sequence variance
-        mean_samples_iter = np.nanmean(chain, axis=1)
+        niter = chain.shape[0]
 
-        # mean over the means over iterations: (self.ndim)
-        mean_samples = np.nanmean(chain, axis=(0, 1))
+        # variance of each walker around its own mean, averaged over the walkers
+        within = np.mean(np.var(chain, axis=0, ddof=1), axis=0)
 
-        # now compute between-sequence variance
-        bb = (self.niter / (self.nwalkers - 1)) * np.sum(
-            (mean_samples_iter - mean_samples) ** 2.0, axis=0
-        )
+        # variance of the means of the walkers
+        between = np.var(np.mean(chain, axis=0), axis=0, ddof=1)
 
-        # compute variance of each chain
-        var_samples = np.nanvar(chain, axis=1)
-
-        # compute mean of variance
-        ww = np.nanmean(var_samples, axis=0)
-
-        # compute weighted average of ww and bb:
-        rhat = ((self.niter - 1) / self.niter) * ww + (1 / self.niter) * bb
+        rhat = np.sqrt((niter - 1) / niter + between / within)
 
         return rhat
 
