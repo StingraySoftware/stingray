@@ -1076,6 +1076,8 @@ class TestAveragedCrossspectrum(object):
         assert hasattr(self.cs, "cs_all")
 
     def test_input_countrate_matches_pds_for_identical_lightcurves(self):
+        """With count rates as input, the cross spectrum of a light curve with itself is its power
+        spectrum, and not zero."""
         dt = 1 / 64
         time = np.arange(0.5 * dt, 64, dt)
         countrate = 100 + 3 * np.sin(2 * np.pi * 4 * time) + 2 * np.cos(2 * np.pi * 7 * time)
