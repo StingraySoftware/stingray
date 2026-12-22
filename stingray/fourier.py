@@ -701,7 +701,7 @@ def unnormalize_periodograms(
     """
 
     if norm == "leahy" and variance is not None:
-        unnorm_power = norm_power * (variance * n_ph) / 2.0
+        unnorm_power = norm_power * (variance * n_bin) / 2.0
     elif norm == "leahy":
         unnorm_power = norm_power * n_ph / 2.0
     elif norm == "frac":

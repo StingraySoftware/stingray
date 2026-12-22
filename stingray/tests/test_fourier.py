@@ -1170,10 +1170,36 @@ class TestNorms(object):
         )
 
         pdsunnorm_var = unnormalize_periodograms(
-            pdsnorm, self.dt, self.N, n_ph=self.nph, variance=1.0, norm=norm, power_type=power_type
+            pdsnorm, self.dt, self.N, n_ph=self.nph, variance=self.mean, norm=norm, power_type=power_type
         )
 
         check_allclose_and_print(pdsunnorm_var, pdsunnorm, rtol=0.001)
+
+    @pytest.mark.parametrize("norm", ["leahy"])
+    @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
+    def test_unnorm_periodograms_variance_roundtrip(self, norm, power_type):
+        """Check that Leahy unnormalization with variance recovers power when n_ph != n_bin."""
+        variance = 4.0
+        pdsnorm = normalize_periodograms(
+            self.pds,
+            self.dt,
+            self.N,
+            self.mean,
+            n_ph=self.nph,
+            variance=variance,
+            norm=norm,
+            power_type=power_type,
+        )
+        pdsunnorm = unnormalize_periodograms(
+            pdsnorm,
+            self.dt,
+            self.N,
+            n_ph=self.nph,
+            variance=variance,
+            norm=norm,
+            power_type=power_type,
+        )
+        check_allclose_and_print(self.pds, pdsunnorm, rtol=0.001)
 
     @pytest.mark.parametrize("power_type", ["all", "real", "abs"])
     def test_unnorm_periodograms_background(self, power_type):
