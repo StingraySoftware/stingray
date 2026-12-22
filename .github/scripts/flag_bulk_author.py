@@ -26,7 +26,8 @@ TEAM = {"OWNER", "MEMBER", "COLLABORATOR"}
 COMMENT = """\
 Thank you for writing. This got the `low-priority` label automatically, because \
 its author opens many pull requests across unrelated projects, or because we \
-cannot see their activity on GitHub. We may close it without a review.
+cannot see their activity on GitHub. We look at a few of these each week, so it \
+may take a while, and we may close it without a review.
 
 The label can be wrong. If you need Stingray for your research, please reply \
 describing your project and the data you are analyzing, and we will reconsider. \

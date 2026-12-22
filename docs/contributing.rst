@@ -68,6 +68,9 @@ activity is hidden and we cannot tell. A bot gives these issues and pull
 requests the ``low-priority`` label. We look at a few of them each week, and we may close
 the others without a review.
 
+If your contributions have low priority, please keep only one pull request open
+at a time. We will look at the oldest first, and may close the others.
+
 There are three exceptions, which we treat like any other contribution:
 
 - fixes for security problems;
