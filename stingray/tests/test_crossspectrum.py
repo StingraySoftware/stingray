@@ -718,6 +718,14 @@ class TestCrossspectrum(object):
         cs = Crossspectrum(skip_checks=skip_checks)
         assert cs.freq is None
 
+    @pytest.mark.parametrize("segment_size", [None, 10])
+    def test_zero_counts_fail_with_clear_message(self, segment_size):
+        """If one of the light curves has no counts, the error should say so."""
+        lc1 = Lightcurve(np.arange(100), np.zeros(100), dt=1, skip_checks=True)
+        lc2 = Lightcurve(np.arange(100), np.ones(100), dt=1, skip_checks=True)
+        with pytest.raises(ValueError, match="No usable segments .* zero counts"):
+            Crossspectrum.from_lightcurve(lc1, lc2, segment_size=segment_size)
+
     def test_make_empty_crossspectrum(self):
         cs = Crossspectrum()
         assert cs.freq is None

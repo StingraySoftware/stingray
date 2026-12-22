@@ -3537,6 +3537,11 @@ def _create_crossspectrum_from_result_table(table, force_averaged=False, channel
     spec : :class:`~stingray.AveragedCrossspectrum` or :class:`~stingray.Crossspectrum`
         The output cross spectrum.
     """
+    if table is None:
+        raise ValueError(
+            "No usable segments were found to compute the cross spectrum: "
+            "the input data are empty or have zero counts."
+        )
     if table.meta["m"] > 1 or force_averaged:
         cs = AveragedCrossspectrum()
         cs.pds1 = AveragedCrossspectrum()

@@ -2238,6 +2238,11 @@ def _create_powerspectrum_from_result_table(table, force_averaged=False):
     spec : :class:`~stingray.AveragedPowerspectrum` or :class:`~stingray.Powerspectrum`
         The output periodogram.
     """
+    if table is None:
+        raise ValueError(
+            "No usable segments were found to compute the power spectrum: "
+            "the input data are empty or have zero counts."
+        )
     if table.meta["m"] > 1 or force_averaged:
         cs = AveragedPowerspectrum()
     else:
