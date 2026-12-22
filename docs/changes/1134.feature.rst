@@ -1,0 +1,1 @@
+Fits in ``stingray.modeling`` and the simulations in ``calibrate_lrt`` and ``calibrate_highest_outlier`` are faster, with the same results.

@@ -1244,3 +1244,30 @@ class TestFitErrors(object):
         assert pe._compute_pvalue(2.0, [1.0, 3.0, np.nan, np.nan]) == 0.5
         with pytest.raises(RuntimeError, match="All simulated fits failed"):
             pe._compute_pvalue(2.0, sim)
+
+    def test_simulations_do_not_calculate_errors(self):
+        """The errors of simulated spectra are never used: those fits do not calculate them (here,
+        this would give a warning, because the data cannot tell apart two constants)."""
+        ps = Powerspectrum()
+        ps.freq, ps.power, ps.m, ps.df = self.x, self.y, 100, 0.1
+        pe = PSDParEst(ps, fitmethod="L-BFGS-B", max_post=False)
+        lpost = PSDLogLikelihood(self.x, self.y, models.Const1D() + models.Const1D(), m=100)
+        start, s_all = [1.0, 1.0], np.ones((2, 2))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert np.all(np.isfinite(pe.simulate_lrts(s_all, lpost, start, lpost, start)))
+            sim = pe.simulate_highest_outlier(s_all, lpost, start, max_post=False)
+        assert np.all(np.isfinite(sim))
+
+    def test_fit_without_errors(self):
+        """Skipping the errors does not change the best fit, and the summary can be printed."""
+        lpost = PSDLogLikelihood(self.x, self.y, models.Const1D(2.0), m=100)
+        pe = ParameterEstimation("BFGS", max_post=False)
+        np.random.seed(1)
+        with_errors = pe.fit(lpost, [2.0])
+        pe._compute_errors = False
+        np.random.seed(1)
+        res = pe.fit(lpost, [2.0])
+        assert np.array_equal(res.p_opt, with_errors.p_opt)
+        assert res.err is None and res.cov is None
+        res.print_summary(lpost)

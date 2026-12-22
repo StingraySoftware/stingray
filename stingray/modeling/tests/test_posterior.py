@@ -4,6 +4,7 @@ import copy
 
 import pytest
 from astropy.modeling import models
+from astropy.modeling.fitting import fitter_to_model_params
 from scipy.special import gammaln as scipy_gammaln
 
 from stingray import Lightcurve, Powerspectrum
@@ -18,7 +19,7 @@ from stingray.modeling import (
 from stingray.modeling import GaussianLogLikelihood
 from stingray.modeling import PoissonLogLikelihood, LaplaceLogLikelihood
 from stingray.modeling import set_logprior
-from stingray.modeling.posterior import logmin
+from stingray.modeling.posterior import logmin, _set_free_parameters
 from stingray.modeling.posterior import IncorrectParameterError
 from stingray.modeling.posterior import LogLikelihood, PSDLogLikelihood
 
@@ -47,6 +48,25 @@ class TestMeta(object):
                 pass
 
         a(1, 2, models.Lorentz1D)
+
+    @pytest.mark.parametrize("constraint", [None, "fixed", "tied", "bounds"])
+    def test_parameters_are_set_as_in_astropy(self, constraint):
+        """The shortcut to set the parameters of a model gives the same values as astropy,
+        with and without constraints."""
+        model = models.Lorentz1D(1, 2, 3) + models.PowerLaw1D(4, 1, 2)
+        if constraint == "fixed":
+            model.x_0_1.fixed = True
+        elif constraint == "tied":
+            model.x_0_1.tied = lambda mod: 2 * mod.x_0_0
+        elif constraint == "bounds":
+            model.x_0_0.bounds = (0, 5)
+        expected = model.copy()
+        npar = 5 if constraint in ("fixed", "tied") else 6
+        pars = np.arange(npar) + 7.5
+
+        _set_free_parameters(model, pars)
+        fitter_to_model_params(expected, pars)
+        assert np.array_equal(model.parameters, expected.parameters)
 
 
 class TestSetPrior(object):

@@ -275,6 +275,10 @@ class OptimizationResults(object):
     max_post : bool, optional, default ``True``
         If ``lpost`` is a :class:`Posterior`, whether the fit included the priors
 
+    compute_errors : bool, optional, default ``True``
+        Whether to calculate the errors of the parameters. If ``False``, ``cov`` and ``err``
+        are ``None``
+
     Attributes
     ----------
     result : float
@@ -336,7 +340,7 @@ class OptimizationResults(object):
 
     """
 
-    def __init__(self, lpost, res, neg=True, log=None, max_post=True):
+    def __init__(self, lpost, res, neg=True, log=None, max_post=True, compute_errors=True):
         self.neg = neg
         self.max_post = max_post
         self.result = res.fun
@@ -357,7 +361,9 @@ class OptimizationResults(object):
                 ch.setLevel(logging.DEBUG)
                 self.log.addHandler(ch)
 
-        self._compute_covariance(lpost, res)
+        self.cov = self.err = None
+        if compute_errors:
+            self._compute_covariance(lpost, res)
         self._compute_model(lpost)
         self._compute_criteria(lpost)
         self._compute_statistics(lpost)
@@ -596,6 +602,9 @@ class ParameterEstimation(object):
         compute a Maximum Likelihood estimate.
     """
 
+    # Fits of simulated data do not need the errors, and are faster without
+    _compute_errors = True
+
     def __init__(self, fitmethod="BFGS", max_post=True):
         self.fitmethod = fitmethod
 
@@ -735,7 +744,9 @@ class ParameterEstimation(object):
 
             i += 1
 
-        res = OptimizationResults(lpost, opt, neg=neg, max_post=self.max_post)
+        res = OptimizationResults(
+            lpost, opt, neg=neg, max_post=self.max_post, compute_errors=self._compute_errors
+        )
 
         return res
 
@@ -1703,14 +1714,12 @@ class PSDParEst(ParameterEstimation):
                 max_post = True
 
             parest_sim = PSDParEst(sim_ps, max_post=max_post, fitmethod=self.fitmethod)
+            parest_sim._compute_errors = False  # They are not used
 
             try:
-                with warnings.catch_warnings():
-                    # The errors of these fits are not used
-                    warnings.filterwarnings("ignore", message=UNRELIABLE_ERRORS)
-                    lrt_sim[i], _, _ = parest_sim.compute_lrt(
-                        sim_lpost1, t1, sim_lpost2, t2, neg=neg, max_post=max_post
-                    )
+                lrt_sim[i], _, _ = parest_sim.compute_lrt(
+                    sim_lpost1, t1, sim_lpost2, t2, neg=neg, max_post=max_post
+                )
             except RuntimeError:
                 logger.warning("Fitting was unsuccessful. Skipping this simulation!")
                 continue
@@ -1930,12 +1939,10 @@ class PSDParEst(ParameterEstimation):
                 sim_lpost.logprior = lpost.logprior
 
             parest_sim = PSDParEst(sim_ps, max_post=max_post)
+            parest_sim._compute_errors = False  # They are not used
 
             try:
-                with warnings.catch_warnings():
-                    # The errors of these fits are not used
-                    warnings.filterwarnings("ignore", message=UNRELIABLE_ERRORS)
-                    res = parest_sim.fit(sim_lpost, t0, neg=True)
+                res = parest_sim.fit(sim_lpost, t0, neg=True)
                 max_y, maxfreq, maxind = self._compute_highest_outlier(sim_lpost, res, nmax=1)
                 max_y_all[i] = max_y[0]
             except RuntimeError:

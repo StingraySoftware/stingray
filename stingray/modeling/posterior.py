@@ -61,6 +61,28 @@ def _free_parameter_names(model):
     return [name for name in model.param_names if not (model.fixed[name] or model.tied[name])]
 
 
+def _set_free_parameters(model, pars):
+    """
+    Set the free parameters of ``model``, in model order.
+
+    This runs at each evaluation of the likelihood, and ``astropy`` can take longer to do it than
+    to calculate the model. If there are no tied parameters or bounds, we can just write the
+    values in the model. Otherwise, ``astropy`` takes care of them.
+    """
+    free = []
+    for i, name in enumerate(model.param_names):
+        par = getattr(model, name)
+        if par.tied or par.bounds != (None, None) or par.size != 1:
+            fitter_to_model_params(model, pars)
+            return
+        if not par.fixed:
+            free.append(i)
+
+    parameters = np.array(model.parameters, dtype=float)
+    parameters[free] = pars
+    model.parameters = parameters
+
+
 def _free_parameter_values(lpost, pars, use_model_values=False):
     """
     Turn a dictionary of parameters into the array of free parameters of ``lpost.model``.
@@ -349,7 +371,7 @@ class GaussianLogLikelihood(LogLikelihood):
         if np.size(pars) != self.npar:
             raise IncorrectParameterError("Input parameters must" + " match model parameters!")
 
-        fitter_to_model_params(self.model, pars)
+        _set_free_parameters(self.model, pars)
 
         mean_model = self.model(self.x)
 
@@ -434,7 +456,7 @@ class PoissonLogLikelihood(LogLikelihood):
         if np.size(pars) != self.npar:
             raise IncorrectParameterError("Input parameters must" + " match model parameters!")
 
-        fitter_to_model_params(self.model, pars)
+        _set_free_parameters(self.model, pars)
 
         mean_model = self.model(self.x)
 
@@ -521,7 +543,7 @@ class PSDLogLikelihood(LogLikelihood):
         if np.size(pars) != self.npar:
             raise IncorrectParameterError("Input parameters must" + " match model parameters!")
 
-        fitter_to_model_params(self.model, pars)
+        _set_free_parameters(self.model, pars)
 
         mean_model = self.model(self.x)
 
@@ -622,7 +644,7 @@ class LaplaceLogLikelihood(LogLikelihood):
         if np.size(pars) != self.npar:
             raise IncorrectParameterError("Input parameters must" + " match model parameters!")
 
-        fitter_to_model_params(self.model, pars)
+        _set_free_parameters(self.model, pars)
 
         mean_model = self.model(self.x)
 
