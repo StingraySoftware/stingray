@@ -1,0 +1,1 @@
+Fits of averaged or rebinned power spectra (``m > 1``) with ``PSDLogLikelihood`` and ``PSDPosterior`` used twice the correct log-likelihood: error bars were underestimated by a factor of about 1.4, and likelihood ratios overestimated by a factor of 2.
