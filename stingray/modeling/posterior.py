@@ -480,11 +480,12 @@ class PSDLogLikelihood(LogLikelihood):
                 loglike = -np.sum(np.log(mean_model)) - np.sum(self.y / mean_model)
 
             else:
-                dof = 2.0 * self.m
+                # Eq. A1 of Barret & Vaughan (2012) gives -2 log(L): this is half of it.
+                # Terms that only depend on m are left out.
                 loglike = -(
-                    np.sum(dof * np.log(mean_model))
-                    + np.sum(dof * self.y / mean_model)
-                    + np.sum(dof * (2.0 / dof - 1.0) * np.log(self.y))
+                    np.sum(self.m * np.log(mean_model))
+                    + np.sum(self.m * self.y / mean_model)
+                    + np.sum((1.0 - self.m) * np.log(self.y))
                 )
 
         loglike = assign_if_not_finite(loglike, logmin)
