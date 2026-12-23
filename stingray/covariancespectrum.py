@@ -86,9 +86,11 @@ class Covariancespectrum(object):
 
           covar_error : np.ndarray
               Errors of the normalized covariance spectrum.
-              They follow Wilkinson & Uttley (2009), and are accurate to about 5% if the
-              reference band is much brighter than the band of interest. If it is not, they
-              can be wrong by about 30%.
+              They describe the scatter due to the noise of both light curves, and are not
+              reliable if the excess variance of the reference band is detected at less than
+              about 3 sigma. They extend the formula by Wilkinson & Uttley (2009) to
+              reference bands that are not much brighter than the band of interest. Part of
+              the error is common to all bands that share the same reference band.
 
           References
           ----------
@@ -96,6 +98,10 @@ class Covariancespectrum(object):
               in the hard state of black hole X-ray binaries. Monthly Notices\
               of the Royal Astronomical Society, 397: 666–676.\
               doi: 10.1111/j.1365-2966.2009.15008.x
+
+          [2] Ingram, A. (2019), Error formulae for the energy-dependent\
+              cross-spectrum. Monthly Notices of the Royal Astronomical\
+              Society, 489: 3927. doi: 10.1093/mnras/stz2409
 
           Examples
           --------
@@ -302,7 +308,7 @@ class Covariancespectrum(object):
                 lc_ref = self.ref_band_lcs[i]
 
             cv = self._compute_covariance(lc, lc_ref)
-            cv_err = self._calculate_covariance_error(lc, lc_ref)
+            cv_err = self._calculate_covariance_error(lc, lc_ref, cv)
 
             covar[i] = cv
             covar_err[i] = cv_err
@@ -412,12 +418,11 @@ class Covariancespectrum(object):
         """Calculate and return the covariance between two time series."""
         return np.cov(lc1.counts, lc2.counts)[0][1]
 
-    def _calculate_covariance_error(self, lc_x, lc_y):
+    def _calculate_covariance_error(self, lc_x, lc_y, cov):
         """Calculate the error of the normalized covariance spectrum.
 
-        This is the formula on page 669 of Wilkinson & Uttley (2009), where ``x`` is the band
-        of interest and ``y`` the reference band. It is accurate when the reference band has a
-        good signal-to-noise ratio, because it neglects the uncertainty on its excess variance.
+        ``lc_x`` is the band of interest, ``lc_y`` the reference band, and ``cov`` their
+        unnormalized covariance.
         """
         # Excess variance of the band of interest
         xs_x = self._calculate_excess_variance(lc_x)
@@ -428,14 +433,43 @@ class Covariancespectrum(object):
         # Noise variance of the reference band
         err2_y = self._calculate_std(lc_y) ** 2
 
-        return self._covariance_error_from_variances(xs_x, err2_x, xs_y, err2_y, lc_x.n)
+        return self._covariance_error_from_variances(cov, xs_x, err2_x, xs_y, err2_y, lc_x.n)
 
-    def _covariance_error_from_variances(self, xs_x, err2_x, xs_y, err2_y, n_bins):
-        """Apply the formula in :meth:`_calculate_covariance_error`.
+    def _covariance_error_from_variances(self, cov, xs_x, err2_x, xs_y, err2_y, n_bins):
+        r"""Propagate the noise of the light curves to the normalized covariance.
 
-        ``n_bins`` is the total number of time bins, in all segments.
+        The normalized covariance is :math:`C_v = cov / \sqrt{\sigma^2_{xs,y}}`, where ``x`` is
+        the band of interest and ``y`` the reference band. The noise of the reference band
+        changes both the numerator and the denominator, in the same direction, and a large part
+        of it cancels out. To first order in the noise,
+
+        .. math::
+
+            N \sigma^2_{xs,y} \, Err^2(C_v) =
+                \sigma^2_{xs,y} \sigma^2_{err,x} + \sigma^2_{err,x} \sigma^2_{err,y}
+                + (\sigma^2_{xs,x} - C_v^2) \, \sigma^2_{err,y}
+                + \frac{C_v^2 \sigma^4_{err,y}}{2 \sigma^2_{xs,y}}
+
+        where :math:`N` is ``n_bins``, the total number of time bins in all segments.
+
+        Wilkinson & Uttley (2009) treat the denominator as noiseless. Their formula has
+        :math:`\sigma^2_{xs,x} \sigma^2_{err,y}` in place of the last two terms, and
+        overestimates the error by up to a factor :math:`\sqrt{2}` if the two bands are
+        similarly bright, while it underestimates the error if the reference band is fainter.
+        The first two terms are equation 51 of Ingram (2019).
         """
-        num = xs_x * err2_y + xs_y * err2_x + err2_x * err2_y
+        covar2 = cov**2 / xs_y
+
+        # Noise of the band of interest, alone and combined with the noise of the reference band
+        num = xs_y * err2_x + err2_x * err2_y
+        # Noise of the reference band times the variability of the band of interest. The part of
+        # this variability that follows the reference band (covar2) cancels out with the
+        # normalization. Only the rest is left: it is zero if the bands are fully correlated, but
+        # it can be measured as slightly negative because of noise.
+        num += max(xs_x - covar2, 0) * err2_y
+        # Uncertainty on the noise variance that is subtracted from the variance of the reference
+        # band to normalize the covariance. This matters if the reference band is faint.
+        num += covar2 * err2_y**2 / (2 * xs_y)
 
         return (num / (n_bins * xs_y)) ** 0.5
 
@@ -501,7 +535,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
         Normalized covariance spectrum.
 
     covar_error : np.ndarray
-        Errors of the normalized covariance spectrum.
+        Errors of the normalized covariance spectrum. See :class:`Covariancespectrum`.
 
     References
     ----------
@@ -564,7 +598,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
             # Average the variances, not the errors: single segments can have a negative
             # excess variance.
             covar_err[i] = self._covariance_error_from_variances(
-                xs_x, err2_x, xs_y, err2_y, np.sum(stops - starts)
+                cv, xs_x, err2_x, xs_y, err2_y, np.sum(stops - starts)
             )
             xs_var[i] = xs_y
 
