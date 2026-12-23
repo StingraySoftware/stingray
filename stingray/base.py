@@ -2021,7 +2021,8 @@ class StingrayTimeseries(StingrayObject):
                 [obj.array_attrs() + obj.internal_array_attrs() for obj in objs]
             )
 
-        for attr in _get_all_array_attrs(all_objs):
+        # The mask is calculated from the GTIs when it is needed
+        for attr in _get_all_array_attrs(all_objs) - {"_mask"}:
             # if it's here, it means that it's an array attr in at least one object.
             # So, everywhere it's None, it needs to be set to 0s of the same length as time
             new_attr_values = []

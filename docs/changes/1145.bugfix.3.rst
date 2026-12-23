@@ -1,0 +1,1 @@
+``Lightcurve.concatenate()`` does not produce invalid values (NaN) in the counts, count rates and errors anymore, and returns the correct ``err_dist`` when it combines Poisson and Gaussian light curves.

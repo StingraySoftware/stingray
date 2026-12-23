@@ -890,14 +890,49 @@ class TestLightcurve(object):
         gti1 = [[4.5, 9.5]]
         lc0 = Lightcurve(time0, counts=count0, err=np.asanyarray(count0) / 2, dt=1, gti=gti0)
         lc1 = Lightcurve(time1, counts=count1, dt=1, gti=gti1)
-        with pytest.warns(UserWarning) as record:
-            lc = lc0.concatenate(lc1)
-        assert np.any(["The _counts_err array" in str(r.message) for r in record])
+        lc = lc0.concatenate(lc1)
         assert np.allclose(lc.counts, count0 + count1)
-        # Errors have been defined inside
-        assert len(lc.counts_err) == len(lc.counts)
+        assert np.allclose(lc.counts_err, np.append(lc0.counts_err, lc1.counts_err))
         assert np.allclose(lc.time, time0 + time1)
         assert np.allclose(lc.gti, [[0.5, 9.5]])
+
+    def test_concatenate_different_err_dist(self):
+        """Concatenating Poisson and Gaussian light curves gives a Gaussian one. The variance is
+        the number of counts in the Poisson bins, and the squared error bar in the others."""
+        kwargs = dict(dt=1, err_dist="gauss")
+        lcs = [
+            Lightcurve([1, 2], [100, 36], gti=[[0.5, 2.5]], dt=1),
+            Lightcurve([4, 5], [100, 36], err=[3, 2], gti=[[3.5, 5.5]], **kwargs),
+            Lightcurve([7, 8], [100, 36], err=[5, 4], gti=[[6.5, 8.5]], **kwargs),
+        ]
+        lc = lcs[0].concatenate(lcs[1:])
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, [100, 36] * 3)
+        assert np.allclose(lc.counts_err**2, [100, 36, 9, 4, 25, 16])
+
+    @pytest.mark.parametrize(
+        "attr", ["counts_err", "countrate", "countrate_err", "bin_lo", "mask", "meancounts"]
+    )
+    def test_concatenate_after_reading_attribute(self, attr):
+        """Attributes that are calculated when they are read for the first time do not change
+        the result, if they were read in only one of the light curves."""
+        lc0 = Lightcurve([1, 2], [100, 36], gti=[[0.5, 2.5]], dt=1)
+        lc1 = Lightcurve([4, 5], [100, 36], gti=[[3.5, 5.5]], dt=1)
+        expected = getattr(copy.deepcopy(lc0).concatenate(copy.deepcopy(lc1)), attr)
+
+        getattr(lc0, attr)
+        assert np.allclose(getattr(lc0.concatenate(lc1), attr), expected)
+
+    def test_concatenate_counts_and_rates(self):
+        """Light curves created from counts and from count rates can be concatenated."""
+        lc0 = Lightcurve([1, 3], [100, 36], gti=[[0, 4]], dt=2)
+        lc1 = Lightcurve(
+            [7, 9], [50, 18], err=[2, 1], input_counts=False, gti=[[6, 10]], dt=2, err_dist="gauss"
+        )
+        lc = lc0.concatenate(lc1)
+        assert np.allclose(lc.counts, [100, 36, 100, 36])
+        assert np.allclose(lc.countrate, [50, 18, 50, 18])
+        assert np.allclose(lc.counts_err**2, [100, 36, 16, 4])
 
     def test_join_disjoint_time_arrays(self):
         _times = [5, 6, 7, 8]

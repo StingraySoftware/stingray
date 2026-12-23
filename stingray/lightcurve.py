@@ -5,6 +5,7 @@ Definition of :class::class:`Lightcurve`.
 or to save existing light curves in a class that's easy to use.
 """
 
+import copy
 import os
 import logging
 import warnings
@@ -39,6 +40,45 @@ from stingray.loggingconfig import setup_logger
 __all__ = ["Lightcurve"]
 
 valid_statistics = ["poisson", "gauss", "none"]
+
+
+def _errors_to_combine(lightcurves, keep_poisson):
+    """Errors of light curves that are being combined, and statistics of the result.
+
+    Parameters
+    ----------
+    lightcurves : list of :class:`Lightcurve` objects
+        The light curves to combine
+    keep_poisson : bool
+        Whether the combination of Poisson light curves is still Poisson
+
+    Returns
+    -------
+    err_dist : str
+        The statistics of the combined light curve
+    errors : list of numpy.ndarray
+        The error bars of each light curve. They are all zero if ``err_dist`` is not
+        the same in all light curves, and the errors of some of them are unknown.
+    """
+    err_dists = {lc.err_dist.lower() for lc in lightcurves}
+    if not err_dists.issubset(valid_statistics):
+        raise StingrayError(
+            "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
+        )
+
+    if len(err_dists) == 1 and (err_dists != {"poisson"} or keep_poisson):
+        return err_dists.pop(), [lc.counts_err for lc in lightcurves]
+
+    variances = [lc._variance_per_bin() for lc in lightcurves]
+    if any(variance is None for variance in variances):
+        simon(
+            "Lightcurves have different statistics, and one has no error bars! "
+            "We are setting the errors to zero to avoid complications."
+        )
+        return "none", [np.zeros(np.shape(lc.counts)) for lc in lightcurves]
+
+    return "gauss", [np.sqrt(variance) for variance in variances]
+
 
 logger = setup_logger()
 
@@ -609,44 +649,6 @@ class Lightcurve(StingrayTimeseries):
         err = self._gaussian_counts_err()
         return None if err is None else err**2
 
-    def _errors_to_combine(self, other, keep_poisson):
-        """Errors of two light curves that are being combined, and statistics of the result.
-
-        Parameters
-        ----------
-        other : :class:`Lightcurve` object
-            The other light curve
-        keep_poisson : bool
-            Whether the combination of two Poisson light curves is still Poisson
-
-        Returns
-        -------
-        err_dist : str
-            The statistics of the combined light curve
-        err_self, err_other : numpy.ndarray
-            The error bars of the two light curves. They are all zero if ``err_dist`` is
-            different in the two light curves, and the errors of one of them are unknown.
-        """
-        err_dist = self.err_dist.lower()
-        other_err_dist = other.err_dist.lower()
-        if err_dist not in valid_statistics or other_err_dist not in valid_statistics:
-            raise StingrayError(
-                "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
-            )
-
-        if err_dist == other_err_dist and (err_dist != "poisson" or keep_poisson):
-            return err_dist, self.counts_err, other.counts_err
-
-        variances = [lc._variance_per_bin() for lc in (self, other)]
-        if any(variance is None for variance in variances):
-            simon(
-                "Lightcurves have different statistics, and one has no error bars! "
-                "We are setting the errors to zero to avoid complications."
-            )
-            return "none", np.zeros(np.shape(self.counts)), np.zeros(np.shape(other.counts))
-
-        return "gauss", np.sqrt(variances[0]), np.sqrt(variances[1])
-
     def _operation_with_other_obj(
         self,
         other,
@@ -717,8 +719,8 @@ class Lightcurve(StingrayTimeseries):
         new_counts = operation(self.counts[mask_self], other.counts[mask_other])
 
         # Only the sum of Poisson light curves is still Poisson
-        err_dist, err_self, err_other = self._errors_to_combine(
-            other, keep_poisson=operation is np.add
+        err_dist, (err_self, err_other) = _errors_to_combine(
+            [self, other], keep_poisson=operation is np.add
         )
         new_counts_err = utils.sqsum(err_self[mask_self], err_other[mask_other])
 
@@ -1211,6 +1213,58 @@ class Lightcurve(StingrayTimeseries):
             skip_checks=True,
         )
 
+    def concatenate(self, other, check_gti=True):
+        """
+        Concatenate two or more :class:`Lightcurve` objects along the time axis.
+
+        GTIs are recalculated by merging all the GTIs together. GTIs should not overlap at
+        any point.
+
+        If Poisson and Gaussian light curves are concatenated, the result has
+        ``err_dist="gauss"``. The variance is the number of counts in Poisson bins, and the
+        squared error bar in Gaussian ones.
+
+        Parameters
+        ----------
+        other : :class:`Lightcurve` object or list of :class:`Lightcurve` objects
+            A second light curve, or a list of light curves to be concatenated
+
+        Other parameters
+        ----------------
+        check_gti : bool
+            Check if the GTIs are overlapping or not. Default: True
+            If this is True and GTIs overlap, an error is raised.
+
+        Returns
+        -------
+        lc_new : :class:`Lightcurve` object
+            The resulting :class:`Lightcurve` object.
+
+        Examples
+        --------
+        >>> lc1 = Lightcurve([5, 10, 15], [300, 100, 400], dt=5)
+        >>> lc2 = Lightcurve([20, 25, 30], [600, 1200, 800], dt=5)
+        >>> lc = lc1.concatenate(lc2)
+        >>> assert np.allclose(lc.counts, [300, 100, 400, 600, 1200, 800])
+        """
+        lcs = [self, *other] if isinstance(other, (list, tuple)) else [self, other]
+
+        # Invalid and empty light curves are treated by the parent class.
+        valid = [i for i, lc in enumerate(lcs) if isinstance(lc, Lightcurve) and lc.n > 0]
+        err_dist, errors = _errors_to_combine([lcs[i] for i in valid], keep_poisson=True)
+
+        # Some light curves might have stored counts, others count rates or no errors. Here we make
+        # sure that all of them have the same arrays, without changing the original objects.
+        for i, err in zip(valid, errors):
+            counts = lcs[i].counts
+            lcs[i] = copy.copy(lcs[i])
+            lcs[i]._bin_lo = lcs[i]._bin_hi = None
+            lcs[i].counts = counts
+            lcs[i].counts_err = err
+            lcs[i].err_dist = err_dist
+
+        return super(Lightcurve, lcs[0]).concatenate(lcs[1:], check_gti=check_gti)
+
     def join(self, other, skip_checks=False):
         """
         Join two lightcurves into a single object.
@@ -1270,8 +1324,8 @@ class Lightcurve(StingrayTimeseries):
 
         overlapping = len(np.intersect1d(self.time, other.time)) > 0
         # The average of Poisson light curves is not Poisson
-        err_dist, first_err, second_err = first_lc._errors_to_combine(
-            second_lc, keep_poisson=not overlapping
+        err_dist, (first_err, second_err) = _errors_to_combine(
+            [first_lc, second_lc], keep_poisson=not overlapping
         )
 
         if overlapping:
