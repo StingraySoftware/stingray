@@ -235,10 +235,12 @@ class Multitaper(Powerspectrum):
         self.nphots = np.float64(np.sum(lc.counts))
 
         self.err_dist = "poisson"
-        if lc.err_dist == "poisson":
+        self.variance = None
+        err = lc._gaussian_counts_err()
+        if err is None:
             self.var = lc.meancounts
         else:
-            self.var = np.mean(lc.counts_err) ** 2
+            self.var = self.variance = np.mean(err**2)
             self.err_dist = "gauss"
 
         self.dt = lc.dt
@@ -264,12 +266,6 @@ class Multitaper(Powerspectrum):
         self.unnorm_power = self.multitaper_norm_power * lc.n / (2 * lc.dt)
 
         self.power = self._normalize_multitaper(self.unnorm_power)
-
-        if lc.err_dist.lower() != "poisson":
-            simon(
-                "Looks like your lightcurve statistic is not poisson."
-                "The errors in the Powerspectrum will be incorrect."
-            )
 
         self.power_err = self.power / np.sqrt(self.m)
 

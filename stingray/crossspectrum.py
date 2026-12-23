@@ -14,7 +14,7 @@ from .events import EventList, _check_events_not_empty
 from .gti import cross_two_gtis, time_intervals_from_gtis
 from .lightcurve import Lightcurve
 from .fourier import avg_cs_from_iterables, error_on_averaged_cross_spectrum
-from .fourier import avg_cs_from_timeseries, poisson_level, FT_METHODS
+from .fourier import avg_cs_from_timeseries, _unnormalized_noise_level, FT_METHODS
 from .fourier import normalize_periodograms
 from .fourier import get_flux_iterable_from_segments
 from .fourier import get_rms_from_unnorm_periodogram
@@ -114,8 +114,7 @@ def get_flux_generator(data, segment_size, dt=None):
     if isinstance(data, Lightcurve):
         counts = data.counts
         N = counts.size
-        if data.err_dist.lower() != "poisson":
-            err = data.counts_err
+        err = data._gaussian_counts_err()
     elif isinstance(data, EventList):
         if dt is None:
             raise ValueError("If data is an EventList, you need to specify the bin time dt")
@@ -608,12 +607,6 @@ class Crossspectrum(StingrayObject):
                     "If using event lists, please specify the bin time to generate lightcurves."
                 )
         elif isinstance(data1, Lightcurve):
-            if data1.err_dist.lower() != data2.err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
-
             # If dt differs slightly, its propagated error must not be more than
             # 1/100th of the bin
             if not np.isclose(data1.dt, data2.dt, rtol=0.01 * data1.dt / data1.tseg):
@@ -628,12 +621,6 @@ class Crossspectrum(StingrayObject):
         elif isinstance(data1, (list, tuple)):
             if not isinstance(data1[0], Lightcurve) or not isinstance(data2[0], Lightcurve):
                 raise TypeError("Inputs lists have to contain light curve objects")
-
-            if data1[0].err_dist.lower() != data2[0].err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
         elif isinstance(data1, (Generator, Iterator)):
             pass
         else:
@@ -743,7 +730,7 @@ class Crossspectrum(StingrayObject):
                 variance = self.variance
             nph = self.nphots
         else:
-            nph = np.sqrt(self.nphots1 * self.nphots2)
+            nph = np.sqrt(np.abs(self.nphots1 * self.nphots2))
             mean1 = self.nphots1 / self.n
             mean2 = self.nphots2 / self.n
             mean = nph / self.n
@@ -821,7 +808,7 @@ class Crossspectrum(StingrayObject):
             'none' normalization, imaginary part is returned as well.
         """
 
-        nph = np.sqrt(self.nphots1 * self.nphots2)
+        nph = np.sqrt(np.abs(self.nphots1 * self.nphots2))
         mean = nph / self.n
         variance = None
         if self.err_dist != "poisson":
@@ -1805,6 +1792,17 @@ class Crossspectrum(StingrayObject):
 
         return new_spec
 
+    def _unnormalized_noise_levels(self):
+        """White noise levels of the unnormalized periodograms of the two channels."""
+        return tuple(
+            _unnormalized_noise_level(
+                getattr(self, f"nphots{channel}"),
+                self.n,
+                getattr(self, f"variance{channel}", None),
+            )
+            for channel in (1, 2)
+        )
+
     def _calculate_errors(self):
         """Calculate the errors on cross powers and lags.
 
@@ -1818,8 +1816,7 @@ class Crossspectrum(StingrayObject):
         versus energy spectra in ``stingray.varenergyspectrum``, even though they only work for
         input event lists at the moment.
         """
-        P1noise = poisson_level(norm="none", meanrate=self.countrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=self.countrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         dRe, dIm, dphi, _ = error_on_averaged_cross_spectrum(
             self.unnorm_power,
@@ -1838,11 +1835,7 @@ class Crossspectrum(StingrayObject):
                 "Defaulting to sqrt(2 / M) in Leahy norm, rescaled to the appropriate norm."
             )
 
-        Nph = np.sqrt(self.nphots1 * self.nphots2)
-
-        assert self.nph == Nph
-
-        default_err = np.sqrt(2 / self.m) * Nph / 2
+        default_err = np.sqrt(2 / self.m) * np.sqrt(P1noise * P2noise) / 2
         if isinstance(default_err, Iterable):
             default_err = np.array(default_err)[bad]
 
@@ -1854,7 +1847,13 @@ class Crossspectrum(StingrayObject):
         self.unnorm_power_err = power_err
 
         self.power_err = normalize_periodograms(
-            power_err, self.dt, self.n, self.mean, n_ph=Nph, variance=self.variance, norm=self.norm
+            power_err,
+            self.dt,
+            self.n,
+            self.mean,
+            n_ph=self.nph,
+            variance=self.variance,
+            norm=self.norm,
         )
 
         self.pds1.power_err = self.pds1.power / np.sqrt(self.pds1.m)
@@ -2176,11 +2175,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         return raw_coherence(c, p1, p2, P1noise, P2noise, self.m, return_uncertainty=True)
 
@@ -2244,11 +2239,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         kwargs = {} if adjust_bias is None else {"adjust_bias": adjust_bias}
         return intrinsic_coherence(
@@ -3281,25 +3272,33 @@ def crossspectrum_from_lightcurve(
     spec : :class:`~stingray.AveragedCrossspectrum` or :class:`~stingray.Crossspectrum`
         The output cross spectrum.
     """
-    error_flux_attr = None
+    force_averaged = segment_size is not None
+    # Suppress progress bar for single periodogram
+    silent = silent or (segment_size is None)
+    if gti is None:
+        gti = cross_two_gtis(lc1.gti, lc2.gti)
 
-    if lc1.err_dist == "gauss":
-        error_flux_attr = "counts_err"
-
-    return crossspectrum_from_timeseries(
-        lc1,
-        lc2,
-        "counts",
-        error_flux_attr=error_flux_attr,
-        segment_size=segment_size,
+    results = avg_cs_from_timeseries(
+        lc1.time,
+        lc2.time,
+        gti,
+        segment_size,
+        lc1.dt,
         norm=norm,
-        power_type=power_type,
-        silent=silent,
-        fullspec=fullspec,
         use_common_mean=use_common_mean,
-        gti=gti,
-        save_all=save_all,
-        channels_overlap=channels_overlap,
+        fullspec=fullspec,
+        silent=silent,
+        power_type=power_type,
+        fluxes1=lc1.counts,
+        fluxes2=lc2.counts,
+        errors1=lc1._gaussian_counts_err(),
+        errors2=lc2._gaussian_counts_err(),
+        return_auxil=True,
+        return_subcs=save_all,
+    )
+
+    return _create_crossspectrum_from_result_table(
+        results, force_averaged=force_averaged, channels_overlap=channels_overlap
     )
 
 
@@ -3482,9 +3481,7 @@ def crossspectrum_from_lc_iterable(
                 if common_gti is not None:
                     gti = cross_two_gtis(common_gti, lc.gti)
 
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err()
 
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, gti, segment_size, n_bin, fluxes=lc.counts, errors=err

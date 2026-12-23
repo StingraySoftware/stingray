@@ -1,0 +1,1 @@
+Concatenating or joining an empty light curve, time series or event list with a good one returns the good one, instead of raising an error.

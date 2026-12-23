@@ -1,0 +1,1 @@
+``+=``, ``-=``, ``add`` and ``sub`` now work with ``Lightcurve`` and ``StingrayTimeseries`` objects, instead of raising a ``TypeError``.

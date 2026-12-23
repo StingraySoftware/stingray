@@ -5,6 +5,7 @@ Definition of :class::class:`Lightcurve`.
 or to save existing light curves in a class that's easy to use.
 """
 
+import copy
 import os
 import logging
 import warnings
@@ -40,6 +41,45 @@ __all__ = ["Lightcurve"]
 
 valid_statistics = ["poisson", "gauss", "none"]
 
+
+def _errors_to_combine(lightcurves, keep_poisson):
+    """Errors of light curves that are being combined, and statistics of the result.
+
+    Parameters
+    ----------
+    lightcurves : list of :class:`Lightcurve` objects
+        The light curves to combine
+    keep_poisson : bool
+        Whether the combination of Poisson light curves is still Poisson
+
+    Returns
+    -------
+    err_dist : str
+        The statistics of the combined light curve
+    errors : list of numpy.ndarray
+        The error bars of each light curve. They are all zero if ``err_dist`` is not
+        the same in all light curves, and the errors of some of them are unknown.
+    """
+    err_dists = {lc.err_dist.lower() for lc in lightcurves}
+    if not err_dists.issubset(valid_statistics):
+        raise StingrayError(
+            "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
+        )
+
+    if len(err_dists) == 1 and (err_dists != {"poisson"} or keep_poisson):
+        return err_dists.pop(), [lc.counts_err for lc in lightcurves]
+
+    variances = [lc._variance_per_bin() for lc in lightcurves]
+    if any(variance is None for variance in variances):
+        simon(
+            "Lightcurves have different statistics, and one has no error bars! "
+            "We are setting the errors to zero to avoid complications."
+        )
+        return "none", [np.zeros(np.shape(lc.counts)) for lc in lightcurves]
+
+    return "gauss", [np.sqrt(variance) for variance in variances]
+
+
 logger = setup_logger()
 
 
@@ -66,10 +106,10 @@ class Lightcurve(StingrayTimeseries):
         A list or array of the uncertainties in each bin corresponding to
         the bins defined in ``time`` (note: use ``input_counts=False`` to
         input the count range, i.e. counts/second, otherwise, use
-        counts/bin). If ``None``, we assume the data is Poisson distributed
-        and calculate the error from the average of the lower and upper
-        1-sigma confidence intervals for the Poissonian distribution with
-        mean equal to ``counts``.
+        counts/bin). If ``None`` and ``err_dist`` is ``"poisson"``, we calculate
+        the error from the average of the lower and upper 1-sigma confidence
+        intervals for the Poissonian distribution with mean equal to ``counts``.
+        If ``None`` and ``err_dist`` is not ``"poisson"``, the error bars are zero.
 
     input_counts: bool, optional, default True
         If True, the code assumes that the input data in ``counts``
@@ -84,8 +124,12 @@ class Lightcurve(StingrayTimeseries):
 
     err_dist: str, optional, default ``None``
         Statistical distribution used to calculate the
-        uncertainties and other statistical values appropriately.
-        Default makes no assumptions and keeps errors equal to zero.
+        uncertainties and other statistical values appropriately. If ``"poisson"``,
+        the noise level of the spectra is calculated from the counts. If ``"gauss"``,
+        or if ``"none"`` and there are error bars, it is calculated from the error bars. If
+        ``"none"`` and there are no error bars, the noise is assumed to be Poisson, with a
+        warning. See :doc:`/error_bars`.
+        Default is ``"poisson"`` if ``input_counts`` is True, and ``"none"`` otherwise.
 
     bg_counts: iterable,``numpy.array`` or ``list`` of floats, optional, default ``None``
         A list or array of background counts detected in the background extraction region
@@ -287,10 +331,11 @@ class Lightcurve(StingrayTimeseries):
                 "Statistic not recognized.Please select one of these: ",
                 "{}".format(valid_statistics),
             )
-        elif not err_dist.lower() == "poisson":
+        elif err_dist.lower() == "gauss" and err is None:
             simon(
-                "Beware! Stingray only supports poisson err_dist at the moment in many methods"
-                ", and 'gauss' in a few more. "
+                "The light curve has err_dist='gauss' and no error bars: assuming that the data "
+                "have no noise. Please set the error bars with the err parameter (all zeros, if "
+                "there is really no noise)."
             )
 
         self._time = time
@@ -453,6 +498,24 @@ class Lightcurve(StingrayTimeseries):
         self._counts_err = value
         self._countrate_err = None
 
+    def _gaussian_counts_err(self, silent=False):
+        """Error bars to be used for the noise level, or None if the noise is Poisson.
+
+        Error bars are used if ``err_dist`` is ``"gauss"``, or if it is ``"none"`` and
+        they are not all zero. Otherwise, the noise is assumed to be Poisson. If
+        ``err_dist`` is ``"none"``, this gives a warning, unless ``silent`` is True.
+        """
+        err_dist = self.err_dist.lower()
+        if err_dist == "gauss" or (err_dist == "none" and np.any(self.counts_err)):
+            return self.counts_err
+        if err_dist == "none" and not silent:
+            simon(
+                "The light curve has err_dist='none' and no error bars: assuming Poisson noise. "
+                "If this is correct, please use err_dist='poisson'. Otherwise, please use "
+                "err_dist='gauss' and set the error bars."
+            )
+        return None
+
     @property
     def countrate(self):
         countrate = self._countrate
@@ -585,7 +648,26 @@ class Lightcurve(StingrayTimeseries):
                 "Only use with LombScargleCrossspectrum, LombScarglePowerspectrum and QPO using GPResult"
             )
 
-    def _operation_with_other_obj(self, other, operation):
+    def _variance_per_bin(self):
+        """Variance of the noise in each bin, or None if it is unknown.
+
+        For Poisson light curves, this is the number of counts. The symmetrical Poisson
+        error bars are not used, because their squares have a different mean.
+        """
+        if self.err_dist.lower() == "poisson":
+            return np.abs(self.counts)
+        err = self._gaussian_counts_err(silent=True)
+        return None if err is None else err**2
+
+    def _operation_with_other_obj(
+        self,
+        other,
+        operation,
+        operated_attrs=None,
+        error_attrs=None,
+        error_operation=None,
+        inplace=False,
+    ):
         """
         Helper method to codify an operation of one light curve with another (e.g., add, subtract, ...).
         Takes into account the GTIs correctly, and returns a new :class:`Lightcurve` object.
@@ -599,11 +681,27 @@ class Lightcurve(StingrayTimeseries):
             An operation between the :class:`Lightcurve` object calling this method, and ``other``,
             operating on the ``counts`` attribute in each :class:`Lightcurve` object
 
+        Other parameters
+        ----------------
+        operated_attrs, error_attrs, error_operation : None
+            Not supported: only the counts are operated on, and their errors depend on
+            ``err_dist``.
+
+        inplace : bool
+            If True, overwrite the data of the current light curve, keeping information such as
+            the mission and the instrument. Otherwise, return a new one.
+
         Returns
         -------
         lc_new : Lightcurve object
             The new light curve calculated in ``operation``
         """
+        # ``add`` and ``sub`` pass ``sqsum`` by default
+        if not (operated_attrs is error_attrs is None and error_operation in (None, utils.sqsum)):
+            raise ValueError(
+                "operated_attrs, error_attrs and error_operation are not supported by Lightcurve."
+            )
+
         if self.mjdref != other.mjdref:
             warnings.warn("MJDref is different in the two light curves")
             other = other.change_mjdref(self.mjdref)
@@ -630,23 +728,11 @@ class Lightcurve(StingrayTimeseries):
         new_time = self.time[mask_self]
         new_counts = operation(self.counts[mask_self], other.counts[mask_other])
 
-        err_dist = None
-        if self.err_dist.lower() != other.err_dist.lower():
-            simon(
-                "Lightcurves have different statistics!"
-                "We are setting the errors to zero to avoid complications."
-            )
-            new_counts_err = np.zeros_like(new_counts)
-        elif self.err_dist.lower() in valid_statistics:
-            err_dist = self.err_dist
-            new_counts_err = np.sqrt(
-                np.add(self.counts_err[mask_self] ** 2, other.counts_err[mask_other] ** 2)
-            )
-        # More conditions can be implemented for other statistics
-        else:
-            raise StingrayError(
-                "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
-            )
+        # Only the sum of Poisson light curves is still Poisson
+        err_dist, (err_self, err_other) = _errors_to_combine(
+            [self, other], keep_poisson=operation is np.add
+        )
+        new_counts_err = utils.sqsum(err_self[mask_self], err_other[mask_other])
 
         lc_new = Lightcurve(
             new_time,
@@ -659,7 +745,17 @@ class Lightcurve(StingrayTimeseries):
             err_dist=err_dist,
         )
 
-        return lc_new
+        if not inplace:
+            return lc_new
+
+        # Arrays that are not operated on (e.g. the background) are discarded, as in ``lc_new``
+        for attr in self.array_attrs():
+            setattr(self, attr, None)
+        # The new arrays might have a different length
+        self.time = None
+        for attr in ["time", "counts", "counts_err", "gti", "dt", "err_dist"]:
+            setattr(self, attr, getattr(lc_new, attr))
+        return self
 
     def __add__(self, other):
         """
@@ -697,6 +793,10 @@ class Lightcurve(StingrayTimeseries):
         that of another, while also updating ``countrate``, ``counts_err`` and ``countrate_err``
         correctly.
 
+        The difference of two Poisson light curves is not Poisson: its variance is the
+        sum, not the difference, of the counts. Therefore, the result has
+        ``err_dist="gauss"``, and error bars equal to the square root of the summed counts.
+
         GTIs are crossed, so that only common intervals are saved.
 
         Examples
@@ -731,15 +831,20 @@ class Lightcurve(StingrayTimeseries):
         >>> lc_new = -lc1 + lc2
         >>> assert np.allclose(lc_new.counts, [100, 100, 100])
         """
+        err, err_dist = self.counts_err, self.err_dist
+        if err_dist.lower() == "poisson":
+            # Negative counts are not Poisson
+            err, err_dist = np.sqrt(self._variance_per_bin()), "gauss"
+
         lc_new = Lightcurve(
             self.time,
             -1 * self.counts,
-            err=self.counts_err,
+            err=err,
             gti=self.gti,
             mjdref=self.mjdref,
             skip_checks=True,
             dt=self.dt,
-            err_dist=self.err_dist,
+            err_dist=err_dist,
         )
 
         return lc_new
@@ -788,18 +893,25 @@ class Lightcurve(StingrayTimeseries):
                     new_gti = cross_two_gtis(new_gti, new_gt1)
                 new_gti = cross_two_gtis(self.gti, new_gti)
 
-            lc = Lightcurve(
+            new_err = None
+            # The default Poisson errors are only calculated when needed.
+            if (
+                self.err_dist.lower() != "poisson"
+                or self._counts_err is not None
+                or self._countrate_err is not None
+            ):
+                new_err = self.counts_err[start:stop:step]
+
+            return Lightcurve(
                 new_time,
                 new_counts,
+                err=new_err,
                 mjdref=self.mjdref,
                 gti=new_gti,
                 dt=new_dt,
                 skip_checks=True,
                 err_dist=self.err_dist,
             )
-            if self._counts_err is not None:
-                lc._counts_err = self._counts_err[start:stop:step]
-            return lc
         else:
             raise IndexError("The index must be either an integer or a slice object!")
 
@@ -1118,6 +1230,61 @@ class Lightcurve(StingrayTimeseries):
             skip_checks=True,
         )
 
+    def concatenate(self, other, check_gti=True):
+        """
+        Concatenate two or more :class:`Lightcurve` objects along the time axis.
+
+        GTIs are recalculated by merging all the GTIs together. GTIs should not overlap at
+        any point.
+
+        If Poisson and Gaussian light curves are concatenated, the result has
+        ``err_dist="gauss"``. The variance is the number of counts in Poisson bins, and the
+        squared error bar in Gaussian ones.
+
+        Parameters
+        ----------
+        other : :class:`Lightcurve` object or list of :class:`Lightcurve` objects
+            A second light curve, or a list of light curves to be concatenated
+
+        Other parameters
+        ----------------
+        check_gti : bool
+            Check if the GTIs are overlapping or not. Default: True
+            If this is True and GTIs overlap, an error is raised.
+
+        Returns
+        -------
+        lc_new : :class:`Lightcurve` object
+            The resulting :class:`Lightcurve` object.
+
+        Examples
+        --------
+        >>> lc1 = Lightcurve([5, 10, 15], [300, 100, 400], dt=5)
+        >>> lc2 = Lightcurve([20, 25, 30], [600, 1200, 800], dt=5)
+        >>> lc = lc1.concatenate(lc2)
+        >>> assert np.allclose(lc.counts, [300, 100, 400, 600, 1200, 800])
+        """
+        lcs = [self, *other] if isinstance(other, (list, tuple)) else [self, other]
+
+        # Invalid and empty light curves are treated by the parent class.
+        valid = [i for i, lc in enumerate(lcs) if isinstance(lc, Lightcurve) and lc.n > 0]
+        if len(valid) < 2:
+            return super().concatenate(lcs[1:], check_gti=check_gti)
+
+        err_dist, errors = _errors_to_combine([lcs[i] for i in valid], keep_poisson=True)
+
+        # Some light curves might have stored counts, others count rates or no errors. Here we make
+        # sure that all of them have the same arrays, without changing the original objects.
+        for i, err in zip(valid, errors):
+            counts = lcs[i].counts
+            lcs[i] = copy.copy(lcs[i])
+            lcs[i]._bin_lo = lcs[i]._bin_hi = None
+            lcs[i].counts = counts
+            lcs[i].counts_err = err
+            lcs[i].err_dist = err_dist
+
+        return super(Lightcurve, lcs[0]).concatenate(lcs[1:], check_gti=check_gti)
+
     def join(self, other, skip_checks=False):
         """
         Join two lightcurves into a single object.
@@ -1126,6 +1293,10 @@ class Lightcurve(StingrayTimeseries):
         objects. The ``counts`` and ``countrate`` attributes in the resulting object
         will contain the union of the non-overlapping parts of the two individual objects,
         or the average in case of overlapping ``time`` arrays of both :class:`Lightcurve` objects.
+
+        If two Poisson light curves overlap, or one is Poisson and the other Gaussian, the result
+        has ``err_dist="gauss"``. The variance is the number of counts in Poisson bins, the squared
+        error bar in Gaussian ones, and a quarter of the summed variances in averaged bins.
 
         Good Time Intervals are also joined.
 
@@ -1171,11 +1342,13 @@ class Lightcurve(StingrayTimeseries):
             first_lc = other
             second_lc = self
 
-        err_dist = None
-        if self.err_dist.lower() == other.err_dist.lower():
-            err_dist = self.err_dist
+        overlapping = len(np.intersect1d(self.time, other.time)) > 0
+        # The average of Poisson light curves is not Poisson
+        err_dist, (first_err, second_err) = _errors_to_combine(
+            [first_lc, second_lc], keep_poisson=not overlapping
+        )
 
-        if len(np.intersect1d(self.time, other.time) > 0):
+        if overlapping:
             utils.simon(
                 "The two light curves have overlapping time ranges. "
                 "In the common time range, the resulting count will "
@@ -1183,20 +1356,6 @@ class Lightcurve(StingrayTimeseries):
                 "curves. If you wish to sum, use `lc_sum = lc1 + "
                 "lc2`."
             )
-            valid_err = False
-
-            if self.err_dist.lower() != other.err_dist.lower():
-                simon("Lightcurves have different statistics!We are setting the errors to zero.")
-
-            elif self.err_dist.lower() in valid_statistics:
-                valid_err = True
-            # More conditions can be implemented for other statistics
-            else:
-                raise StingrayError(
-                    "Statistics not recognized. Please use one of these: {}".format(
-                        valid_statistics
-                    )
-                )
 
             from collections import Counter
 
@@ -1205,36 +1364,34 @@ class Lightcurve(StingrayTimeseries):
 
             for i, time in enumerate(first_lc.time):
                 counts[time] = first_lc.counts[i]
-                counts_err[time] = first_lc.counts_err[i]
+                counts_err[time] = first_err[i]
 
             for i, time in enumerate(second_lc.time):
                 if counts.get(time) is not None:  # Common time
                     counts[time] = (counts[time] + second_lc.counts[i]) / 2
-                    counts_err[time] = np.sqrt(
-                        ((counts_err[time] ** 2) + (second_lc.counts_err[i] ** 2)) / 2
-                    )
+                    counts_err[time] = utils.sqsum(counts_err[time], second_err[i]) / 2
 
                 else:
                     counts[time] = second_lc.counts[i]
-                    counts_err[time] = second_lc.counts_err[i]
+                    counts_err[time] = second_err[i]
 
             new_time = list(counts.keys())
             new_counts = list(counts.values())
-            if valid_err:
-                new_counts_err = list(counts_err.values())
-            else:
-                new_counts_err = np.zeros_like(new_counts)
+            new_counts_err = list(counts_err.values())
 
             del [counts, counts_err]
 
         else:
             new_time = np.concatenate([first_lc.time, second_lc.time])
             new_counts = np.concatenate([first_lc.counts, second_lc.counts])
-            new_counts_err = np.concatenate([first_lc.counts_err, second_lc.counts_err])
+            new_counts_err = np.concatenate([first_err, second_err])
 
         new_time = np.asanyarray(new_time)
-        new_counts = np.asanyarray(new_counts)
-        new_counts_err = np.asanyarray(new_counts_err)
+        # One of the light curves might fall in a gap of the other
+        order = np.argsort(new_time, kind="stable")
+        new_time = new_time[order]
+        new_counts = np.asanyarray(new_counts)[order]
+        new_counts_err = np.asanyarray(new_counts_err)[order]
         gti = join_gtis(self.gti, other.gti)
 
         lc_new = Lightcurve(
@@ -1748,7 +1905,7 @@ class Lightcurve(StingrayTimeseries):
 
     @classmethod
     def read(
-        cls, filename, fmt=None, format_=None, err_dist="gauss", skip_checks=False, **fits_kwargs
+        cls, filename, fmt=None, format_=None, err_dist=None, skip_checks=False, **fits_kwargs
     ):
         """
         Read a :class:`Lightcurve` object from file.
@@ -1780,11 +1937,11 @@ class Lightcurve(StingrayTimeseries):
         Other parameters
         ----------------
 
-        err_dist: str, default='gauss'
-            Default error distribution if not specified in the file (e.g., for
-            ASCII files). The default is 'gauss' just because it is likely
-            that people using ASCII light curves will want to specify Gaussian
-            error bars, if any.
+        err_dist: str, default None
+            Error distribution to use if it is not specified in the file (e.g., for
+            ASCII files). If None, it is ``"gauss"`` if the file contains error bars.
+            Otherwise, it is ``"none"`` for 'hea' files (with a warning), and the default of
+            :class:`Lightcurve` for the others.
         skip_checks : bool
             See :class:`Lightcurve` documentation
         **fits_kwargs : additional keyword arguments
@@ -1798,10 +1955,23 @@ class Lightcurve(StingrayTimeseries):
 
         if fmt is not None and fmt.lower() in ("hea", "ogip"):
             data = lcurve_from_fits(filename, **fits_kwargs)
-            data.update({"err_dist": err_dist, "skip_checks": skip_checks})
+            if err_dist is None and data["err"] is None:
+                simon(
+                    "There are no error bars in the file: setting err_dist='none'. Poisson noise "
+                    "will be assumed when needed. If the light curve contains photon counts, use "
+                    "err_dist='poisson' to avoid this warning."
+                )
+                err_dist = "none"
+            data.update({"err_dist": err_dist or "gauss", "skip_checks": skip_checks})
             return Lightcurve(**data)
 
-        return super().read(filename=filename, fmt=fmt)
+        if fmt is not None and fmt.lower() == "pickle":
+            return super().read(filename=filename, fmt=fmt)
+
+        ts = cls._read_astropy_table(filename, fmt)
+        if err_dist is None and ("counts_err" in ts.colnames or "countrate_err" in ts.colnames):
+            err_dist = "gauss"
+        return cls.from_astropy_table(ts, err_dist=err_dist)
 
     def apply_gtis(self, inplace=True):
         """
@@ -1830,11 +2000,17 @@ class Lightcurve(StingrayTimeseries):
         for each bin. If ``dt`` is float, it calculates the time intervals by assuming
         all intervals to be equal to ``dt``.
 
+        The method assumes that ``counts`` are photon counts with Poisson statistics, and
+        ignores the error bars. If ``err_dist`` is not ``"poisson"``, it gives a warning.
+
         Returns
         -------
         lc_bexvar : iterable, ``numpy.array`` of floats
             An array of posterior samples of Bayesian excess variance (bexvar).
         """
+
+        if self.err_dist.lower() != "poisson":
+            simon("bexvar assumes Poisson counts, and ignores the error bars of the light curve.")
 
         # calculate time intervals for each bin if not provided by user
         # assumes that time intervals in each bin are equal to ``dt``

@@ -1,0 +1,1 @@
+``concatenate`` accepts data sets whose good time intervals touch each other in any order, instead of raising an error when one of them fills exactly a gap between the others.

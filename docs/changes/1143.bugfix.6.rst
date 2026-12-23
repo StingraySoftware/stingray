@@ -1,0 +1,1 @@
+Cross spectra of light curves with a negative mean flux, e.g. after background subtraction, do not fail anymore.

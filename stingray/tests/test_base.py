@@ -1,11 +1,13 @@
 import os
 import importlib
 import copy
+import operator
 import pytest
 import numpy as np
 import matplotlib.pyplot as plt
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
+from stingray.events import EventList
 from stingray.io import FITSTimeseriesReader, _is_extended
 from stingray.lightcurve import Lightcurve
 
@@ -578,6 +580,23 @@ class TestStingrayTimeseries:
         assert np.array_equal(lc.time, ts2.time)
         assert np.array_equal(lc.mjdref, ts2.mjdref)
 
+    @pytest.mark.filterwarnings("ignore:The good time intervals:UserWarning")
+    @pytest.mark.parametrize("gti2", [[[0, 20]], [[0, 12]]])
+    def test_inplace_operations(self, gti2):
+        """``+=`` and ``-=`` modify the first time series, and give the same as ``+`` and ``-``,
+        with equal and with different GTIs."""
+        attrs = dict(counts=[300, 100, 400], counts_err=[3, 4, 5])
+        ts1 = StingrayTimeseries([5, 10, 15], array_attrs=attrs, gti=[[0, 20]], dt=2)
+        ts2 = StingrayTimeseries([5, 10, 15], array_attrs=attrs, gti=gti2, dt=2)
+        for operation, inplace_operation in [
+            (operator.add, operator.iadd),
+            (operator.sub, operator.isub),
+        ]:
+            expected = operation(copy.deepcopy(ts1), copy.deepcopy(ts2))
+            original = copy.deepcopy(ts1)
+            assert inplace_operation(original, copy.deepcopy(ts2)) is original
+            assert original == expected
+
     def test_operation_with_diff_gti(self):
         time = [10, 20, 30, 40]
         count1 = [600, 1200, 800, 400]
@@ -592,6 +611,24 @@ class TestStingrayTimeseries:
             lc = ts1 - ts2
         assert np.allclose(lc.counts, [300, 1100, 400])
         assert np.allclose(lc.time, [10, 20, 30])
+
+    @pytest.mark.filterwarnings("ignore:The good time intervals:UserWarning")
+    def test_operations_do_not_change_inputs(self):
+        """Operations between time series with different GTIs only use the common GTIs, but leave
+        the input data as they were. In-place operations only change the first time series."""
+        ts1 = StingrayTimeseries([5, 10, 15], array_attrs=dict(a=[1, 2, 3]), gti=[[0, 12]], dt=2)
+        ts2 = StingrayTimeseries([5, 10, 15], array_attrs=dict(a=[4, 5, 6]), gti=[[8, 20]], dt=2)
+        copy1, copy2 = copy.deepcopy(ts1), copy.deepcopy(ts2)
+
+        total = ts1 + ts2
+        assert np.array_equal(total.a, [7])
+        assert np.array_equal(total.gti, [[8, 12]])
+        assert ts1 == copy1
+        assert ts2 == copy2
+
+        ts1 += ts2
+        assert ts1 == total
+        assert ts2 == copy2
 
     def test_len(self):
         assert len(self.sting_obj) == 10
@@ -1215,6 +1252,20 @@ class TestJoinEvents:
         ts_other = StingrayTimeseries(time=[1, 2, 3])
         ts_new = ts.join(ts_other, strategy="union")
         assert np.allclose(ts_new.time, [1, 2, 3])
+
+    @pytest.mark.filterwarnings("ignore:One of the time series you are joining is empty")
+    @pytest.mark.parametrize("cls", [StingrayTimeseries, EventList, Lightcurve])
+    def test_concatenate_with_empty_returns_the_other(self, cls):
+        """Concatenating empty objects and a good one, in any order, gives the good one with its
+        time resolution, reference time and mission. The input list is not modified."""
+        kwargs = dict(counts=[4, 5, 6]) if cls is Lightcurve else {}
+        good = cls([1, 2, 3], dt=1, mjdref=55000, gti=[[0, 4]], mission="nustar", **kwargs)
+        for first, others in [(cls(), [good]), (cls(), [cls(), good]), (good, [cls(), cls()])]:
+            n_others = len(others)
+            result = first.concatenate(others)
+            assert result == good
+            assert result is not good
+            assert len(others) == n_others
 
     def test_join_different_dt(self):
         ts = StingrayTimeseries(time=[10, 20, 30], dt=1)

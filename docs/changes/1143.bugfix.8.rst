@@ -1,0 +1,1 @@
+``Lightcurve.join()`` now returns the correct error bars and ``err_dist`` when light curves overlap or when it combines Poisson and Gaussian ones, so that the noise level of the resulting spectra is right.

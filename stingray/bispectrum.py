@@ -8,7 +8,7 @@ from stingray.base import StingrayObject
 from .events import EventList, _check_events_not_empty
 from .lightcurve import Lightcurve
 from .gti import cross_two_gtis, time_intervals_from_gtis
-from .utils import create_window, fft2, fftshift, ifftshift
+from .utils import create_window, fft2, fftshift, ifftshift, simon
 from .fourier import (
     avg_bispectrum_from_iterable,
     avg_bispectrum_from_timeseries,
@@ -2661,6 +2661,15 @@ def bispectrum_from_events(
     )
 
 
+def _warn_if_not_poisson(lc):
+    """Warn that the Poisson bias of the bispectrum does not apply to this light curve."""
+    if lc._gaussian_counts_err(silent=True) is not None:
+        simon(
+            "poisson_subtract=True is only valid for Poisson light curves. Gaussian noise does "
+            "not bias the bispectrum: please use poisson_subtract=False."
+        )
+
+
 def bispectrum_from_lightcurve(
     lc,
     segment_size=None,
@@ -2678,9 +2687,9 @@ def bispectrum_from_lightcurve(
     silent = silent or (segment_size is None)
     if gti is None:
         gti = lc.gti
-    err = None
-    if lc.err_dist == "gauss":
-        err = lc.counts_err
+    err = lc._gaussian_counts_err(silent=True)
+    if poisson_subtract:
+        _warn_if_not_poisson(lc)
     table = avg_bispectrum_from_timeseries(
         lc.time,
         gti,
@@ -2766,9 +2775,9 @@ def bispectrum_from_lc_iterable(
                 lc_gti = lc.gti
                 if common_gti is not None:
                     lc_gti = cross_two_gtis(common_gti, lc.gti)
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err(silent=True)
+                if poisson_subtract:
+                    _warn_if_not_poisson(lc)
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, lc_gti, segment_size, n_bin, fluxes=lc.counts, errors=err
                 )
@@ -2919,6 +2928,8 @@ def crossbispectrum_from_lightcurve(
         raise ValueError("The three light curves must share the same time bins.")
     if gti is None:
         gti = cross_two_gtis(cross_two_gtis(lc1.gti, lc2.gti), lc3.gti)
+    if poisson_subtract and channels_overlap:
+        _warn_if_not_poisson(lc1)
     table = avg_cross_bispectrum_from_timeseries(
         lc1.time,
         lc2.time,
@@ -3015,6 +3026,8 @@ def crossbispectrum_from_lc_iterable(
                 lc_gti = lc.gti
                 if common_gti is not None:
                     lc_gti = cross_two_gtis(common_gti, lc.gti)
+                if poisson_subtract and channels_overlap:
+                    _warn_if_not_poisson(lc)
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, lc_gti, segment_size, n_bin, fluxes=lc.counts
                 )

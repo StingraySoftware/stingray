@@ -1,0 +1,1 @@
+Adding or subtracting ``StingrayTimeseries`` objects with different good time intervals does not remove data from the original objects anymore.

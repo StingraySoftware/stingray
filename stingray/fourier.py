@@ -644,6 +644,38 @@ def normalize_periodograms(
     raise ValueError("Unrecognized power type")
 
 
+def _unnormalized_noise_level(n_ph, n_bin, variance=None):
+    """White noise level of an unnormalized periodogram.
+
+    Parameters
+    ----------
+    n_ph : float
+        The number of photons in the light curve (or in each segment)
+    n_bin : int
+        The number of bins in the light curve (or in each segment)
+
+    Other Parameters
+    ----------------
+    variance : float, default None
+        The mean of the squared error bars of the light curve. If None, the light curve
+        has Poisson statistics.
+
+    Returns
+    -------
+    noise_level : float
+
+    Examples
+    --------
+    >>> float(_unnormalized_noise_level(1000, 10))
+    1000.0
+    >>> float(_unnormalized_noise_level(1000, 10, variance=4.))
+    40.0
+    """
+    if variance is None:
+        return poisson_level(norm="none", n_ph=n_ph)
+    return n_bin * variance
+
+
 def unnormalize_periodograms(
     norm_power, dt, n_bin, n_ph, variance=None, background_flux=0.0, norm=None, power_type="all"
 ):
@@ -1568,7 +1600,8 @@ def get_rms_from_unnorm_periodogram(
 
     We assume the powers come from an unnormalized Bartlett periodogram.
     If so, the Poisson noise level is ``nphots_per_segment``, but the user
-    can specify otherwise (e.g. if the Poisson noise level is altered by dead time).
+    can specify otherwise (e.g. if the Poisson noise level is altered by dead time, or
+    if the light curve has Gaussian error bars).
     The ``segment_size`` and ``nphots_per_segment`` parameters refer to the length
     and averaged counts of each segment of data used for the Bartlett periodogram.
 
@@ -2691,7 +2724,7 @@ def _ft_iterable_from_fluxes(flux_iterable):
         n_bin : int
             The number of bins in the segment
         variance : float or None
-            The square of the mean error bar, if errors are given
+            The mean of the squared error bars, if errors are given
 
         ``None`` is yielded for missing or empty segments, so that iterables
         from two channels stay aligned when zipped together.
@@ -2706,7 +2739,7 @@ def _ft_iterable_from_fluxes(flux_iterable):
         variance = None
         if isinstance(flux, tuple):
             flux, err = flux
-            variance = np.mean(err) ** 2
+            variance = np.mean(err**2)
 
         yield fft(flux), flux.sum(), flux.size, variance
 
@@ -2811,6 +2844,7 @@ def _avg_pds_from_ft_iterable(
         subcs = []
         unnorm_subcs = []
         nphots_subcs = []
+        variance_subcs = []
 
     for ft_segment in local_show_progress(ft_iterable):
         if ft_segment is None:
@@ -2860,6 +2894,7 @@ def _avg_pds_from_ft_iterable(
             subcs.append(cs_seg)
             unnorm_subcs.append(unnorm_power)
             nphots_subcs.append(n_ph)
+            variance_subcs.append(variance)
 
         n_ave += 1
 
@@ -2912,6 +2947,8 @@ def _avg_pds_from_ft_iterable(
         results.meta["subcs"] = subcs
         results.meta["unnorm_subcs"] = unnorm_subcs
         results.meta["nphots_subcs"] = np.array(nphots_subcs)
+        if common_variance is not None:
+            results.meta["variance_subcs"] = np.array(variance_subcs)
 
     return results
 
@@ -3070,7 +3107,7 @@ def _avg_cs_from_ft_iterables_quick(ft_iterable1, ft_iterable2, dt, norm="frac")
     # Calculate the mean number of photons per chunk
     n_ph1 = sum_of_photons1 / n_ave
     n_ph2 = sum_of_photons2 / n_ave
-    n_ph = np.sqrt(n_ph1 * n_ph2)
+    n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
     # Calculate the mean number of photons per bin
     common_mean1 = n_ph1 / n_bin
     common_mean2 = n_ph2 / n_bin
@@ -3305,12 +3342,16 @@ def _avg_cs_from_ft_iterables(
         # returned the uncertainties
         ft1, n_ph1, n_bin, variance1 = ft_segment1
         ft2, n_ph2, _, variance2 = ft_segment2
-        n_ph = np.sqrt(n_ph1 * n_ph2)
+        # The mean flux can be negative, e.g. if the background was subtracted
+        n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
 
-        # Only use the variance if both flux iterables define it.
-        if variance1 is None or variance2 is None:
-            variance1 = variance2 = None
-        else:
+        # If only one flux iterable defines the variance, the other channel is Poisson,
+        # and its variance per bin is the mean number of counts per bin.
+        if variance1 is not None or variance2 is not None:
+            if variance1 is None:
+                variance1 = n_ph1 / n_bin
+            if variance2 is None:
+                variance2 = n_ph2 / n_bin
             common_variance1 = sum_if_not_none_or_initialize(common_variance1, variance1)
             common_variance2 = sum_if_not_none_or_initialize(common_variance2, variance2)
 
@@ -3412,7 +3453,7 @@ def _avg_cs_from_ft_iterables(
     # Calculate the mean number of photons per chunk
     n_ph1 = sum_of_photons1 / n_ave
     n_ph2 = sum_of_photons2 / n_ave
-    n_ph = np.sqrt(n_ph1 * n_ph2)
+    n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
 
     # Calculate the common mean number of photons per bin
     common_mean1 = n_ph1 / n_bin

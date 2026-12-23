@@ -32,11 +32,7 @@ class TestSimulator(object):
         Class method to calculate lag between two light curves.
         """
         s = lc.counts
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            output = self.simulator.simulate(s, h, "same")[delay:]
+        output = self.simulator.simulate(s, h, "same")[delay:]
         s = s[delay:]
         time = lc.time[delay:]
         output = output.counts
@@ -55,11 +51,7 @@ class TestSimulator(object):
         self.simulator = Simulator(
             N=self.N, mean=self.mean, dt=self.dt, rms=self.rms, random_state=12
         )
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(2).counts), self.N
+        assert len(self.simulator.simulate(2).counts), self.N
 
     @pytest.mark.parametrize("poisson", [True, False])
     def test_same_seed_gives_same_light_curve(self, poisson):
@@ -104,44 +96,28 @@ class TestSimulator(object):
         """
         Simulate an energy channel.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator.simulate_channel("3.5-4.5", "generalized_lorentzian", [1, 2, 3, 4])
+        self.simulator.simulate_channel("3.5-4.5", "generalized_lorentzian", [1, 2, 3, 4])
         self.simulator.delete_channel("3.5-4.5")
 
     def test_simulate_channel_odd(self):
         """
         Simulate an energy channel.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator_odd.simulate_channel("3.5-4.5", "generalized_lorentzian", [1, 2, 3, 4])
+        self.simulator_odd.simulate_channel("3.5-4.5", "generalized_lorentzian", [1, 2, 3, 4])
         self.simulator_odd.delete_channel("3.5-4.5")
 
     def test_incorrect_simulate_channel(self):
         """Test simulating a channel that already exists."""
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
+        self.simulator.simulate_channel("3.5-4.5", 2)
+        with pytest.raises(KeyError):
             self.simulator.simulate_channel("3.5-4.5", 2)
-            with pytest.raises(KeyError):
-                self.simulator.simulate_channel("3.5-4.5", 2)
         self.simulator.delete_channel("3.5-4.5")
 
     def test_get_channel(self):
         """
         Retrieve an energy channel after it has been simulated.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator.simulate_channel("3.5-4.5", 2)
+        self.simulator.simulate_channel("3.5-4.5", 2)
         lc = self.simulator.get_channel("3.5-4.5")
         self.simulator.delete_channel("3.5-4.5")
 
@@ -149,24 +125,16 @@ class TestSimulator(object):
         """
         Retrieve multiple energy channel after it has been simulated.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator.simulate_channel("3.5-4.5", 2)
-            self.simulator.simulate_channel("4.5-5.5", "smoothbknpo", [1, 2, 3, 4])
+        self.simulator.simulate_channel("3.5-4.5", 2)
+        self.simulator.simulate_channel("4.5-5.5", "smoothbknpo", [1, 2, 3, 4])
         lc = self.simulator.get_channels(["3.5-4.5", "4.5-5.5"])
 
         self.simulator.delete_channels(["3.5-4.5", "4.5-5.5"])
 
     def test_get_all_channels(self):
         """Retrieve all energy channels."""
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator.simulate_channel("3.5-4.5", 2)
-            self.simulator.simulate_channel("4.5-5.5", 1)
+        self.simulator.simulate_channel("3.5-4.5", 2)
+        self.simulator.simulate_channel("4.5-5.5", 1)
         lc = self.simulator.get_all_channels()
 
         self.simulator.delete_channels(["3.5-4.5", "4.5-5.5"])
@@ -175,12 +143,8 @@ class TestSimulator(object):
         """
         Count energy channels after they have been simulated.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.simulator.simulate_channel("3.5-4.5", 2)
-            self.simulator.simulate_channel("4.5-5.5", 1)
+        self.simulator.simulate_channel("3.5-4.5", 2)
+        self.simulator.simulate_channel("4.5-5.5", 1)
 
         assert self.simulator.count_channels() == 2
         self.simulator.delete_channels(["3.5-4.5", "4.5-5.5"])
@@ -304,11 +268,7 @@ class TestSimulator(object):
         mean = 0.0
         with pytest.warns(UserWarning, match="Careful! A mean of zero is unphysical!"):
             sim = Simulator(dt=self.dt, N=self.N, rms=self.rms, mean=mean)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc_all = [sim.simulate(-2.0) for i in range(nsim)]
+        lc_all = [sim.simulate(-2.0) for i in range(nsim)]
 
         mean_all = np.mean([np.mean(lc.counts) for lc in lc_all])
         std_all = np.mean([np.std(lc.counts) for lc in lc_all])
@@ -320,21 +280,13 @@ class TestSimulator(object):
         """
         Simulate light curve from power law spectrum.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(2).counts), 1024
+        assert len(self.simulator.simulate(2).counts), 1024
 
     def test_simulate_powerlaw_odd(self):
         """
         Simulate light curve from power law spectrum.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator_odd.simulate(2).counts), 2039
+        assert len(self.simulator_odd.simulate(2).counts), 2039
 
     def test_compare_powerlaw(self):
         """
@@ -343,11 +295,7 @@ class TestSimulator(object):
         B, N, red_noise, dt = 2, 1024, 10, 1
 
         self.simulator = Simulator(N=N, dt=dt, mean=5, rms=1, red_noise=red_noise)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = [self.simulator.simulate(B) for i in range(1, 30)]
+        lc = [self.simulator.simulate(B) for i in range(1, 30)]
         simulated = self.simulator.powerspectrum(lc, lc[0].tseg)
 
         w = np.fft.rfftfreq(N, d=dt)[1:]
@@ -363,11 +311,7 @@ class TestSimulator(object):
         Simulate light curve from any power spectrum.
         """
         s = np.random.rand(self.N // 2)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(s)) == self.N
+        assert len(self.simulator.simulate(s)) == self.N
 
     @pytest.mark.parametrize("nbins", [128, 129])
     def test_user_spectrum_on_fine_grid(self, nbins):
@@ -406,21 +350,13 @@ class TestSimulator(object):
         """
         Simulate light curve using lorentzian model.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate("generalized_lorentzian", [1, 2, 3, 4])), 1024
+        assert len(self.simulator.simulate("generalized_lorentzian", [1, 2, 3, 4])), 1024
 
     def test_simulate_lorentzian_odd(self):
         """
         Simulate light curve using lorentzian model.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator_odd.simulate("generalized_lorentzian", [1, 2, 3, 4])), 1024
+        assert len(self.simulator_odd.simulate("generalized_lorentzian", [1, 2, 3, 4])), 1024
 
     def test_compare_lorentzian(self):
         """
@@ -429,14 +365,10 @@ class TestSimulator(object):
         N, red_noise, dt = 1024, 10, 1
 
         self.simulator = Simulator(N=N, dt=dt, mean=0.1, rms=0.4, red_noise=red_noise)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = [
-                self.simulator.simulate("generalized_lorentzian", [0.3, 0.9, 0.6, 0.5])
-                for i in range(1, 30)
-            ]
+        lc = [
+            self.simulator.simulate("generalized_lorentzian", [0.3, 0.9, 0.6, 0.5])
+            for i in range(1, 30)
+        ]
         simulated = self.simulator.powerspectrum(lc, lc[0].tseg)
 
         w = np.fft.rfftfreq(N, d=dt)[1:]
@@ -451,11 +383,7 @@ class TestSimulator(object):
         """
         Simulate light curve using smooth broken power law model.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate("smoothbknpo", [1, 2, 3, 4])), 1024
+        assert len(self.simulator.simulate("smoothbknpo", [1, 2, 3, 4])), 1024
 
     def test_compare_smoothbknpo(self):
         """
@@ -465,13 +393,7 @@ class TestSimulator(object):
         N, red_noise, dt = 1024, 10, 1
 
         self.simulator = Simulator(N=N, dt=dt, mean=0.1, rms=0.7, red_noise=red_noise)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = [
-                self.simulator.simulate("smoothbknpo", [0.6, 0.2, 0.6, 0.5]) for i in range(1, 30)
-            ]
+        lc = [self.simulator.simulate("smoothbknpo", [0.6, 0.2, 0.6, 0.5]) for i in range(1, 30)]
 
         simulated = self.simulator.powerspectrum(lc, lc[0].tseg)
 
@@ -488,32 +410,24 @@ class TestSimulator(object):
         Simulate a light curve using the GeneralizedLorentz1D model
         called as a string
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(
-                self.simulator.simulate(
-                    "GeneralizedLorentz1D",
-                    {"x_0": 10, "fwhm": 1.0, "value": 10.0, "power_coeff": 2},
-                )
-            ), 1024
+        assert len(
+            self.simulator.simulate(
+                "GeneralizedLorentz1D",
+                {"x_0": 10, "fwhm": 1.0, "value": 10.0, "power_coeff": 2},
+            )
+        ), 1024
 
     def test_simulate_GeneralizedLorentz1D_odd_str(self):
         """
         Simulate a light curve using the GeneralizedLorentz1D model
         called as a string
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(
-                self.simulator_odd.simulate(
-                    "GeneralizedLorentz1D",
-                    {"x_0": 10, "fwhm": 1.0, "value": 10.0, "power_coeff": 2},
-                )
-            ), 2039
+        assert len(
+            self.simulator_odd.simulate(
+                "GeneralizedLorentz1D",
+                {"x_0": 10, "fwhm": 1.0, "value": 10.0, "power_coeff": 2},
+            )
+        ), 2039
 
     def test_simulate_GeneralizedLorentz1D(self):
         """
@@ -521,27 +435,19 @@ class TestSimulator(object):
         called as a astropy.modeling.Model class
         """
         mod = models.GeneralizedLorentz1D(x_0=10, fwhm=1.0, value=10.0, power_coeff=2)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(mod)), 1024
+        assert len(self.simulator.simulate(mod)), 1024
 
     def test_simulate_SmoothBrokenPowerLaw_str(self):
         """
         Simulate a light curve using SmoothBrokenPowerLaw model
         called as a string
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(
-                self.simulator.simulate(
-                    "SmoothBrokenPowerLaw",
-                    {"norm": 1.0, "gamma_low": 1.0, "gamma_high": 2.0, "break_freq": 1.0},
-                )
-            ), 1024
+        assert len(
+            self.simulator.simulate(
+                "SmoothBrokenPowerLaw",
+                {"norm": 1.0, "gamma_low": 1.0, "gamma_high": 2.0, "break_freq": 1.0},
+            )
+        ), 1024
 
     def test_simulate_SmoothBrokenPowerLaw(self):
         """
@@ -549,11 +455,7 @@ class TestSimulator(object):
         called as a astropy.modeling.Model class
         """
         mod = models.SmoothBrokenPowerLaw(norm=1.0, gamma_low=1.0, gamma_high=2.0, break_freq=1.0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(mod)), 1024
+        assert len(self.simulator.simulate(mod)), 1024
 
     def test_simulate_generic_model(self):
         """
@@ -561,11 +463,7 @@ class TestSimulator(object):
         called as a astropy.modeling.Model class
         """
         mod = astropy.modeling.models.Gaussian1D(amplitude=10.0, mean=1.0, stddev=2.0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator.simulate(mod)), 1024
+        assert len(self.simulator.simulate(mod)), 1024
 
     def test_simulate_generic_model_odd(self):
         """
@@ -573,11 +471,7 @@ class TestSimulator(object):
         called as a astropy.modeling.Model class
         """
         mod = astropy.modeling.models.Gaussian1D(amplitude=10.0, mean=1.0, stddev=2.0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            assert len(self.simulator_odd.simulate(mod)), 2039
+        assert len(self.simulator_odd.simulate(mod)), 2039
 
     @pytest.mark.parametrize("poisson", [True, False])
     def test_compare_composite(self, poisson):
@@ -673,11 +567,7 @@ class TestSimulator(object):
         lc = sampledata.sample_data()
         s = lc.counts
         h = self.simulator.simple_ir(10, 1, 1)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            _ = self.simulator.simulate(s, h)
+        _ = self.simulator.simulate(s, h)
 
     def test_simulate_simple_impulse_odd(self):
         """
@@ -686,32 +576,20 @@ class TestSimulator(object):
         lc = sampledata.sample_data()
         s = lc.counts
         h = self.simulator_odd.simple_ir(10, 1, 1)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            _ = self.simulator_odd.simulate(s, h)
+        _ = self.simulator_odd.simulate(s, h)
 
     def test_powerspectrum(self):
         """
         Create a power spectrum from light curve.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = self.simulator.simulate(2)
+        lc = self.simulator.simulate(2)
         self.simulator.powerspectrum(lc)
 
     def test_powerspectrum_odd(self):
         """
         Create a power spectrum from light curve.
         """
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = self.simulator_odd.simulate(2)
+        lc = self.simulator_odd.simulate(2)
         self.simulator_odd.powerspectrum(lc)
 
     def test_simulate_relativistic_impulse(self):
@@ -722,11 +600,7 @@ class TestSimulator(object):
         s = lc.counts
 
         h = self.simulator.relativistic_ir()
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            output = self.simulator.simulate(s, h)
+        output = self.simulator.simulate(s, h)
 
     def test_filtered_simulate(self):
         """
@@ -736,11 +610,7 @@ class TestSimulator(object):
         s = lc.counts
 
         h = self.simulator.simple_ir()
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            output = self.simulator.simulate(s, h, "filtered")
+        output = self.simulator.simulate(s, h, "filtered")
 
     def test_filtered_simulate_odd(self):
         """
@@ -750,11 +620,7 @@ class TestSimulator(object):
         s = lc.counts
 
         h = self.simulator_odd.simple_ir()
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            output = self.simulator_odd.simulate(s, h, "filtered")
+        output = self.simulator_odd.simulate(s, h, "filtered")
 
     @pytest.mark.parametrize("mode", ["same", "filtered", "full"])
     def test_simulate_single_bin_impulse_response(self, mode):
@@ -763,8 +629,7 @@ class TestSimulator(object):
         s = np.arange(1.0, 11.0)
         h = self.simulator.simple_ir(width=0.1 * self.dt)
         assert len(h) == 1
-        with pytest.warns(UserWarning, match="Beware! Stingray only supports poisson"):
-            output = self.simulator.simulate(s, h, mode)
+        output = self.simulator.simulate(s, h, mode)
         np.testing.assert_allclose(output.counts, s)
 
     def test_simple_ir_fractional_width(self):
@@ -854,8 +719,7 @@ class TestSimulator(object):
             sim.simple_ir(start=0.7, width=2.0),
             sim.relativistic_ir(),
         ]:
-            with pytest.warns(UserWarning, match="Beware! Stingray only supports poisson"):
-                output = sim.simulate(signal, response, "filtered")
+            output = sim.simulate(signal, response, "filtered")
             np.testing.assert_allclose(output.counts, 5.0)
 
     def test_simple_lag_spectrum(self):
@@ -905,17 +769,12 @@ class TestSimulator(object):
         delays = [int(5 / lc.dt), int(10 / lc.dt)]
 
         outputs = []
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            for i in h:
-                lc2 = self.simulator.simulate(s, i)
-                lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
-                outputs.append(lc2)
+        for i in h:
+            lc2 = self.simulator.simulate(s, i)
+            lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
+            outputs.append(lc2)
 
-        with pytest.warns(UserWarning, match="Your lightcurves have different statistics"):
-            cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
+        cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
         lags = [np.angle(c.power) / (2 * np.pi * c.freq) for c in cross]
 
         v_cutoffs = [1.0 / (2.0 * 5), 1.0 / (2.0 * 10)]
@@ -938,17 +797,12 @@ class TestSimulator(object):
         delay = int(5 / lc.dt)
 
         outputs = []
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            for i in h:
-                lc2 = self.simulator.simulate(s, i)
-                lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
-                outputs.append(lc2)
+        for i in h:
+            lc2 = self.simulator.simulate(s, i)
+            lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
+            outputs.append(lc2)
 
-        with pytest.warns(UserWarning, match="Your lightcurves have different statistics"):
-            cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
+        cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
         lags = [np.angle(c.power) / (2 * np.pi * c.freq) for c in cross]
 
         v_cutoff = 1.0 / (2.0 * 5)

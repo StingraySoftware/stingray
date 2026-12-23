@@ -16,11 +16,11 @@ from .fourier import (
     lsft_fast,
     lsft_slow,
     get_rms_from_unnorm_periodogram,
-    poisson_level,
+    _unnormalized_noise_level,
     unnormalize_periodograms,
 )
 from .lightcurve import Lightcurve
-from .utils import rebin_data, rebin_data_log, simon
+from .utils import rebin_data, rebin_data_log
 
 
 __all__ = [
@@ -307,13 +307,7 @@ class LombScargleCrossspectrum(Crossspectrum):
                 raise ValueError(
                     "If using event lists, please specify the bin time to generate lightcurves."
                 )
-        elif isinstance(data1, Lightcurve):
-            if data1.err_dist.lower() != data2.err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
-        else:
+        elif not isinstance(data1, Lightcurve):
             raise TypeError("Input data are invalid")
         return True
 
@@ -534,10 +528,12 @@ class LombScargleCrossspectrum(Crossspectrum):
         Other parameters
         ----------------
         poisson_noise_level : float, default is None
-            This is the Poisson noise level of the PDS with same
-            normalization as the PDS. If poissoin_noise_level is None,
-            the Poisson noise is calculated in the idealcase
-            e.g. 2./<countrate> for fractional rms normalisation
+            This is the white noise level of the PDS with same
+            normalization as the PDS. If ``poisson_noise_level`` is None,
+            the noise is calculated in the ideal case: from the number of
+            photons for Poisson light curves (e.g. 2./<countrate> for
+            fractional rms normalisation), and from the mean of the squared
+            error bars for Gaussian light curves.
             Dead time and other instrumental effects can alter it.
             The user can fit the Poisson noise level outside
             this function using the same normalisation of the PDS
@@ -564,13 +560,20 @@ class LombScargleCrossspectrum(Crossspectrum):
         if isinstance(self.m, Iterable):
             M_freq = self.m[good]
 
-        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
+        nphots = (
+            self.nphots if hasattr(self, "nphots") else np.sqrt(np.abs(self.nphots1 * self.nphots2))
+        )
 
         if poisson_noise_level is None:
-            poisson_noise_unnorm = poisson_level("none", n_ph=nphots)
+            poisson_noise_unnorm = _unnormalized_noise_level(nphots, self.n, self.variance)
         else:
             poisson_noise_unnorm = unnormalize_periodograms(
-                poisson_noise_level, self.dt, self.n, nphots, norm=self.norm
+                poisson_noise_level,
+                self.dt,
+                self.n,
+                nphots,
+                variance=self.variance,
+                norm=self.norm,
             )
 
         rms, rmse = get_rms_from_unnorm_periodogram(
@@ -584,46 +587,6 @@ class LombScargleCrossspectrum(Crossspectrum):
         )
 
         return rms, rmse
-
-    def _rms_error(self, powers):
-        r"""
-        Compute the error on the fractional rms amplitude using error
-        propagation.
-        Note: this uses the actual measured powers, which is not
-        strictly correct. We should be using the underlying power spectrum,
-        but in the absence of an estimate of that, this will have to do.
-
-        .. math::
-
-           r = \sqrt{P}
-
-        .. math::
-
-           \delta r = \\frac{1}{2 * \sqrt{P}} \delta P
-
-        Parameters
-        ----------
-        powers: iterable
-            The list of powers used to compute the fractional rms amplitude.
-
-        Returns
-        -------
-        delta_rms: float
-            The error on the fractional rms amplitude.
-        """
-        import scipy.stats
-
-        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
-        p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
-
-        rms = np.sum(powers) / nphots
-        pow = np.sqrt(rms)
-
-        drms_dp = 1 / (2 * pow)
-
-        sq_sum_err = np.sqrt(np.sum(p_err**2))
-        delta_rms = sq_sum_err * drms_dp
-        return delta_rms
 
 
 class LombScarglePowerspectrum(LombScargleCrossspectrum):
@@ -854,16 +817,13 @@ def lscrossspectrum_from_lightcurve(
     lscs.method = method
     lscs.err_dist = "poisson"
 
-    if lc1.err_dist == "poisson":
-        lscs.variance1 = lc1.meancounts
-    else:
-        lscs.variance1 = np.mean(lc1.counts_err) ** 2
+    err1, err2 = lc1._gaussian_counts_err(), lc2._gaussian_counts_err()
+    lscs.variance1 = lc1.meancounts if err1 is None else np.mean(err1**2)
+    lscs.variance2 = lc2.meancounts if err2 is None else np.mean(err2**2)
+    if err1 is not None or err2 is not None:
         lscs.err_dist = "gauss"
-    if lc2.err_dist == "poisson":
-        lscs.variance2 = lc2.meancounts
-    else:
-        lscs.variance2 = np.mean(lc2.counts_err) ** 2
-        lscs.err_dist = "gauss"
+    if lscs.err_dist != "poisson":
+        lscs.variance = np.sqrt(lscs.variance1 * lscs.variance2)
 
     lscs.power = lscs._normalize_crossspectrum(lscs.unnorm_power)
 

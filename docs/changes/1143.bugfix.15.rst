@@ -1,0 +1,1 @@
+``Lightcurve.read()`` does not ignore ``err_dist`` anymore for table formats such as ASCII; if the file does not specify it, light curves with error bars are now read as ``"gauss"`` instead of ``"poisson"``, so that their error bars are used.

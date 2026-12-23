@@ -15,7 +15,7 @@ from .lightcurve import Lightcurve
 from .fourier import avg_pds_from_iterable, unnormalize_periodograms, normalize_periodograms
 from .fourier import avg_pds_from_timeseries, FT_METHODS
 from .fourier import get_flux_iterable_from_segments
-from .fourier import poisson_level
+from .fourier import poisson_level, _unnormalized_noise_level
 from .fourier import get_rms_from_unnorm_periodogram
 
 
@@ -186,10 +186,12 @@ class Powerspectrum(Crossspectrum):
         Other parameters
         ----------------
         poisson_noise_level : float, default is None
-            This is the Poisson noise level of the PDS with same
-            normalization as the PDS. If poissoin_noise_level is None,
-            the Poisson noise is calculated in the idealcase
-            e.g. 2./<countrate> for fractional rms normalisation
+            This is the white noise level of the PDS with same
+            normalization as the PDS. If ``poisson_noise_level`` is None,
+            the noise is calculated in the ideal case: from the number of
+            photons for Poisson light curves (e.g. 2./<countrate> for
+            fractional rms normalisation), and from the mean of the squared
+            error bars for Gaussian light curves.
             Dead time and other instrumental effects can alter it.
             The user can fit the Poisson noise level outside
             this function using the same normalisation of the PDS
@@ -217,11 +219,17 @@ class Powerspectrum(Crossspectrum):
         if isinstance(self.m, Iterable):
             M_freq = self.m[good]
 
+        variance = getattr(self, "variance", None)
         if poisson_noise_level is None:
-            poisson_noise_unnorm = poisson_level("none", n_ph=self.nphots)
+            poisson_noise_unnorm = _unnormalized_noise_level(self.nphots, self.n, variance)
         else:
             poisson_noise_unnorm = unnormalize_periodograms(
-                poisson_noise_level, self.dt, self.n, self.nphots, norm=self.norm
+                poisson_noise_level,
+                self.dt,
+                self.n,
+                self.nphots,
+                variance=variance,
+                norm=self.norm,
             )
 
         rms, rmse = get_rms_from_unnorm_periodogram(
@@ -235,46 +243,6 @@ class Powerspectrum(Crossspectrum):
         )
 
         return rms, rmse
-
-    def _rms_error(self, powers):
-        r"""
-        Compute the error on the fractional rms amplitude using error
-        propagation.
-        Note: this uses the actual measured powers, which is not
-        strictly correct. We should be using the underlying power spectrum,
-        but in the absence of an estimate of that, this will have to do.
-
-        .. math::
-
-           r = \sqrt{P}
-
-        .. math::
-
-           \delta r = \\frac{1}{2 * \sqrt{P}} \delta P
-
-        Parameters
-        ----------
-        powers: iterable
-            The list of powers used to compute the fractional rms amplitude.
-
-        Returns
-        -------
-        delta_rms: float
-            The error on the fractional rms amplitude.
-        """
-        import scipy.stats
-
-        nphots = self.nphots
-        p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
-
-        rms = np.sum(powers) / nphots
-        pow = np.sqrt(rms)
-
-        drms_dp = 1 / (2 * pow)
-
-        sq_sum_err = np.sqrt(np.sum(p_err**2))
-        delta_rms = sq_sum_err * drms_dp
-        return delta_rms
 
     def classical_significances(self, threshold=1, trial_correction=False):
         """
@@ -432,11 +400,17 @@ class Powerspectrum(Crossspectrum):
         maximum_val = np.argmax(power)
         nyq_ratio = freq[maximum_val] / fnyq
 
+        nphots = pds.nphots
+        variance = getattr(pds, "variance", None)
+        if variance is not None:
+            # The number of photons that would give the same signal-to-noise ratio
+            nphots = nphots**2 / _unnormalized_noise_level(nphots, pds.n, variance)
+
         # Since we have averaged powerspectra of segments, we need to set summed_flag to False.
         # Check power_upper_limit/amplitude_upper_limit functions for more details.
         return amplitude_upper_limit(
             power[maximum_val],
-            pds.nphots,
+            nphots,
             n=pds.m,
             c=c,
             nyq_ratio=nyq_ratio,
@@ -1102,7 +1076,8 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
 
     poisson_power: numpy.ndarray or None
         The Poisson noise level of each segment, in the normalization of
-        ``dyn_ps``, if ``use_common_mean`` is ``False``. ``None`` otherwise.
+        ``dyn_ps``, if ``use_common_mean`` is ``False`` or if the light curve has
+        Gaussian error bars. ``None`` otherwise.
 
     nphots_all: numpy.ndarray
         The number of photons in each segment.
@@ -1232,7 +1207,13 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
         self.nphots = avg.nphots
         self.nphots_all = avg.nphots_all
         self.m = 1
-        if not self.use_common_mean:
+        if avg.variance is not None:
+            # Gaussian light curve: the noise depends on the error bars of each segment.
+            self.poisson_power = (
+                _unnormalized_noise_level(avg.nphots_all, avg.n, avg.variance_all)
+                * self.unnorm_conversion
+            )
+        elif not self.use_common_mean:
             # Each column is normalized by its own mean, so each has its own Poisson level.
             self.poisson_power = np.array(
                 [
@@ -1264,7 +1245,8 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
 
         poisson_power : float or iterable, optional
             Defaults to the theoretical Poisson noise level (e.g. 2 for Leahy normalization),
-            calculated for each segment if ``use_common_mean`` is ``False``.
+            calculated for each segment if ``use_common_mean`` is ``False``, or to the noise
+            level given by the error bars of each segment if the light curve is Gaussian.
             The Poisson noise level of the power spectrum. If iterable, it should have the same
             length as ``frequency``. (This might apply to the case of a power spectrum with a
             strong dead time distortion). If 2-D, it should have the same shape as ``dyn_ps``.
@@ -1525,6 +1507,9 @@ class GtiCorrPowerspectrum(Powerspectrum):
             return
         ratio = good.size / n_good
 
+        if getattr(self, "variance", None) is not None:
+            # The error bars outside GTIs do not describe the noise
+            self.variance = np.mean(self.lc.counts_err[good] ** 2)
         self.nphots = np.sum(self.lc.counts[good]) * ratio
         for attr in ["nphots1", "nphots2"]:
             if hasattr(self, attr):
@@ -2018,9 +2003,7 @@ def powerspectrum_from_lightcurve(
     force_averaged = segment_size is not None
     # Suppress progress bar for single periodogram
     silent = silent or (segment_size is None)
-    err = None
-    if lc.err_dist == "gauss":
-        err = lc.counts_err
+    err = lc._gaussian_counts_err()
     if gti is None:
         gti = lc.gti
 
@@ -2187,9 +2170,7 @@ def powerspectrum_from_lc_iterable(
                 gti = lc.gti
                 if common_gti is not None:
                     gti = cross_two_gtis(common_gti, lc.gti)
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err()
 
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, gti, segment_size, n_bin, fluxes=lc.counts, errors=err
@@ -2261,6 +2242,7 @@ def _create_powerspectrum_from_result_table(table, force_averaged=False):
         cs.cs_all = np.array(table.meta["subcs"])
         cs.unnorm_cs_all = np.array(table.meta["unnorm_subcs"])
         cs.nphots_all = np.array(table.meta["nphots_subcs"])
+        cs.variance_all = table.meta.get("variance_subcs")
 
     cs.err_dist = "poisson"
     if hasattr(cs, "variance") and cs.variance is not None:

@@ -23,12 +23,9 @@ class TestCrossCorrelationBase(object):
         freq = 1 / 50
         flux1 = 0.5 + 0.5 * np.sin(2 * np.pi * freq * times)
         flux2 = 0.5 + 0.5 * np.sin(2 * np.pi * freq * (times - 20))
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            cls.lc1 = Lightcurve(times, flux1, dt=dt, err_dist="gauss", gti=gti, skip_checks=True)
-            cls.lc2 = Lightcurve(times, flux2, dt=dt, err_dist="gauss", gti=gti, skip_checks=True)
+        kwargs = dict(err=np.zeros_like(times), err_dist="gauss", dt=dt, gti=gti, skip_checks=True)
+        cls.lc1 = Lightcurve(times, flux1, **kwargs)
+        cls.lc2 = Lightcurve(times, flux2, **kwargs)
 
     def test_crosscorr(self):
         cr = CrossCorrelation(self.lc1, self.lc2)
@@ -234,6 +231,24 @@ class TestCrossCorrelation(object):
         cr.plot(save=True, filename="cr.png")
         assert os.path.isfile("cr.png")
         os.unlink("cr.png")
+
+    @pytest.mark.parametrize("err_dist", ["poisson", "gauss"])
+    def test_variance_norm_subtracts_noise(self, err_dist):
+        """Two light curves with the same signal and independent noise have a peak correlation
+        of 1, for low-count Poisson data and for Gaussian data with unequal error bars."""
+        rng = np.random.default_rng(1)
+        times = np.arange(20000) + 0.5
+        signal = 3 + 1.5 * np.sin(2 * np.pi * times / 100)
+        lcs = []
+        for _ in range(2):
+            if err_dist == "poisson":
+                counts, err = rng.poisson(signal), None
+            else:
+                err = np.tile([0.5, 2.5], times.size // 2)
+                counts = rng.normal(signal, err)
+            lcs.append(Lightcurve(times, counts, err=err, dt=1, err_dist=err_dist))
+        cr = CrossCorrelation(*lcs, norm="variance")
+        assert np.isclose(cr.corr.max(), 1, atol=0.1)
 
     def test_auto_correlation(self):
         result = np.array([1.68, -3.36, 5.2, -3.36, 1.68])

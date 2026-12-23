@@ -1394,6 +1394,21 @@ def baseline_als(x, y, lam=None, p=None, niter=10, return_baseline=False, offset
         return ysub - offset
 
 
+def _noise_variance(lc):
+    """Variance per bin expected from the noise alone."""
+    if lc.err_dist.lower() == "poisson":
+        # The symmetrical Poisson error bars of the light curve overestimate the
+        # variance at low counts.
+        return np.mean(lc.counts)
+    variance = np.mean(lc.counts_err**2)
+    if lc.err_dist.lower() == "none" and variance == 0:
+        simon(
+            "The light curve has err_dist='none' and no error bars: no noise is subtracted from "
+            "the variance. Please use err_dist='poisson', or err_dist='gauss' with error bars."
+        )
+    return variance
+
+
 def excess_variance(lc, normalization="fvar"):
     r"""Calculate the excess variance.
 
@@ -1418,7 +1433,8 @@ def excess_variance(lc, normalization="fvar"):
     If ``lc.err_dist`` is ``"poisson"``, the mean squared error
     :math:`\overline{\sigma_{err}^2}` is the mean counts per bin, the expected
     Poisson variance, and the error bars of the light curve are not used. To
-    use your own error bars, set ``lc.err_dist = "gauss"``.
+    use your own error bars, set ``lc.err_dist = "gauss"``. If ``lc.err_dist`` is
+    ``"none"`` and there are no error bars, no noise is subtracted, with a warning.
     If the excess variance is negative, :math:`F_{var}` and its error are NaN.
 
     Parameters
@@ -1435,12 +1451,7 @@ def excess_variance(lc, normalization="fvar"):
     var_xs_err : float
     """
     mean_lc = np.mean(lc.counts)
-    if lc.err_dist.lower() == "poisson":
-        # The expected Poisson variance per bin. The symmetrical Poisson error bars
-        # of the light curve overestimate it at low counts.
-        lc_mean_var = mean_lc
-    else:
-        lc_mean_var = np.mean(lc.counts_err**2)
+    lc_mean_var = _noise_variance(lc)
     lc_actual_var = np.var(lc.counts, ddof=1)
     var_xs = lc_actual_var - lc_mean_var
     var_nxs = var_xs / mean_lc**2

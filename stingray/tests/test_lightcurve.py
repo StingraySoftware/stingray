@@ -1,6 +1,8 @@
+import contextlib
 import os
 import importlib
 import copy
+import operator
 import numpy as np
 import pytest
 import warnings
@@ -13,7 +15,7 @@ from astropy.table import Table
 import scipy.stats
 
 from stingray import Lightcurve
-from stingray.exceptions import StingrayError
+from stingray.exceptions import StingrayError, StingrayWarning
 from stingray.gti import create_gti_mask
 
 np.random.seed(20150907)
@@ -243,13 +245,15 @@ class TestProperties(object):
     def test_counts_err_after_init_gauss(self):
         dt = 0.2
         # If errors are Gaussian, we set them to 0 by default, so the count rate error should also be 0.
-        lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="no error bars"):
+            lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
         assert np.allclose(lc.counts_err, 0)
 
     def test_countrate_err_after_init_gauss(self):
         dt = 0.2
         # If errors are Gaussian, we set them to 0 by default, so the count rate error should also be 0.
-        lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="no error bars"):
+            lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
         assert np.allclose(lc.countrate_err, 0, rtol=0.1)
 
     @pytest.mark.parametrize("attr", "time,counts,countrate".split(","))
@@ -371,19 +375,22 @@ class TestLightcurve(object):
         with pytest.warns(UserWarning, match=warn_str):
             _ = Lightcurve(times, counts)
 
-    def test_unrecognize_err_dist_warning(self):
-        """
-        Check if a non-poisson error_dist throws the correct warning.
-        """
-        times = [1, 2, 3, 4, 5]
-        counts = [2, 2, 2, 2, 2]
+    def test_gaussian_without_error_bars_warns(self):
+        """With ``err_dist="gauss"``, missing error bars give a warning, because the noise is
+        assumed to be zero. There is no warning if they are explicitly zero."""
+        times, counts = np.arange(5), np.full(5, 2)
+        with pytest.warns(StingrayWarning, match="assuming that the data have no noise"):
+            Lightcurve(times, counts, dt=1, err_dist="gauss")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", StingrayWarning)
+            lc = Lightcurve(times, counts, err=np.zeros(5), dt=1, err_dist="gauss")
+            lc[1:3]
 
-        warn_str = "poisson err_dist at the moment"
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.filterwarnings("always")
-            lc = Lightcurve(times, counts, err_dist="gauss")
-            assert np.any([warn_str in str(wi.message) for wi in w])
+    def test_slice_keeps_count_rate_errors(self):
+        """The error bars of a light curve created from count rates are not lost by slicing."""
+        rate, err = np.full(6, 5.0), np.arange(1, 7) / 10
+        lc = Lightcurve(np.arange(6) * 2, rate, err=err, dt=2, input_counts=False, err_dist="gauss")
+        assert np.allclose(lc[1:4].counts_err, err[1:4] * 2)
 
     def test_dummy_err_dist_fail(self):
         """
@@ -621,13 +628,44 @@ class TestLightcurve(object):
             with pytest.raises(ValueError):
                 lc = lc1 + lc2
 
-    def test_add_with_different_err_dist(self):
+    @pytest.mark.parametrize(
+        "err_dists, operation",
+        [
+            (("poisson", "poisson"), operator.sub),
+            (("poisson", "gauss"), operator.sub),
+            (("gauss", "poisson"), operator.sub),
+            (("poisson", "gauss"), operator.add),
+            (("none", "poisson"), operator.add),
+        ],
+    )
+    def test_operation_gives_gaussian_errors(self, err_dists, operation):
+        """The difference of Poisson light curves, and any combination of Poisson and Gaussian
+        ones, are Gaussian. The variances sum up, and the Poisson variance is the counts."""
+        lcs, variances = [], []
+        for err_dist in err_dists:
+            err = None if err_dist == "poisson" else self.counts / 5
+            variances.append(self.counts if err_dist == "poisson" else err**2)
+            lcs.append(Lightcurve(self.times, self.counts, err=err, err_dist=err_dist))
+        lc = operation(*lcs)
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, operation(self.counts, self.counts))
+        assert np.allclose(lc.counts_err**2, np.sum(variances, axis=0))
+
+    def test_operation_with_invalid_err_dist(self):
+        """Light curves whose ``err_dist`` is not a known one cannot be combined."""
+        lc = Lightcurve(self.times, self.counts)
+        lc.err_dist = "joke"
+        with pytest.raises(StingrayError, match="Statistics not recognized"):
+            lc + lc
+
+    def test_operation_with_unknown_errors(self):
+        """If the error bars of one light curve are unknown, so are those of the result."""
         lc1 = Lightcurve(self.times, self.counts)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(self.times, self.counts, err=self.counts / 2, err_dist="gauss")
+        lc2 = Lightcurve(self.times, self.counts, err_dist="none")
         with pytest.warns(UserWarning, match="ightcurves have different statistics"):
-            lc = lc1 + lc2
+            lc = lc1 - lc2
+        assert lc.err_dist == "none"
+        assert np.all(lc.counts_err == 0)
 
     def test_add_with_same_gtis(self):
         lc1 = Lightcurve(self.times, self.counts, gti=self.gti)
@@ -675,15 +713,6 @@ class TestLightcurve(object):
             with pytest.raises(ValueError):
                 _ = lc1 - lc2
 
-    def test_sub_with_different_err_dist(self):
-        lc1 = Lightcurve(self.times, self.counts)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-
-            lc2 = Lightcurve(self.times, self.counts, err=self.counts / 2, err_dist="gauss")
-        with pytest.warns(UserWarning, match="ightcurves have different statistics") as w:
-            _ = lc1 - lc2
-
     def test_subtraction(self):
         _counts = [3, 4, 5, 6]
 
@@ -696,12 +725,50 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts, expected_counts)
         assert lc1.mjdref == lc.mjdref
 
+    @pytest.mark.filterwarnings("ignore:The good time intervals:UserWarning")
+    @pytest.mark.parametrize(
+        "operation, inplace_operation, method",
+        [(operator.add, operator.iadd, "add"), (operator.sub, operator.isub, "sub")],
+    )
+    @pytest.mark.parametrize("err_dist", ["poisson", "gauss"])
+    def test_inplace_operations(self, operation, inplace_operation, method, err_dist):
+        """``lc1 += lc2`` and ``lc1.add(lc2)`` give the same data, errors and statistics as
+        ``lc1 + lc2``, also if the GTIs differ. The in-place version modifies ``lc1`` itself."""
+        err = None if err_dist == "poisson" else self.counts / 5
+        lc1 = Lightcurve(self.times, self.counts, bg_counts=self.bg_counts, mission="nustar")
+        lc2 = Lightcurve(self.times, self.counts + 1, err=err, err_dist=err_dist, gti=[[0.5, 3.5]])
+
+        expected = operation(lc1, lc2)
+        from_method = getattr(lc1, method)(lc2)
+        assert from_method is not lc1
+
+        in_place = inplace_operation(lc1, lc2)
+        assert in_place is lc1
+        assert lc1.mission == "nustar"
+
+        for lc in (from_method, in_place):
+            assert lc.err_dist == expected.err_dist
+            assert lc.bg_counts is None
+            for attr in ["time", "counts", "counts_err", "countrate", "countrate_err", "gti"]:
+                assert np.allclose(getattr(lc, attr), getattr(expected, attr))
+
+    def test_add_with_unsupported_options(self):
+        """The options of ``add`` that make no sense for light curves are not silently ignored."""
+        lc = Lightcurve(self.times, self.counts)
+        with pytest.raises(ValueError, match="not supported by Lightcurve"):
+            lc.add(lc, operated_attrs=["counts"])
+        with pytest.raises(ValueError, match="not supported by Lightcurve"):
+            lc.add(lc, error_operation=np.add)
+
     def test_negation(self):
+        """Adding the negative of a light curve is the same as subtracting it."""
         lc = Lightcurve(self.times, self.counts)
 
         _lc = lc + (-lc)
 
-        assert not np.all(_lc.counts)
+        assert not np.any(_lc.counts)
+        assert _lc.err_dist == (-lc).err_dist == "gauss"
+        assert np.allclose(_lc.counts_err, (lc - lc).counts_err)
         assert _lc.mjdref == lc.mjdref
 
     def test_len_function(self):
@@ -836,14 +903,57 @@ class TestLightcurve(object):
         gti1 = [[4.5, 9.5]]
         lc0 = Lightcurve(time0, counts=count0, err=np.asanyarray(count0) / 2, dt=1, gti=gti0)
         lc1 = Lightcurve(time1, counts=count1, dt=1, gti=gti1)
-        with pytest.warns(UserWarning) as record:
-            lc = lc0.concatenate(lc1)
-        assert np.any(["The _counts_err array" in str(r.message) for r in record])
+        lc = lc0.concatenate(lc1)
         assert np.allclose(lc.counts, count0 + count1)
-        # Errors have been defined inside
-        assert len(lc.counts_err) == len(lc.counts)
+        assert np.allclose(lc.counts_err, np.append(lc0.counts_err, lc1.counts_err))
         assert np.allclose(lc.time, time0 + time1)
         assert np.allclose(lc.gti, [[0.5, 9.5]])
+
+    def test_concatenate_different_err_dist(self):
+        """Concatenating Poisson and Gaussian light curves gives a Gaussian one. The variance is
+        the number of counts in the Poisson bins, and the squared error bar in the others."""
+        kwargs = dict(dt=1, err_dist="gauss")
+        lcs = [
+            Lightcurve([1, 2], [100, 36], gti=[[0.5, 2.5]], dt=1),
+            Lightcurve([4, 5], [100, 36], err=[3, 2], gti=[[3.5, 5.5]], **kwargs),
+            Lightcurve([7, 8], [100, 36], err=[5, 4], gti=[[6.5, 8.5]], **kwargs),
+        ]
+        lc = lcs[0].concatenate(lcs[1:])
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, [100, 36] * 3)
+        assert np.allclose(lc.counts_err**2, [100, 36, 9, 4, 25, 16])
+
+    @pytest.mark.parametrize(
+        "attr", ["counts_err", "countrate", "countrate_err", "bin_lo", "mask", "meancounts"]
+    )
+    def test_concatenate_after_reading_attribute(self, attr):
+        """Attributes that are calculated when they are read for the first time do not change
+        the result, if they were read in only one of the light curves."""
+        lc0 = Lightcurve([1, 2], [100, 36], gti=[[0.5, 2.5]], dt=1)
+        lc1 = Lightcurve([4, 5], [100, 36], gti=[[3.5, 5.5]], dt=1)
+        expected = getattr(copy.deepcopy(lc0).concatenate(copy.deepcopy(lc1)), attr)
+
+        getattr(lc0, attr)
+        assert np.allclose(getattr(lc0.concatenate(lc1), attr), expected)
+
+    def test_concatenate_touching_in_any_order(self):
+        """Light curves that touch each other can be concatenated in any order."""
+        lcs = [Lightcurve([t, t + 1], [t, t], gti=[[t - 0.5, t + 1.5]], dt=1) for t in (1, 3, 5)]
+        lc = lcs[0].concatenate([lcs[2], lcs[1]])
+        assert np.array_equal(lc.time, [1, 2, 3, 4, 5, 6])
+        assert np.array_equal(lc.counts, [1, 1, 3, 3, 5, 5])
+        assert np.array_equal(lc.gti, [[0.5, 6.5]])
+
+    def test_concatenate_counts_and_rates(self):
+        """Light curves created from counts and from count rates can be concatenated."""
+        lc0 = Lightcurve([1, 3], [100, 36], gti=[[0, 4]], dt=2)
+        lc1 = Lightcurve(
+            [7, 9], [50, 18], err=[2, 1], input_counts=False, gti=[[6, 10]], dt=2, err_dist="gauss"
+        )
+        lc = lc0.concatenate(lc1)
+        assert np.allclose(lc.counts, [100, 36, 100, 36])
+        assert np.allclose(lc.countrate, [50, 18, 50, 18])
+        assert np.allclose(lc.counts_err**2, [100, 36, 16, 4])
 
     def test_join_disjoint_time_arrays(self):
         _times = [5, 6, 7, 8]
@@ -859,6 +969,23 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts[:4], self.counts)
         assert lc.mjdref == lc1.mjdref
 
+    @pytest.mark.filterwarnings("ignore:.*overlapping time ranges:UserWarning")
+    @pytest.mark.parametrize("times2", [[4, 5], [2, 4]])
+    def test_join_in_gap_is_sorted(self, times2):
+        """If a light curve falls in a gap of the other, with or without overlap, the times of the
+        joined light curve are in order, and counts and errors follow them."""
+        lcs = []
+        for times in np.array([1, 2, 7, 8]), np.array(times2):
+            gti = np.transpose([times - 0.5, times + 0.5])
+            lcs.append(Lightcurve(times, 10 * times, err=times, gti=gti, dt=1, err_dist="gauss"))
+        lc = lcs[0].join(lcs[1])
+
+        times = np.union1d(lcs[0].time, lcs[1].time)
+        overlap = np.isin(times, np.intersect1d(lcs[0].time, lcs[1].time))
+        assert np.array_equal(lc.time, times)
+        assert np.allclose(lc.counts, 10 * times)
+        assert np.allclose(lc.counts_err, np.where(overlap, times / np.sqrt(2), times))
+
     def test_join_overlapping_time_arrays(self):
         _times = [3, 4, 5, 6]
         _counts = [4, 4, 4, 4]
@@ -872,33 +999,52 @@ class TestLightcurve(object):
         assert len(lc.counts) == len(lc.time) == 6
         assert np.allclose(lc.counts, np.array([2, 4, 5, 6, 4, 4]))
 
+    @pytest.mark.parametrize(
+        "err_dists", [("poisson", "poisson"), ("gauss", "gauss"), ("poisson", "gauss")]
+    )
+    def test_join_overlapping_errors(self, err_dists):
+        """Where light curves overlap, the average of the counts is not Poisson, and its variance
+        is a quarter of the summed variances. Elsewhere, each bin keeps its own variance."""
+        lcs, variances = [], []
+        for times, counts, err_dist in zip([[1, 2, 3], [2, 3, 4]], [100.0, 36.0], err_dists):
+            err = None if err_dist == "poisson" else np.full(3, 5.0)
+            variances.append(counts if err_dist == "poisson" else 25.0)
+            lcs.append(Lightcurve(times, np.full(3, counts), err=err, err_dist=err_dist, dt=1))
+
+        with pytest.warns(UserWarning, match="overlapping time ranges"):
+            lc = lcs[0].join(lcs[1])
+
+        average = sum(variances) / 4
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, [100, 68, 68, 36])
+        assert np.allclose(lc.counts_err**2, [variances[0], average, average, variances[1]])
+
     def test_join_different_err_dist_disjoint_times(self):
-        _times = [5, 6, 7, 8]
-        _counts = [2, 2, 2, 2]
+        """A Poisson and a Gaussian light curve join into a Gaussian one. The variance is the
+        number of counts in the Poisson bins, and the squared error bar in the others."""
+        lc1 = Lightcurve(self.times, self.counts, dt=1)
+        lc2 = Lightcurve(self.times + 4, self.counts, err=self.counts / 5, dt=1, err_dist="gauss")
 
-        lc1 = Lightcurve(self.times, self.counts, err_dist="poisson")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(_times, _counts, err_dist="gauss")
+        lc = lc1.join(lc2)
 
-        lc3 = lc1.join(lc2)
-
-        assert np.allclose(lc3.counts_err[: len(self.times)], lc1.counts_err)
-        assert np.allclose(lc3.counts_err[len(self.times) :], np.zeros_like(lc2.counts))
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts_err**2, np.append(self.counts, (self.counts / 5) ** 2))
 
     def test_join_different_err_dist_overlapping_times(self):
+        """The errors are set to zero if those of one of the light curves are unknown."""
         _times = [3, 4, 5, 6]
         _counts = [4, 4, 4, 4]
 
         lc1 = Lightcurve(self.times, self.counts, err_dist="poisson")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(_times, _counts, err_dist="gauss")
+            lc2 = Lightcurve(_times, _counts, err_dist="none")
 
         with pytest.warns(UserWarning) as record:
             lc3 = lc1.join(lc2)
-            assert np.any(["We are setting the errors to zero." in str(r.message) for r in record])
+            assert np.any(["We are setting the errors to zero" in str(r.message) for r in record])
         assert np.allclose(lc3.counts_err, np.zeros_like(lc3.time))
+        assert lc3.err_dist == "none"
 
     def test_truncate_by_index(self):
         lc = Lightcurve(
@@ -1276,6 +1422,29 @@ class TestLightcurve(object):
         assert np.isclose(lc.countrate[0], ctrate)
         assert np.isclose(lc.mjdref, 55197.00076601852)
 
+    @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+    @pytest.mark.filterwarnings("ignore:Assuming that TIMEDEL")
+    def test_read_hea_without_error_bars_warns(self):
+        """HEASARC files with no error bars are not treated as noiseless, and give a warning."""
+        fname = os.path.join(datadir, "lcurve_new.fits")
+        with pytest.warns(UserWarning, match="no error bars in the file"):
+            lc = Lightcurve.read(fname, fmt="hea", skip_checks=True)
+        assert lc.err_dist == "none"
+        with pytest.warns(UserWarning, match="assuming Poisson noise"):
+            assert lc._gaussian_counts_err() is None
+
+    @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+    def test_read_hea_err_dist(self):
+        """With error bars, or if the user sets ``err_dist``, there is no additional warning."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            lc = Lightcurve.read(os.path.join(datadir, "lcurveA.fits"), fmt="hea")
+            assert lc.err_dist == "gauss"
+            assert np.any(lc.counts_err > 0)
+            fname = os.path.join(datadir, "lcurve_new.fits")
+            assert Lightcurve.read(fname, fmt="hea", err_dist="poisson").err_dist == "poisson"
+        assert not any("error bars" in str(r.message) for r in record)
+
     @pytest.mark.skipif("not _HAS_YAML")
     def test_io_with_ascii(self):
         lc = Lightcurve(self.times, self.counts)
@@ -1285,6 +1454,37 @@ class TestLightcurve(object):
         assert np.allclose(lc.time, self.times)
         assert np.allclose(lc.counts, self.counts)
         os.remove("ascii_lc.ecsv")
+
+    @pytest.mark.parametrize(
+        "columns, kwargs, expected",
+        [
+            (["counts", "counts_err"], {}, "gauss"),
+            (["countrate", "countrate_err"], {}, "gauss"),
+            (["counts"], {}, "poisson"),
+            (["countrate"], {}, "none"),
+            (["counts", "counts_err"], {"err_dist": "poisson"}, "poisson"),
+            (["counts", "counts_err"], {"err_dist": "none"}, "none"),
+        ],
+    )
+    def test_read_err_dist(self, tmp_path, columns, kwargs, expected):
+        """If the file does not specify ``err_dist``, ``read`` uses the value given by the user.
+        By default, it is "gauss" if there are error bars."""
+        table = Table({"time": np.arange(5.0)})
+        for col in columns:
+            table[col] = np.full(5, 0.5 if "err" in col else 3.0)
+        table.write(tmp_path / "lc.csv", format="ascii.csv")
+        lc = Lightcurve.read(tmp_path / "lc.csv", fmt="ascii.csv", **kwargs)
+        assert lc.err_dist == expected
+        if len(columns) == 2:
+            assert np.allclose(getattr(lc, columns[1]), 0.5)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    def test_read_err_dist_from_file(self, tmp_path):
+        """The value of ``err_dist`` saved in the file is used, whatever the user says."""
+        table = Table({"time": self.times, "counts": self.counts}, meta={"err_dist": "poisson"})
+        table.write(tmp_path / "lc.ecsv", format="ascii.ecsv")
+        new = Lightcurve.read(tmp_path / "lc.ecsv", fmt="ascii.ecsv", err_dist="gauss")
+        assert new.err_dist == "poisson"
 
     def test_io_with_fits(self):
         lc = Lightcurve(self.times, self.counts)
@@ -1893,6 +2093,15 @@ class TestBexvar(object):
 
         # Compares lower 1 sigma quantile of the estimated scatter of the log(count rate) in dex
         assert np.isclose(scatt_lo_function, scatt_lo_result, rtol=0.1)
+
+    def test_bexvar_warns_if_not_poisson(self):
+        """``bexvar`` always assumes Poisson counts, and warns if the light curve says otherwise.
+        The warning comes before ultranest is needed."""
+        counts = np.array([10, 14, 9, 13, 11, 15, 8, 12])
+        lc = Lightcurve(np.arange(8), counts, err=np.sqrt(counts), dt=1, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="bexvar assumes Poisson"):
+            with contextlib.suppress(ImportError):
+                lc.bexvar()
 
     @pytest.mark.skipif("not _HAS_ULTRANEST")
     def test_bexvar_with_dt_as_array(self):

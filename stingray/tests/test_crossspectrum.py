@@ -564,18 +564,14 @@ class TestNormalization(object):
         counts1 = np.random.poisson(10000, size=time.shape[0])
         counts1_norm = counts1 / 13.4
         counts1_norm_err = np.std(counts1) / 13.4
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.lc1_norm = Lightcurve(
-                time,
-                counts1_norm,
-                gti=[[tstart, self.tseg]],
-                dt=dt,
-                err_dist="gauss",
-                err=np.zeros_like(counts1_norm) + counts1_norm_err,
-            )
+        self.lc1_norm = Lightcurve(
+            time,
+            counts1_norm,
+            gti=[[tstart, self.tseg]],
+            dt=dt,
+            err_dist="gauss",
+            err=np.zeros_like(counts1_norm) + counts1_norm_err,
+        )
         self.lc1 = Lightcurve(time, counts1, gti=[[tstart, self.tseg]], dt=dt)
         self.rate1 = np.mean(counts1) / dt  # mean count rate (counts/sec) of light curve 1
 
@@ -798,14 +794,6 @@ class TestCrossspectrum(object):
         ev_ = EventList(time)
         with pytest.raises(ValueError, match="Please use input data of the same kind"):
             Crossspectrum(ev_, lc_, skip_checks=True)
-
-    def test_make_crossspectrum_diff_lc_stat(self):
-        lc_ = copy.deepcopy(self.lc1)
-        lc_.err_dist = "gauss"
-
-        with pytest.warns(UserWarning) as record:
-            cs = Crossspectrum(self.lc1, lc_)
-        assert np.any(["different statistics" in r.message.args[0] for r in record])
 
     def test_make_crossspectrum_diff_dt(self):
         counts = np.array([1] * 10000)
@@ -1281,24 +1269,15 @@ class TestAveragedCrossspectrum(object):
     def test_timelag(self):
         dt = 0.1
         simulator = Simulator(dt, 10000, rms=0.2, mean=1000)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            test_lc1 = simulator.simulate(2)
+        test_lc1 = simulator.simulate(2)
         test_lc1.counts -= np.min(test_lc1.counts)
 
-        with pytest.warns(UserWarning):
-            test_lc1 = Lightcurve(test_lc1.time, test_lc1.counts, err_dist=test_lc1.err_dist, dt=dt)
-            # The second light curve is delayed by two bins.
-            # The time lag should be -2 * dt, because this will
-            # become the reference band in AveragedCrossspectrum
-            test_lc2 = Lightcurve(
-                test_lc1.time,
-                np.array(np.roll(test_lc1.counts, 2)),
-                err_dist=test_lc1.err_dist,
-                dt=dt,
-            )
+        kwargs = dict(err=test_lc1.counts_err, err_dist=test_lc1.err_dist, dt=dt)
+        test_lc1 = Lightcurve(test_lc1.time, test_lc1.counts, **kwargs)
+        # The second light curve is delayed by two bins.
+        # The time lag should be -2 * dt, because this will
+        # become the reference band in AveragedCrossspectrum
+        test_lc2 = Lightcurve(test_lc1.time, np.array(np.roll(test_lc1.counts, 2)), **kwargs)
 
         cs = AveragedCrossspectrum(test_lc1, test_lc2, segment_size=5, norm="none")
         time_lag, time_lag_err = cs.time_lag()
@@ -2437,3 +2416,73 @@ class TestCrossDetectorSpectralMatrix:
         cb = AveragedCrossspectrum(self.s_b, self.h_b, **opts)
         assert np.allclose(m.same_detector_cross[0], ca.power)
         assert np.allclose(m.same_detector_cross[1], cb.power)
+
+
+# At high frequencies there is only noise: some errors and coherences are not defined
+@pytest.mark.filterwarnings("ignore:Some error bars in the Averaged:UserWarning")
+@pytest.mark.filterwarnings("ignore:NaN values detected in intrinsic_coherence:UserWarning")
+@pytest.mark.parametrize("use_common_mean", [True, False])
+@pytest.mark.parametrize("is_gauss", [(True, True), (True, False), (False, True)])
+@pytest.mark.parametrize("from_list", [True, False])
+def test_gaussian_noise_level(from_list, is_gauss, use_common_mean):
+    """If we change the units of one or both of two Poisson light curves, and use the right
+    Gaussian error bars, the powers, their errors, the lags and the coherence do not change."""
+    rng = np.random.default_rng(76)
+    dt, segment_size, n_bin = 1 / 16, 16, 256 * 64
+    time = (np.arange(n_bin) + 0.5) * dt
+    rate = 20 * (1 + 0.3 * np.sin(2 * np.pi * 0.2 * time) + 0.2 * np.sin(time))
+    kwargs = {"dt": dt, "gti": [[0, n_bin * dt]], "skip_checks": True}
+    poisson_lcs, gauss_lcs = [], []
+    for units, change in zip((100, 0.1), is_gauss):
+        counts = rng.poisson(rate).astype(float)
+        # The mean variance is the mean of the counts in each segment
+        segment_mean = counts.reshape(64, 256).mean(axis=1)
+        err = np.sqrt(np.repeat(segment_mean, 256))
+        poisson_lcs.append(Lightcurve(time, counts, err_dist="poisson", **kwargs))
+        gauss_lcs.append(
+            Lightcurve(time, counts / units, err=err / units, err_dist="gauss", **kwargs)
+            if change
+            else poisson_lcs[-1]
+        )
+
+    poisson, gauss = [
+        AveragedCrossspectrum(
+            *([[lc] for lc in lcs] if from_list else lcs),
+            segment_size=segment_size,
+            norm="leahy",
+            use_common_mean=use_common_mean,
+            silent=True,
+        )
+        for lcs in (poisson_lcs, gauss_lcs)
+    ]
+    assert np.allclose(gauss.power, poisson.power)
+    assert np.allclose(gauss.pds1.power, poisson.pds1.power)
+    assert np.allclose(gauss.pds2.power, poisson.pds2.power)
+    assert np.allclose(gauss.power_err, poisson.power_err)
+    for method in ("phase_lag", "raw_coherence", "intrinsic_coherence"):
+        for value, expected in zip(getattr(gauss, method)(), getattr(poisson, method)()):
+            assert np.allclose(value, expected, equal_nan=True)
+
+
+@pytest.mark.filterwarnings("ignore:Some error bars in the Averaged:UserWarning")
+@pytest.mark.parametrize("use_common_mean", [True, False])
+@pytest.mark.parametrize("norm", ["leahy", "frac"])
+def test_negative_mean_flux(norm, use_common_mean):
+    """If we flip the sign of one light curve, so that its mean is negative, the cross spectrum
+    changes sign and nothing else, also after a change of normalization."""
+    rng = np.random.default_rng(76)
+    time = np.arange(1024) + 0.5
+    lc1, lc2 = [
+        Lightcurve(time, rng.normal(10, 1, 1024), err=np.ones(1024), err_dist="gauss", dt=1)
+        for _ in range(2)
+    ]
+    positive, negative = [
+        AveragedCrossspectrum(
+            lc, lc2, segment_size=64, norm=norm, use_common_mean=use_common_mean, silent=True
+        )
+        for lc in (lc1, -lc1)
+    ]
+    assert np.allclose(negative.power, -positive.power)
+    assert np.allclose(negative.power_err, positive.power_err)
+    assert np.allclose(negative.to_norm("abs").power, -positive.to_norm("abs").power)
+    assert np.allclose(negative.to_norm("frac").power, -positive.to_norm("frac").power)

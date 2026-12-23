@@ -266,6 +266,19 @@ class TestGTI(object):
         gti2 = np.array([])
         assert check_separate(gti1, gti2) == True
 
+    @pytest.mark.parametrize("end, separate", [(6, True), (6.1, False)])
+    def test_check_separate_touching_on_both_sides(self, end, separate):
+        """A GTI that fills exactly the gap between two others does not overlap with them, but it
+        does if it is only slightly longer than the gap."""
+        gti1 = [[0, 3], [6, 9]]
+        gti2 = [[3, end]]
+        assert check_separate(gti1, gti2) == separate
+        assert check_separate(gti2, gti1) == separate
+
+    def test_append_gtis_touching_on_both_sides(self):
+        """A GTI that fills exactly the gap between two others is joined to them."""
+        assert np.array_equal(append_gtis([[0, 3], [6, 9]], [[3, 6]]), [[0, 9]])
+
     def test_append_gtis(self):
         """Test if two non-overlapping GTIs can be appended."""
         gti1 = np.array([[1, 2], [4, 5]])
@@ -490,8 +503,9 @@ class TestMergeGTIs(object):
     def test_merge_gti_append(self):
         assert np.array_equal(merge_gtis([self.gti2, self.gti4], "append"), [[1, 2], [4, 5]])
         assert np.array_equal(merge_gtis([self.gti2, self.gti3], "append"), [[1, 3]])
+        assert np.array_equal(merge_gtis([self.gti1, self.gti3], "append"), [[1, 4], [5, 6]])
         with pytest.raises(ValueError, match="In order to append, GTIs must be mutually"):
-            merge_gtis([self.gti1, self.gti3], "append")
+            merge_gtis([self.gti1, self.gti2], "append")
 
     def test_merge_gti_infer(self):
         gti = merge_gtis([self.gti1, self.gti2], "infer")

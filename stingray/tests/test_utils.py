@@ -1040,3 +1040,15 @@ def test_excess_variance_poisson_low_counts(rms):
     var_nxs, var_nxs_err = utils.excess_variance(lc, normalization="norm_xs")
     assert np.isfinite(var_nxs_err)
     assert np.abs(var_nxs - rms**2) < 3 * var_nxs_err
+
+
+def test_excess_variance_without_error_bars_warns():
+    """If the noise is unknown, the excess variance is the total variance, and a warning says
+    that no noise is subtracted."""
+    from stingray import Lightcurve
+
+    counts = np.array([10, 14, 9, 13, 11, 15, 8, 12])
+    lc = Lightcurve(np.arange(counts.size), counts, dt=1, err_dist="none")
+    with pytest.warns(StingrayWarning, match="no noise is subtracted"):
+        var_xs, _ = utils.excess_variance(lc, normalization="none")
+    assert np.isclose(var_xs, np.var(counts, ddof=1))

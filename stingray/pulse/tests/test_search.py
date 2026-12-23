@@ -30,7 +30,8 @@ class TestAll(object):
         cls.times = np.arange(cls.tstart, cls.tend, cls.dt) + cls.dt / 2
         cls.counts = 100 + 20 * np.cos(2 * np.pi * cls.times * cls.pulse_frequency)
         cls.gti = [[cls.tstart, cls.tend]]
-        lc = Lightcurve(cls.times, cls.counts, gti=cls.gti, err_dist="gauss")
+        no_err = np.zeros_like(cls.counts)
+        lc = Lightcurve(cls.times, cls.counts, err=no_err, gti=cls.gti, err_dist="gauss")
         events = EventList()
         events.simulate_times(lc)
         counts = np.random.poisson(lc.counts)

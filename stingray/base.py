@@ -659,9 +659,7 @@ class StingrayObject(object):
             The object reconstructed from file
         """
 
-        if fmt is None:
-            pass
-        elif fmt.lower() == "pickle":
+        if fmt is not None and fmt.lower() == "pickle":
             warnings.warn(
                 "Loading a pickle file can run arbitrary code. "
                 "Only read pickle files that you produced yourself with Stingray.",
@@ -670,10 +668,16 @@ class StingrayObject(object):
             )
             with open(filename, "rb") as fobj:
                 return pickle.load(fobj)
-        elif fmt.lower() == "ascii":
-            fmt = "ascii.ecsv"
 
+        return cls.from_astropy_table(cls._read_astropy_table(filename, fmt))
+
+    @staticmethod
+    def _read_astropy_table(filename: str, fmt: str = None) -> Table:
+        """Read a table from file, with lower-case column names and complex values restored."""
         from astropy.table import Table
+
+        if fmt is not None and fmt.lower() == "ascii":
+            fmt = "ascii.ecsv"
 
         ts = from_portable_table(convert_table_attrs_to_lowercase(Table.read(filename, format=fmt)))
 
@@ -706,7 +710,7 @@ class StingrayObject(object):
 
                 ts.remove_column(col)
 
-        return cls.from_astropy_table(ts)
+        return ts
 
     def write(self, filename: str, fmt: str = None) -> None:
         """Generic writer for :class`StingrayObject`
@@ -1433,8 +1437,7 @@ class StingrayTimeseries(StingrayObject):
         good = create_gti_mask(self.time, new_gti, dt=self.dt)
         newts = self.apply_mask(good, inplace=inplace)
         # Important, otherwise addition/subtraction ops will go into an infinite loop
-        if inplace:
-            newts.gti = new_gti
+        newts.gti = new_gti
         return newts
 
     def split_by_gti(self, gti=None, min_points=2):
@@ -1618,7 +1621,13 @@ class StingrayTimeseries(StingrayObject):
         return ts
 
     def _operation_with_other_obj(
-        self, other, operation, operated_attrs=None, error_attrs=None, error_operation=None
+        self,
+        other,
+        operation,
+        operated_attrs=None,
+        error_attrs=None,
+        error_operation=None,
+        inplace=False,
     ):
         """
         Helper method to codify an operation of one time series with another (e.g. add, subtract).
@@ -1648,6 +1657,9 @@ class StingrayTimeseries(StingrayObject):
         error_operation : function
             The function used for error propagation. Defaults to the sum of squares.
 
+        inplace : bool
+            If True, overwrite the current time series. Otherwise, return a new one.
+
         Returns
         -------
         ts_new : StingrayTimeseries object
@@ -1664,14 +1676,15 @@ class StingrayTimeseries(StingrayObject):
                 "common GTIs will be discarded."
             )
             common_gti = cross_two_gtis(self.gti, other.gti)
-            masked_self = self.apply_gtis(common_gti)
-            masked_other = other.apply_gtis(common_gti)
+            masked_self = self.apply_gtis(common_gti, inplace=inplace)
+            masked_other = other.apply_gtis(common_gti, inplace=False)
             return masked_self._operation_with_other_obj(
                 masked_other,
                 operation,
                 operated_attrs=operated_attrs,
                 error_attrs=error_attrs,
                 error_operation=error_operation,
+                inplace=inplace,
             )
 
         return super()._operation_with_other_obj(
@@ -1680,6 +1693,7 @@ class StingrayTimeseries(StingrayObject):
             operated_attrs=operated_attrs,
             error_attrs=error_attrs,
             error_operation=error_operation,
+            inplace=inplace,
         )
 
     def __add__(self, other):
@@ -1948,8 +1962,9 @@ class StingrayTimeseries(StingrayObject):
             and not isinstance(others, StingrayObject)
         ):
             others = [others]
-        else:
-            others = others
+
+        def _is_empty(obj):
+            return getattr(obj, "time", None) is None or np.size(obj.time) == 0
 
         # First of all, check if there are empty objects
         for obj in others:
@@ -1957,12 +1972,18 @@ class StingrayTimeseries(StingrayObject):
                 raise TypeError(
                     f"{type(self)} objects can only be merged with other {type(self)} objects."
                 )
-            if getattr(obj, "time", None) is None or np.size(obj.time) == 0:
+            if _is_empty(obj):
                 warnings.warn("One of the time series you are joining is empty.")
-                others.remove(obj)
+
+        others = [obj for obj in others if not _is_empty(obj)]
 
         if len(others) == 0:
             return copy.deepcopy(self)
+
+        if _is_empty(self):
+            return others[0]._join_timeseries(
+                others[1:], strategy=strategy, ignore_meta=ignore_meta
+            )
 
         for i, other in enumerate(others):
             # Tolerance for MJDREF:1 microsecond
@@ -2011,7 +2032,8 @@ class StingrayTimeseries(StingrayObject):
                 [obj.array_attrs() + obj.internal_array_attrs() for obj in objs]
             )
 
-        for attr in _get_all_array_attrs(all_objs):
+        # The mask is calculated from the GTIs when it is needed
+        for attr in _get_all_array_attrs(all_objs) - {"_mask"}:
             # if it's here, it means that it's an array attr in at least one object.
             # So, everywhere it's None, it needs to be set to 0s of the same length as time
             new_attr_values = []

@@ -903,20 +903,17 @@ def _check_separate(gti0, gti1):
     if (gti0_end[-1] <= gti1_start[0]) or (gti1_end[-1] <= gti0_start[0]):
         return True
 
-    for g in gti1.flatten():
-        for g0, g1 in zip(gti0[:, 0], gti0[:, 1]):
-            if (g <= g1) and (g >= g0):
-                return False
-    for g in gti0.flatten():
-        for g0, g1 in zip(gti1[:, 0], gti1[:, 1]):
-            if (g <= g1) and (g >= g0):
+    # Intervals that only touch do not overlap
+    for start0, end0 in zip(gti0_start, gti0_end):
+        for start1, end1 in zip(gti1_start, gti1_end):
+            if (start0 < end1) and (start1 < end0):
                 return False
     return True
 
 
 def check_separate(gti0, gti1):
     """
-    Check if two GTIs do not overlap.
+    Check if two GTIs do not overlap. GTIs that only touch each other do not overlap.
 
     Parameters
     ----------
