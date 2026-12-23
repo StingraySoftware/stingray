@@ -1618,7 +1618,13 @@ class StingrayTimeseries(StingrayObject):
         return ts
 
     def _operation_with_other_obj(
-        self, other, operation, operated_attrs=None, error_attrs=None, error_operation=None
+        self,
+        other,
+        operation,
+        operated_attrs=None,
+        error_attrs=None,
+        error_operation=None,
+        inplace=False,
     ):
         """
         Helper method to codify an operation of one time series with another (e.g. add, subtract).
@@ -1648,6 +1654,9 @@ class StingrayTimeseries(StingrayObject):
         error_operation : function
             The function used for error propagation. Defaults to the sum of squares.
 
+        inplace : bool
+            If True, overwrite the current time series. Otherwise, return a new one.
+
         Returns
         -------
         ts_new : StingrayTimeseries object
@@ -1672,6 +1681,7 @@ class StingrayTimeseries(StingrayObject):
                 operated_attrs=operated_attrs,
                 error_attrs=error_attrs,
                 error_operation=error_operation,
+                inplace=inplace,
             )
 
         return super()._operation_with_other_obj(
@@ -1680,6 +1690,7 @@ class StingrayTimeseries(StingrayObject):
             operated_attrs=operated_attrs,
             error_attrs=error_attrs,
             error_operation=error_operation,
+            inplace=inplace,
         )
 
     def __add__(self, other):

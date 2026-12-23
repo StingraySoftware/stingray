@@ -609,7 +609,15 @@ class Lightcurve(StingrayTimeseries):
         err = self._gaussian_counts_err()
         return None if err is None else err**2
 
-    def _operation_with_other_obj(self, other, operation):
+    def _operation_with_other_obj(
+        self,
+        other,
+        operation,
+        operated_attrs=None,
+        error_attrs=None,
+        error_operation=None,
+        inplace=False,
+    ):
         """
         Helper method to codify an operation of one light curve with another (e.g., add, subtract, ...).
         Takes into account the GTIs correctly, and returns a new :class:`Lightcurve` object.
@@ -623,11 +631,27 @@ class Lightcurve(StingrayTimeseries):
             An operation between the :class:`Lightcurve` object calling this method, and ``other``,
             operating on the ``counts`` attribute in each :class:`Lightcurve` object
 
+        Other parameters
+        ----------------
+        operated_attrs, error_attrs, error_operation : None
+            Not supported: only the counts are operated on, and their errors depend on
+            ``err_dist``.
+
+        inplace : bool
+            If True, overwrite the data of the current light curve, keeping information such as
+            the mission and the instrument. Otherwise, return a new one.
+
         Returns
         -------
         lc_new : Lightcurve object
             The new light curve calculated in ``operation``
         """
+        # ``add`` and ``sub`` pass ``sqsum`` by default
+        if not (operated_attrs is error_attrs is None and error_operation in (None, utils.sqsum)):
+            raise ValueError(
+                "operated_attrs, error_attrs and error_operation are not supported by Lightcurve."
+            )
+
         if self.mjdref != other.mjdref:
             warnings.warn("MJDref is different in the two light curves")
             other = other.change_mjdref(self.mjdref)
@@ -690,7 +714,17 @@ class Lightcurve(StingrayTimeseries):
             err_dist=err_dist,
         )
 
-        return lc_new
+        if not inplace:
+            return lc_new
+
+        # Arrays that are not operated on (e.g. the background) are discarded, as in ``lc_new``
+        for attr in self.array_attrs():
+            setattr(self, attr, None)
+        # The new arrays might have a different length
+        self.time = None
+        for attr in ["time", "counts", "counts_err", "gti", "dt", "err_dist"]:
+            setattr(self, attr, getattr(lc_new, attr))
+        return self
 
     def __add__(self, other):
         """

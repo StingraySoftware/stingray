@@ -712,6 +712,41 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts, expected_counts)
         assert lc1.mjdref == lc.mjdref
 
+    @pytest.mark.filterwarnings("ignore:The good time intervals:UserWarning")
+    @pytest.mark.parametrize(
+        "operation, inplace_operation, method",
+        [(operator.add, operator.iadd, "add"), (operator.sub, operator.isub, "sub")],
+    )
+    @pytest.mark.parametrize("err_dist", ["poisson", "gauss"])
+    def test_inplace_operations(self, operation, inplace_operation, method, err_dist):
+        """``lc1 += lc2`` and ``lc1.add(lc2)`` give the same data, errors and statistics as
+        ``lc1 + lc2``, also if the GTIs differ. The in-place version modifies ``lc1`` itself."""
+        err = None if err_dist == "poisson" else self.counts / 5
+        lc1 = Lightcurve(self.times, self.counts, bg_counts=self.bg_counts, mission="nustar")
+        lc2 = Lightcurve(self.times, self.counts + 1, err=err, err_dist=err_dist, gti=[[0.5, 3.5]])
+
+        expected = operation(lc1, lc2)
+        from_method = getattr(lc1, method)(lc2)
+        assert from_method is not lc1
+
+        in_place = inplace_operation(lc1, lc2)
+        assert in_place is lc1
+        assert lc1.mission == "nustar"
+
+        for lc in (from_method, in_place):
+            assert lc.err_dist == expected.err_dist
+            assert lc.bg_counts is None
+            for attr in ["time", "counts", "counts_err", "countrate", "countrate_err", "gti"]:
+                assert np.allclose(getattr(lc, attr), getattr(expected, attr))
+
+    def test_add_with_unsupported_options(self):
+        """The options of ``add`` that make no sense for light curves are not silently ignored."""
+        lc = Lightcurve(self.times, self.counts)
+        with pytest.raises(ValueError, match="not supported by Lightcurve"):
+            lc.add(lc, operated_attrs=["counts"])
+        with pytest.raises(ValueError, match="not supported by Lightcurve"):
+            lc.add(lc, error_operation=np.add)
+
     def test_negation(self):
         """Adding the negative of a light curve is the same as subtracting it."""
         lc = Lightcurve(self.times, self.counts)
