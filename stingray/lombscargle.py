@@ -616,9 +616,7 @@ class LombScargleCrossspectrum(Crossspectrum):
         """
         import scipy.stats
 
-        nphots = (
-            self.nphots if hasattr(self, "nphots") else np.sqrt(np.abs(self.nphots1 * self.nphots2))
-        )
+        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
         p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
 
         rms = np.sum(powers) / nphots
