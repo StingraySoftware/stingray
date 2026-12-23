@@ -324,3 +324,17 @@ class TestMultitaper(object):
         assert np.allclose(mtp.freq, mtp_ls.freq)
         assert np.allclose(mtp.freq, ps.freq)
         assert mtp.power.shape == ps.power.shape
+
+
+class TestMultitaperNoiseLevel:
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(20261223)
+        cls.lc = Lightcurve(np.arange(1024) * 0.1, rng.poisson(100, 1024), dt=0.1, skip_checks=True)
+
+    @pytest.mark.parametrize("kwargs", [{}, {"adaptive": True}, {"lombscargle": True}])
+    def test_white_noise_level_agrees_with_powerspectrum(self, kwargs):
+        """Pure Poisson noise has a Leahy level of 2, the same as in ``Powerspectrum``."""
+        level = np.mean(Multitaper(self.lc, norm="leahy", jackknife=False, **kwargs).power)
+        assert np.isclose(level, 2, rtol=0.1)
+        assert np.isclose(level, np.mean(Powerspectrum(self.lc, norm="leahy").power), rtol=0.03)

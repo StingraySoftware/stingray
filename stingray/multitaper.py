@@ -256,14 +256,14 @@ class Multitaper(Powerspectrum):
                 lc, NW=NW, low_bias=low_bias
             )
 
-            self.unnorm_power = self.multitaper_norm_power * lc.n * 2
+            self.unnorm_power = self.multitaper_norm_power * lc.n
 
         else:
             self.freq, self.multitaper_norm_power = self._fourier_multitaper(
                 lc, NW=NW, adaptive=adaptive, jackknife=jackknife, low_bias=low_bias
             )
 
-            self.unnorm_power = self.multitaper_norm_power * lc.n / lc.dt
+            self.unnorm_power = self.multitaper_norm_power * lc.n / (2 * lc.dt)
 
         self.power = self._normalize_multitaper(self.unnorm_power)
 
