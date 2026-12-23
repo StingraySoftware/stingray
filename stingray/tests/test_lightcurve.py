@@ -645,6 +645,13 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts, operation(self.counts, self.counts))
         assert np.allclose(lc.counts_err**2, np.sum(variances, axis=0))
 
+    def test_operation_with_invalid_err_dist(self):
+        """Light curves whose ``err_dist`` is not a known one cannot be combined."""
+        lc = Lightcurve(self.times, self.counts)
+        lc.err_dist = "joke"
+        with pytest.raises(StingrayError, match="Statistics not recognized"):
+            lc + lc
+
     def test_operation_with_unknown_errors(self):
         """If the error bars of one light curve are unknown, so are those of the result."""
         lc1 = Lightcurve(self.times, self.counts)
