@@ -1905,7 +1905,7 @@ class Lightcurve(StingrayTimeseries):
 
     @classmethod
     def read(
-        cls, filename, fmt=None, format_=None, err_dist="gauss", skip_checks=False, **fits_kwargs
+        cls, filename, fmt=None, format_=None, err_dist=None, skip_checks=False, **fits_kwargs
     ):
         """
         Read a :class:`Lightcurve` object from file.
@@ -1937,11 +1937,10 @@ class Lightcurve(StingrayTimeseries):
         Other parameters
         ----------------
 
-        err_dist: str, default='gauss'
-            Default error distribution if not specified in the file (e.g., for
-            ASCII files). The default is 'gauss' just because it is likely
-            that people using ASCII light curves will want to specify Gaussian
-            error bars, if any.
+        err_dist: str, default None
+            Error distribution to use if it is not specified in the file (e.g., for
+            ASCII files). If None, it is ``"gauss"`` if the file contains error bars, and
+            for 'hea' files. Otherwise, it is the default of :class:`Lightcurve`.
         skip_checks : bool
             See :class:`Lightcurve` documentation
         **fits_kwargs : additional keyword arguments
@@ -1955,10 +1954,16 @@ class Lightcurve(StingrayTimeseries):
 
         if fmt is not None and fmt.lower() in ("hea", "ogip"):
             data = lcurve_from_fits(filename, **fits_kwargs)
-            data.update({"err_dist": err_dist, "skip_checks": skip_checks})
+            data.update({"err_dist": err_dist or "gauss", "skip_checks": skip_checks})
             return Lightcurve(**data)
 
-        return super().read(filename=filename, fmt=fmt)
+        if fmt is not None and fmt.lower() == "pickle":
+            return super().read(filename=filename, fmt=fmt)
+
+        ts = cls._read_astropy_table(filename, fmt)
+        if err_dist is None and ("counts_err" in ts.colnames or "countrate_err" in ts.colnames):
+            err_dist = "gauss"
+        return cls.from_astropy_table(ts, err_dist=err_dist)
 
     def apply_gtis(self, inplace=True):
         """

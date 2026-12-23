@@ -30,6 +30,11 @@ Which ``err_dist`` should I use?
 If you do not specify ``err_dist``, it is ``"poisson"`` when the light curve contains
 counts (the default), and ``"none"`` when it contains count rates (``input_counts=False``).
 
+:meth:`Lightcurve.read <stingray.Lightcurve.read>` uses the ``err_dist`` saved in the file,
+if there is one. Files written by Stingray usually have it, plain text files do not. In this
+case, the light curve will be ``"gauss"`` if the file contains error bars. If they are photon
+counts, use ``Lightcurve.read(filename, fmt="ascii.csv", err_dist="poisson")``.
+
 .. warning::
 
    Use ``"poisson"`` only if ``counts`` contains the number of photons *detected* in each

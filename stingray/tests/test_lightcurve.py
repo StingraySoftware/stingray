@@ -1432,6 +1432,37 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts, self.counts)
         os.remove("ascii_lc.ecsv")
 
+    @pytest.mark.parametrize(
+        "columns, kwargs, expected",
+        [
+            (["counts", "counts_err"], {}, "gauss"),
+            (["countrate", "countrate_err"], {}, "gauss"),
+            (["counts"], {}, "poisson"),
+            (["countrate"], {}, "none"),
+            (["counts", "counts_err"], {"err_dist": "poisson"}, "poisson"),
+            (["counts", "counts_err"], {"err_dist": "none"}, "none"),
+        ],
+    )
+    def test_read_err_dist(self, tmp_path, columns, kwargs, expected):
+        """If the file does not specify ``err_dist``, ``read`` uses the value given by the user.
+        By default, it is "gauss" if there are error bars."""
+        table = Table({"time": np.arange(5.0)})
+        for col in columns:
+            table[col] = np.full(5, 0.5 if "err" in col else 3.0)
+        table.write(tmp_path / "lc.csv", format="ascii.csv")
+        lc = Lightcurve.read(tmp_path / "lc.csv", fmt="ascii.csv", **kwargs)
+        assert lc.err_dist == expected
+        if len(columns) == 2:
+            assert np.allclose(getattr(lc, columns[1]), 0.5)
+
+    @pytest.mark.skipif("not _HAS_YAML")
+    def test_read_err_dist_from_file(self, tmp_path):
+        """The value of ``err_dist`` saved in the file is used, whatever the user says."""
+        table = Table({"time": self.times, "counts": self.counts}, meta={"err_dist": "poisson"})
+        table.write(tmp_path / "lc.ecsv", format="ascii.ecsv")
+        new = Lightcurve.read(tmp_path / "lc.ecsv", fmt="ascii.ecsv", err_dist="gauss")
+        assert new.err_dist == "poisson"
+
     def test_io_with_fits(self):
         lc = Lightcurve(self.times, self.counts)
         with pytest.warns(UserWarning, match=".* output does not serialize the metadata"):

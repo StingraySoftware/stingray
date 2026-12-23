@@ -659,9 +659,7 @@ class StingrayObject(object):
             The object reconstructed from file
         """
 
-        if fmt is None:
-            pass
-        elif fmt.lower() == "pickle":
+        if fmt is not None and fmt.lower() == "pickle":
             warnings.warn(
                 "Loading a pickle file can run arbitrary code. "
                 "Only read pickle files that you produced yourself with Stingray.",
@@ -670,10 +668,16 @@ class StingrayObject(object):
             )
             with open(filename, "rb") as fobj:
                 return pickle.load(fobj)
-        elif fmt.lower() == "ascii":
-            fmt = "ascii.ecsv"
 
+        return cls.from_astropy_table(cls._read_astropy_table(filename, fmt))
+
+    @staticmethod
+    def _read_astropy_table(filename: str, fmt: str = None) -> Table:
+        """Read a table from file, with lower-case column names and complex values restored."""
         from astropy.table import Table
+
+        if fmt is not None and fmt.lower() == "ascii":
+            fmt = "ascii.ecsv"
 
         ts = from_portable_table(convert_table_attrs_to_lowercase(Table.read(filename, format=fmt)))
 
@@ -706,7 +710,7 @@ class StingrayObject(object):
 
                 ts.remove_column(col)
 
-        return cls.from_astropy_table(ts)
+        return ts
 
     def write(self, filename: str, fmt: str = None) -> None:
         """Generic writer for :class`StingrayObject`
