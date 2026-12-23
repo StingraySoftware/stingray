@@ -730,7 +730,7 @@ class Crossspectrum(StingrayObject):
                 variance = self.variance
             nph = self.nphots
         else:
-            nph = np.sqrt(self.nphots1 * self.nphots2)
+            nph = np.sqrt(np.abs(self.nphots1 * self.nphots2))
             mean1 = self.nphots1 / self.n
             mean2 = self.nphots2 / self.n
             mean = nph / self.n
@@ -808,7 +808,7 @@ class Crossspectrum(StingrayObject):
             'none' normalization, imaginary part is returned as well.
         """
 
-        nph = np.sqrt(self.nphots1 * self.nphots2)
+        nph = np.sqrt(np.abs(self.nphots1 * self.nphots2))
         mean = nph / self.n
         variance = None
         if self.err_dist != "poisson":
@@ -1835,10 +1835,6 @@ class Crossspectrum(StingrayObject):
                 "Defaulting to sqrt(2 / M) in Leahy norm, rescaled to the appropriate norm."
             )
 
-        Nph = np.sqrt(self.nphots1 * self.nphots2)
-
-        assert self.nph == Nph
-
         default_err = np.sqrt(2 / self.m) * np.sqrt(P1noise * P2noise) / 2
         if isinstance(default_err, Iterable):
             default_err = np.array(default_err)[bad]
@@ -1851,7 +1847,13 @@ class Crossspectrum(StingrayObject):
         self.unnorm_power_err = power_err
 
         self.power_err = normalize_periodograms(
-            power_err, self.dt, self.n, self.mean, n_ph=Nph, variance=self.variance, norm=self.norm
+            power_err,
+            self.dt,
+            self.n,
+            self.mean,
+            n_ph=self.nph,
+            variance=self.variance,
+            norm=self.norm,
         )
 
         self.pds1.power_err = self.pds1.power / np.sqrt(self.pds1.m)

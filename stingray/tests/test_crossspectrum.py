@@ -2475,3 +2475,27 @@ def test_gaussian_noise_level(from_list, is_gauss, use_common_mean):
     for method in ("phase_lag", "raw_coherence", "intrinsic_coherence"):
         for value, expected in zip(getattr(gauss, method)(), getattr(poisson, method)()):
             assert np.allclose(value, expected, equal_nan=True)
+
+
+@pytest.mark.filterwarnings("ignore:Some error bars in the Averaged:UserWarning")
+@pytest.mark.parametrize("use_common_mean", [True, False])
+@pytest.mark.parametrize("norm", ["leahy", "frac"])
+def test_negative_mean_flux(norm, use_common_mean):
+    """If we flip the sign of one light curve, so that its mean is negative, the cross spectrum
+    changes sign and nothing else, also after a change of normalization."""
+    rng = np.random.default_rng(76)
+    time = np.arange(1024) + 0.5
+    lc1, lc2 = [
+        Lightcurve(time, rng.normal(10, 1, 1024), err=np.ones(1024), err_dist="gauss", dt=1)
+        for _ in range(2)
+    ]
+    positive, negative = [
+        AveragedCrossspectrum(
+            lc, lc2, segment_size=64, norm=norm, use_common_mean=use_common_mean, silent=True
+        )
+        for lc in (lc1, -lc1)
+    ]
+    assert np.allclose(negative.power, -positive.power)
+    assert np.allclose(negative.power_err, positive.power_err)
+    assert np.allclose(negative.to_norm("abs").power, -positive.to_norm("abs").power)
+    assert np.allclose(negative.to_norm("frac").power, -positive.to_norm("frac").power)

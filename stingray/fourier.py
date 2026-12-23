@@ -3102,7 +3102,7 @@ def _avg_cs_from_ft_iterables_quick(ft_iterable1, ft_iterable2, dt, norm="frac")
     # Calculate the mean number of photons per chunk
     n_ph1 = sum_of_photons1 / n_ave
     n_ph2 = sum_of_photons2 / n_ave
-    n_ph = np.sqrt(n_ph1 * n_ph2)
+    n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
     # Calculate the mean number of photons per bin
     common_mean1 = n_ph1 / n_bin
     common_mean2 = n_ph2 / n_bin
@@ -3337,7 +3337,8 @@ def _avg_cs_from_ft_iterables(
         # returned the uncertainties
         ft1, n_ph1, n_bin, variance1 = ft_segment1
         ft2, n_ph2, _, variance2 = ft_segment2
-        n_ph = np.sqrt(n_ph1 * n_ph2)
+        # The mean flux can be negative, e.g. if the background was subtracted
+        n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
 
         # If only one flux iterable defines the variance, the other channel is Poisson,
         # and its variance per bin is the mean number of counts per bin.
@@ -3447,7 +3448,7 @@ def _avg_cs_from_ft_iterables(
     # Calculate the mean number of photons per chunk
     n_ph1 = sum_of_photons1 / n_ave
     n_ph2 = sum_of_photons2 / n_ave
-    n_ph = np.sqrt(n_ph1 * n_ph2)
+    n_ph = np.sqrt(np.abs(n_ph1 * n_ph2))
 
     # Calculate the common mean number of photons per bin
     common_mean1 = n_ph1 / n_bin

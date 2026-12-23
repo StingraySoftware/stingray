@@ -560,7 +560,9 @@ class LombScargleCrossspectrum(Crossspectrum):
         if isinstance(self.m, Iterable):
             M_freq = self.m[good]
 
-        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
+        nphots = (
+            self.nphots if hasattr(self, "nphots") else np.sqrt(np.abs(self.nphots1 * self.nphots2))
+        )
 
         if poisson_noise_level is None:
             poisson_noise_unnorm = _unnormalized_noise_level(nphots, self.n, self.variance)
@@ -614,7 +616,9 @@ class LombScargleCrossspectrum(Crossspectrum):
         """
         import scipy.stats
 
-        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
+        nphots = (
+            self.nphots if hasattr(self, "nphots") else np.sqrt(np.abs(self.nphots1 * self.nphots2))
+        )
         p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
 
         rms = np.sum(powers) / nphots
