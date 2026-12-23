@@ -386,6 +386,12 @@ class TestLightcurve(object):
             lc = Lightcurve(times, counts, err_dist="gauss")
             assert np.any([warn_str in str(wi.message) for wi in w])
 
+    def test_slice_keeps_count_rate_errors(self):
+        """The error bars of a light curve created from count rates are not lost by slicing."""
+        rate, err = np.full(6, 5.0), np.arange(1, 7) / 10
+        lc = Lightcurve(np.arange(6) * 2, rate, err=err, dt=2, input_counts=False, err_dist="gauss")
+        assert np.allclose(lc[1:4].counts_err, err[1:4] * 2)
+
     def test_dummy_err_dist_fail(self):
         """
         Check if inputting an irregularly spaced time iterable throws out

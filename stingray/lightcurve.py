@@ -883,18 +883,25 @@ class Lightcurve(StingrayTimeseries):
                     new_gti = cross_two_gtis(new_gti, new_gt1)
                 new_gti = cross_two_gtis(self.gti, new_gti)
 
-            lc = Lightcurve(
+            new_err = None
+            # The default Poisson errors are only calculated when needed.
+            if (
+                self.err_dist.lower() != "poisson"
+                or self._counts_err is not None
+                or self._countrate_err is not None
+            ):
+                new_err = self.counts_err[start:stop:step]
+
+            return Lightcurve(
                 new_time,
                 new_counts,
+                err=new_err,
                 mjdref=self.mjdref,
                 gti=new_gti,
                 dt=new_dt,
                 skip_checks=True,
                 err_dist=self.err_dist,
             )
-            if self._counts_err is not None:
-                lc._counts_err = self._counts_err[start:stop:step]
-            return lc
         else:
             raise IndexError("The index must be either an integer or a slice object!")
 

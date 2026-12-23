@@ -1,0 +1,1 @@
+Slicing a light curve created from count rates (``input_counts=False``) does not set its error bars to zero anymore.
