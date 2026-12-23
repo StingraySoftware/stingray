@@ -403,6 +403,25 @@ def test_rms_errors_match_scatter(two_detectors, variability):
     assert np.isclose(np.median(rms_err), np.std(rms), rtol=0.15)
 
 
+@pytest.mark.parametrize("two_detectors", [False, True])
+def test_lag_errors_ignore_data_outside_segments(two_detectors):
+    """The lags and their errors only depend on the photons in the segments that are analyzed, not
+    on those in the last part of the good time interval, too short for another segment."""
+    rng = np.random.default_rng(20261223)
+    times = np.sort(rng.uniform(0, 60, 12000))
+    times = times[rng.uniform(size=times.size) < 0.5 + 0.3 * np.sin(2 * np.pi * times)]
+    events = EventList(times, energy=rng.uniform(3, 9, times.size), gti=[[0, 60]])
+    in_segments = EventList(times, energy=events.energy, gti=[[0, 32]]).apply_mask(times < 32)
+
+    kwargs = dict(freq_interval=[0.1, 2], energy_spec=[3, 6, 9], bin_time=0.1, segment_size=32)
+    spec, expected = [
+        LagSpectrum(ev, events2=copy.deepcopy(ev) if two_detectors else None, **kwargs)
+        for ev in (events, in_segments)
+    ]
+    assert np.allclose(spec.spectrum, expected.spectrum)
+    assert np.allclose(spec.spectrum_error, expected.spectrum_error)
+
+
 @pytest.mark.parametrize("ref_band", [None, [3, 4], [[3, 5], [7, 9]]])
 def test_shared_photons_do_not_bias_lag_and_covariance(ref_band):
     """The lags and the covariance are correct when some or all photons of the subject bands are

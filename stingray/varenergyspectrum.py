@@ -466,12 +466,6 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         """
         return get_average_ctrate(band.time, self.gti, self.segment_size, counts=band.variance)
 
-    def _get_noise_counts(self, band, n_segments):
-        """Same as ``_get_noise_rate``, but in counts per segment."""
-        if band.counts is None:
-            return band.time.size / n_segments
-        return self._get_noise_rate(band) * self.segment_size
-
     def _average_pds(self, band, norm):
         """Averaged periodogram in one energy band."""
         return avg_pds_from_timeseries(
@@ -1154,10 +1148,9 @@ class LagSpectrum(VarEnergySpectrum):
         # Calculate the PDS in the reference band. Needed to calculate errors.
         results = self._average_pds(ref_band, norm="none")
 
-        # Nph per interval, so on average it's the total number of events divided by
-        # the number of intervals
+        # Nph per interval, only from the data in the intervals that are analyzed
         ref_power_noise = poisson_level(
-            norm="none", n_ph=self._get_noise_counts(ref_band, results.meta["m"])
+            norm="none", n_ph=self._get_noise_rate(ref_band) * self.segment_size
         )
         freq = results["freq"]
         ref_power = results["power"]
@@ -1182,10 +1175,9 @@ class LagSpectrum(VarEnergySpectrum):
             if results_cross is None or results_ps is None:
                 continue
 
-            # Nph per interval, so on average it's the total number of events divided by
-            # the number of intervals
+            # Nph per interval, only from the data in the intervals that are analyzed
             sub_power_noise = poisson_level(
-                norm="none", n_ph=self._get_noise_counts(sub_band, results_ps.meta["m"])
+                norm="none", n_ph=self._get_noise_rate(sub_band) * self.segment_size
             )
 
             cross = results_cross["power"]
