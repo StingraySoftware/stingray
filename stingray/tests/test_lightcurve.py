@@ -926,33 +926,52 @@ class TestLightcurve(object):
         assert len(lc.counts) == len(lc.time) == 6
         assert np.allclose(lc.counts, np.array([2, 4, 5, 6, 4, 4]))
 
+    @pytest.mark.parametrize(
+        "err_dists", [("poisson", "poisson"), ("gauss", "gauss"), ("poisson", "gauss")]
+    )
+    def test_join_overlapping_errors(self, err_dists):
+        """Where light curves overlap, the average of the counts is not Poisson, and its variance
+        is a quarter of the summed variances. Elsewhere, each bin keeps its own variance."""
+        lcs, variances = [], []
+        for times, counts, err_dist in zip([[1, 2, 3], [2, 3, 4]], [100.0, 36.0], err_dists):
+            err = None if err_dist == "poisson" else np.full(3, 5.0)
+            variances.append(counts if err_dist == "poisson" else 25.0)
+            lcs.append(Lightcurve(times, np.full(3, counts), err=err, err_dist=err_dist, dt=1))
+
+        with pytest.warns(UserWarning, match="overlapping time ranges"):
+            lc = lcs[0].join(lcs[1])
+
+        average = sum(variances) / 4
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, [100, 68, 68, 36])
+        assert np.allclose(lc.counts_err**2, [variances[0], average, average, variances[1]])
+
     def test_join_different_err_dist_disjoint_times(self):
-        _times = [5, 6, 7, 8]
-        _counts = [2, 2, 2, 2]
+        """A Poisson and a Gaussian light curve join into a Gaussian one. The variance is the
+        number of counts in the Poisson bins, and the squared error bar in the others."""
+        lc1 = Lightcurve(self.times, self.counts, dt=1)
+        lc2 = Lightcurve(self.times + 4, self.counts, err=self.counts / 5, dt=1, err_dist="gauss")
 
-        lc1 = Lightcurve(self.times, self.counts, err_dist="poisson")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(_times, _counts, err_dist="gauss")
+        lc = lc1.join(lc2)
 
-        lc3 = lc1.join(lc2)
-
-        assert np.allclose(lc3.counts_err[: len(self.times)], lc1.counts_err)
-        assert np.allclose(lc3.counts_err[len(self.times) :], np.zeros_like(lc2.counts))
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts_err**2, np.append(self.counts, (self.counts / 5) ** 2))
 
     def test_join_different_err_dist_overlapping_times(self):
+        """The errors are set to zero if those of one of the light curves are unknown."""
         _times = [3, 4, 5, 6]
         _counts = [4, 4, 4, 4]
 
         lc1 = Lightcurve(self.times, self.counts, err_dist="poisson")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(_times, _counts, err_dist="gauss")
+            lc2 = Lightcurve(_times, _counts, err_dist="none")
 
         with pytest.warns(UserWarning) as record:
             lc3 = lc1.join(lc2)
-            assert np.any(["We are setting the errors to zero." in str(r.message) for r in record])
+            assert np.any(["We are setting the errors to zero" in str(r.message) for r in record])
         assert np.allclose(lc3.counts_err, np.zeros_like(lc3.time))
+        assert lc3.err_dist == "none"
 
     def test_truncate_by_index(self):
         lc = Lightcurve(

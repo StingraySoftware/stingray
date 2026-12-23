@@ -609,6 +609,44 @@ class Lightcurve(StingrayTimeseries):
         err = self._gaussian_counts_err()
         return None if err is None else err**2
 
+    def _errors_to_combine(self, other, keep_poisson):
+        """Errors of two light curves that are being combined, and statistics of the result.
+
+        Parameters
+        ----------
+        other : :class:`Lightcurve` object
+            The other light curve
+        keep_poisson : bool
+            Whether the combination of two Poisson light curves is still Poisson
+
+        Returns
+        -------
+        err_dist : str
+            The statistics of the combined light curve
+        err_self, err_other : numpy.ndarray
+            The error bars of the two light curves. They are all zero if ``err_dist`` is
+            different in the two light curves, and the errors of one of them are unknown.
+        """
+        err_dist = self.err_dist.lower()
+        other_err_dist = other.err_dist.lower()
+        if err_dist not in valid_statistics or other_err_dist not in valid_statistics:
+            raise StingrayError(
+                "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
+            )
+
+        if err_dist == other_err_dist and (err_dist != "poisson" or keep_poisson):
+            return err_dist, self.counts_err, other.counts_err
+
+        variances = [lc._variance_per_bin() for lc in (self, other)]
+        if any(variance is None for variance in variances):
+            simon(
+                "Lightcurves have different statistics, and one has no error bars! "
+                "We are setting the errors to zero to avoid complications."
+            )
+            return "none", np.zeros(np.shape(self.counts)), np.zeros(np.shape(other.counts))
+
+        return "gauss", np.sqrt(variances[0]), np.sqrt(variances[1])
+
     def _operation_with_other_obj(
         self,
         other,
@@ -678,30 +716,11 @@ class Lightcurve(StingrayTimeseries):
         new_time = self.time[mask_self]
         new_counts = operation(self.counts[mask_self], other.counts[mask_other])
 
-        err_dist = self.err_dist.lower()
-        other_err_dist = other.err_dist.lower()
-        if err_dist not in valid_statistics or other_err_dist not in valid_statistics:
-            raise StingrayError(
-                "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
-            )
-
         # Only the sum of Poisson light curves is still Poisson
-        if err_dist == other_err_dist and (err_dist != "poisson" or operation is np.add):
-            new_counts_err = np.sqrt(
-                np.add(self.counts_err[mask_self] ** 2, other.counts_err[mask_other] ** 2)
-            )
-        else:
-            variances = [lc._variance_per_bin() for lc in (self, other)]
-            if any(variance is None for variance in variances):
-                simon(
-                    "Lightcurves have different statistics, and one has no error bars! "
-                    "We are setting the errors to zero to avoid complications."
-                )
-                err_dist = "none"
-                new_counts_err = np.zeros_like(new_counts)
-            else:
-                err_dist = "gauss"
-                new_counts_err = np.sqrt(variances[0][mask_self] + variances[1][mask_other])
+        err_dist, err_self, err_other = self._errors_to_combine(
+            other, keep_poisson=operation is np.add
+        )
+        new_counts_err = utils.sqsum(err_self[mask_self], err_other[mask_other])
 
         lc_new = Lightcurve(
             new_time,
@@ -1201,6 +1220,10 @@ class Lightcurve(StingrayTimeseries):
         will contain the union of the non-overlapping parts of the two individual objects,
         or the average in case of overlapping ``time`` arrays of both :class:`Lightcurve` objects.
 
+        If two Poisson light curves overlap, or one is Poisson and the other Gaussian, the result
+        has ``err_dist="gauss"``. The variance is the number of counts in Poisson bins, the squared
+        error bar in Gaussian ones, and a quarter of the summed variances in averaged bins.
+
         Good Time Intervals are also joined.
 
         Note : Ideally, the ``time`` array of both lightcurves should not overlap.
@@ -1245,11 +1268,13 @@ class Lightcurve(StingrayTimeseries):
             first_lc = other
             second_lc = self
 
-        err_dist = None
-        if self.err_dist.lower() == other.err_dist.lower():
-            err_dist = self.err_dist
+        overlapping = len(np.intersect1d(self.time, other.time)) > 0
+        # The average of Poisson light curves is not Poisson
+        err_dist, first_err, second_err = first_lc._errors_to_combine(
+            second_lc, keep_poisson=not overlapping
+        )
 
-        if len(np.intersect1d(self.time, other.time) > 0):
+        if overlapping:
             utils.simon(
                 "The two light curves have overlapping time ranges. "
                 "In the common time range, the resulting count will "
@@ -1257,20 +1282,6 @@ class Lightcurve(StingrayTimeseries):
                 "curves. If you wish to sum, use `lc_sum = lc1 + "
                 "lc2`."
             )
-            valid_err = False
-
-            if self.err_dist.lower() != other.err_dist.lower():
-                simon("Lightcurves have different statistics!We are setting the errors to zero.")
-
-            elif self.err_dist.lower() in valid_statistics:
-                valid_err = True
-            # More conditions can be implemented for other statistics
-            else:
-                raise StingrayError(
-                    "Statistics not recognized. Please use one of these: {}".format(
-                        valid_statistics
-                    )
-                )
 
             from collections import Counter
 
@@ -1279,32 +1290,27 @@ class Lightcurve(StingrayTimeseries):
 
             for i, time in enumerate(first_lc.time):
                 counts[time] = first_lc.counts[i]
-                counts_err[time] = first_lc.counts_err[i]
+                counts_err[time] = first_err[i]
 
             for i, time in enumerate(second_lc.time):
                 if counts.get(time) is not None:  # Common time
                     counts[time] = (counts[time] + second_lc.counts[i]) / 2
-                    counts_err[time] = np.sqrt(
-                        ((counts_err[time] ** 2) + (second_lc.counts_err[i] ** 2)) / 2
-                    )
+                    counts_err[time] = utils.sqsum(counts_err[time], second_err[i]) / 2
 
                 else:
                     counts[time] = second_lc.counts[i]
-                    counts_err[time] = second_lc.counts_err[i]
+                    counts_err[time] = second_err[i]
 
             new_time = list(counts.keys())
             new_counts = list(counts.values())
-            if valid_err:
-                new_counts_err = list(counts_err.values())
-            else:
-                new_counts_err = np.zeros_like(new_counts)
+            new_counts_err = list(counts_err.values())
 
             del [counts, counts_err]
 
         else:
             new_time = np.concatenate([first_lc.time, second_lc.time])
             new_counts = np.concatenate([first_lc.counts, second_lc.counts])
-            new_counts_err = np.concatenate([first_lc.counts_err, second_lc.counts_err])
+            new_counts_err = np.concatenate([first_err, second_err])
 
         new_time = np.asanyarray(new_time)
         new_counts = np.asanyarray(new_counts)
