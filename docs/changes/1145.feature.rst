@@ -1,0 +1,1 @@
+Light curves with Gaussian error bars do not give a generic warning about Poisson statistics anymore; warnings now appear only when the error bars are missing, or when ``bexvar`` and ``poisson_subtract`` are used on data that are not photon counts.

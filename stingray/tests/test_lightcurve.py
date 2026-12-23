@@ -1,3 +1,4 @@
+import contextlib
 import os
 import importlib
 import copy
@@ -14,7 +15,7 @@ from astropy.table import Table
 import scipy.stats
 
 from stingray import Lightcurve
-from stingray.exceptions import StingrayError
+from stingray.exceptions import StingrayError, StingrayWarning
 from stingray.gti import create_gti_mask
 
 np.random.seed(20150907)
@@ -244,13 +245,15 @@ class TestProperties(object):
     def test_counts_err_after_init_gauss(self):
         dt = 0.2
         # If errors are Gaussian, we set them to 0 by default, so the count rate error should also be 0.
-        lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="no error bars"):
+            lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
         assert np.allclose(lc.counts_err, 0)
 
     def test_countrate_err_after_init_gauss(self):
         dt = 0.2
         # If errors are Gaussian, we set them to 0 by default, so the count rate error should also be 0.
-        lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="no error bars"):
+            lc = Lightcurve(np.arange(10) * dt, np.ones(10) * 10000, dt=dt, err_dist="gauss")
         assert np.allclose(lc.countrate_err, 0, rtol=0.1)
 
     @pytest.mark.parametrize("attr", "time,counts,countrate".split(","))
@@ -372,19 +375,16 @@ class TestLightcurve(object):
         with pytest.warns(UserWarning, match=warn_str):
             _ = Lightcurve(times, counts)
 
-    def test_unrecognize_err_dist_warning(self):
-        """
-        Check if a non-poisson error_dist throws the correct warning.
-        """
-        times = [1, 2, 3, 4, 5]
-        counts = [2, 2, 2, 2, 2]
-
-        warn_str = "poisson err_dist at the moment"
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.filterwarnings("always")
-            lc = Lightcurve(times, counts, err_dist="gauss")
-            assert np.any([warn_str in str(wi.message) for wi in w])
+    def test_gaussian_without_error_bars_warns(self):
+        """With ``err_dist="gauss"``, missing error bars give a warning, because the noise is
+        assumed to be zero. There is no warning if they are explicitly zero."""
+        times, counts = np.arange(5), np.full(5, 2)
+        with pytest.warns(StingrayWarning, match="assuming that the data have no noise"):
+            Lightcurve(times, counts, dt=1, err_dist="gauss")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            lc = Lightcurve(times, counts, err=np.zeros(5), dt=1, err_dist="gauss")
+            lc[1:3]
 
     def test_slice_keeps_count_rate_errors(self):
         """The error bars of a light curve created from count rates are not lost by slicing."""
@@ -2039,6 +2039,15 @@ class TestBexvar(object):
 
         # Compares lower 1 sigma quantile of the estimated scatter of the log(count rate) in dex
         assert np.isclose(scatt_lo_function, scatt_lo_result, rtol=0.1)
+
+    def test_bexvar_warns_if_not_poisson(self):
+        """``bexvar`` always assumes Poisson counts, and warns if the light curve says otherwise.
+        The warning comes before ultranest is needed."""
+        counts = np.array([10, 14, 9, 13, 11, 15, 8, 12])
+        lc = Lightcurve(np.arange(8), counts, err=np.sqrt(counts), dt=1, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="bexvar assumes Poisson"):
+            with contextlib.suppress(ImportError):
+                lc.bexvar()
 
     @pytest.mark.skipif("not _HAS_ULTRANEST")
     def test_bexvar_with_dt_as_array(self):

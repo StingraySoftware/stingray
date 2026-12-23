@@ -106,10 +106,10 @@ class Lightcurve(StingrayTimeseries):
         A list or array of the uncertainties in each bin corresponding to
         the bins defined in ``time`` (note: use ``input_counts=False`` to
         input the count range, i.e. counts/second, otherwise, use
-        counts/bin). If ``None``, we assume the data is Poisson distributed
-        and calculate the error from the average of the lower and upper
-        1-sigma confidence intervals for the Poissonian distribution with
-        mean equal to ``counts``.
+        counts/bin). If ``None`` and ``err_dist`` is ``"poisson"``, we calculate
+        the error from the average of the lower and upper 1-sigma confidence
+        intervals for the Poissonian distribution with mean equal to ``counts``.
+        If ``None`` and ``err_dist`` is not ``"poisson"``, the error bars are zero.
 
     input_counts: bool, optional, default True
         If True, the code assumes that the input data in ``counts``
@@ -126,7 +126,9 @@ class Lightcurve(StingrayTimeseries):
         Statistical distribution used to calculate the
         uncertainties and other statistical values appropriately. If ``"poisson"``,
         the noise level of the spectra is calculated from the counts. If ``"gauss"``,
-        or if ``"none"`` and there are error bars, it is calculated from the error bars.
+        or if ``"none"`` and there are error bars, it is calculated from the error bars. If
+        ``"none"`` and there are no error bars, the noise is assumed to be Poisson, with a
+        warning. See :doc:`/error_bars`.
         Default is ``"poisson"`` if ``input_counts`` is True, and ``"none"`` otherwise.
 
     bg_counts: iterable,``numpy.array`` or ``list`` of floats, optional, default ``None``
@@ -329,10 +331,11 @@ class Lightcurve(StingrayTimeseries):
                 "Statistic not recognized.Please select one of these: ",
                 "{}".format(valid_statistics),
             )
-        elif not err_dist.lower() == "poisson":
+        elif err_dist.lower() == "gauss" and err is None:
             simon(
-                "Beware! Stingray only supports poisson err_dist at the moment in many methods"
-                ", and 'gauss' in a few more. "
+                "The light curve has err_dist='gauss' and no error bars: assuming that the data "
+                "have no noise. Please set the error bars with the err parameter (all zeros, if "
+                "there is really no noise)."
             )
 
         self._time = time
@@ -495,15 +498,22 @@ class Lightcurve(StingrayTimeseries):
         self._counts_err = value
         self._countrate_err = None
 
-    def _gaussian_counts_err(self):
+    def _gaussian_counts_err(self, silent=False):
         """Error bars to be used for the noise level, or None if the noise is Poisson.
 
         Error bars are used if ``err_dist`` is ``"gauss"``, or if it is ``"none"`` and
-        they are not all zero. Otherwise, the noise is assumed to be Poisson.
+        they are not all zero. Otherwise, the noise is assumed to be Poisson. If
+        ``err_dist`` is ``"none"``, this gives a warning, unless ``silent`` is True.
         """
         err_dist = self.err_dist.lower()
         if err_dist == "gauss" or (err_dist == "none" and np.any(self.counts_err)):
             return self.counts_err
+        if err_dist == "none" and not silent:
+            simon(
+                "The light curve has err_dist='none' and no error bars: assuming Poisson noise. "
+                "If this is correct, please use err_dist='poisson'. Otherwise, please use "
+                "err_dist='gauss' and set the error bars."
+            )
         return None
 
     @property
@@ -646,7 +656,7 @@ class Lightcurve(StingrayTimeseries):
         """
         if self.err_dist.lower() == "poisson":
             return np.abs(self.counts)
-        err = self._gaussian_counts_err()
+        err = self._gaussian_counts_err(silent=True)
         return None if err is None else err**2
 
     def _operation_with_other_obj(
@@ -1977,11 +1987,17 @@ class Lightcurve(StingrayTimeseries):
         for each bin. If ``dt`` is float, it calculates the time intervals by assuming
         all intervals to be equal to ``dt``.
 
+        The method assumes that ``counts`` are photon counts with Poisson statistics, and
+        ignores the error bars. If ``err_dist`` is not ``"poisson"``, it gives a warning.
+
         Returns
         -------
         lc_bexvar : iterable, ``numpy.array`` of floats
             An array of posterior samples of Bayesian excess variance (bexvar).
         """
+
+        if self.err_dist.lower() != "poisson":
+            simon("bexvar assumes Poisson counts, and ignores the error bars of the light curve.")
 
         # calculate time intervals for each bin if not provided by user
         # assumes that time intervals in each bin are equal to ``dt``

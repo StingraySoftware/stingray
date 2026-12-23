@@ -267,12 +267,6 @@ class Multitaper(Powerspectrum):
 
         self.power = self._normalize_multitaper(self.unnorm_power)
 
-        if lc.err_dist.lower() != "poisson":
-            simon(
-                "Looks like your lightcurve statistic is not poisson."
-                "The errors in the Powerspectrum will be incorrect."
-            )
-
         self.power_err = self.power / np.sqrt(self.m)
 
     def _fourier_multitaper(self, lc, NW=4, adaptive=False, jackknife=True, low_bias=True):

@@ -3,6 +3,7 @@ import numpy as np
 import copy
 import warnings
 import importlib
+from functools import partial
 import shutil
 import tempfile
 
@@ -11,6 +12,7 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from stingray import Lightcurve
 from stingray.events import EventList
+from stingray.exceptions import StingrayWarning
 from stingray.utils import HAS_NUMBA, HAS_FINUFFT
 from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectrum
 from stingray import LombScarglePowerspectrum, Multitaper, AveragedCrossspectrum
@@ -2022,6 +2024,27 @@ class TestGaussianNoiseLevel:
         pds = GtiCorrPowerspectrum(lc, norm="leahy")
         assert np.isclose(pds.variance, np.mean(lc.counts_err[good] ** 2))
 
+    @pytest.mark.parametrize(
+        "spectrum",
+        [
+            Powerspectrum,
+            LombScarglePowerspectrum,
+            Multitaper,
+            partial(AveragedPowerspectrum, segment_size=16.0, silent=True),
+            lambda lc: AveragedCrossspectrum(lc, lc, segment_size=16.0, silent=True),
+        ],
+    )
+    def test_unknown_noise_is_assumed_to_be_poisson(self, spectrum):
+        """Without error bars, and with ``err_dist="none"``, spectra are the same as those of a
+        Poisson light curve, and a warning says so."""
+        poisson, _ = self.light_curves()
+        unknown = Lightcurve(
+            self.time, self.counts, err_dist="none", dt=self.dt, gti=self.gti, skip_checks=True
+        )
+        with pytest.warns(StingrayWarning, match="assuming Poisson noise"):
+            spec = spectrum(unknown)
+        assert np.allclose(spec.to_norm("leahy").power, spectrum(poisson).to_norm("leahy").power)
+
     def test_rms_of_noiseless_light_curve(self):
         """With null error bars there is no noise to subtract: a sinusoid of amplitude 10%
         has a fractional rms of 0.1 / sqrt(2)."""
@@ -2056,15 +2079,6 @@ class TestGaussianNoiseLevel:
         other = copy.deepcopy(gauss)
         other.err_dist = label
         assert np.allclose(spectrum(other, norm="leahy").power, spectrum(gauss, norm="leahy").power)
-
-    @pytest.mark.parametrize("spectrum", [Powerspectrum, LombScarglePowerspectrum, Multitaper])
-    def test_no_label_and_no_error_bars(self, spectrum):
-        """If ``err_dist`` is "none" and there are no error bars, the noise is assumed Poisson."""
-        poisson, _ = self.light_curves()
-        other = Lightcurve(self.time, self.counts, dt=self.dt, gti=self.gti, err_dist="none")
-        assert np.allclose(
-            spectrum(other, norm="leahy").power, spectrum(poisson, norm="leahy").power
-        )
 
     def test_background_subtraction(self):
         """If we subtract the background from a constant source, the noise level is still 2."""

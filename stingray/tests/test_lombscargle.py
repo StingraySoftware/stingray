@@ -35,12 +35,8 @@ def test_autofrequency():
 class TestLombScargleCrossspectrum:
     def setup_class(self):
         sim = Simulator(0.0001, 50, 100, 1, random_state=42, tstart=0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc1 = sim.simulate(0)
-            lc2 = sim.simulate(0)
+        lc1 = sim.simulate(0)
+        lc2 = sim.simulate(0)
         self.rate1 = lc1.countrate
         self.rate2 = lc2.countrate
         low, high = lc1.time.min(), lc1.time.max()
@@ -155,11 +151,7 @@ class TestLombScargleCrossspectrum:
 
     def test_make_crossspectrum_diff_lc_counts_shape(self):
         sim = Simulator(0.0001, 103, 100, 1, random_state=42, tstart=0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc_ = sim.simulate(0)
+        lc_ = sim.simulate(0)
         lscs = LombScargleCrossspectrum(self.lc1, lc_)
 
     def test_make_crossspectrum_diff_lc_stat(self):
@@ -346,11 +338,7 @@ def test_lag_errors_match_scatter():
 class TestLombScarglePowerspectrum:
     def setup_class(self):
         sim = Simulator(0.0001, 100, 100, 1, random_state=42, tstart=0)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            lc = sim.simulate(0)
+        lc = sim.simulate(0)
         self.rate = lc.countrate
         low, high = lc.time.min(), lc.time.max()
         s1 = lc.counts

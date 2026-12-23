@@ -162,7 +162,7 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
     * ``energy_spec`` gives the edges of the energy bands of the light curves, in order;
     * the reference band is the sum of the light curves whose energies are inside ``ref_band``;
     * the noise of the light curves with ``err_dist="poisson"`` is calculated from their
-      counts, otherwise from their error bars.
+      counts, otherwise from their error bars (see :doc:`/error_bars`).
 
     Parameters
     ----------
@@ -377,7 +377,7 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             self.events2[:] = lcs2
         self.bin_time = first.dt
         self.gti = cross_gtis([lc.gti for lc in lcs1 + lcs2])
-        self._is_poisson = all(lc.err_dist.lower() == "poisson" for lc in lcs1 + lcs2)
+        self._is_poisson = all(lc._gaussian_counts_err() is None for lc in lcs1 + lcs2)
 
     def _create_empty_spectrum(self):
         """Allocate the arrays of the output spectrum.
@@ -438,9 +438,9 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         counts = np.sum([lc.counts for lc in lcs], axis=0)
         # The variance expected from Poisson statistics is the number of counts
+        errors = [lc._gaussian_counts_err(silent=True) for lc in lcs]
         variance = np.sum(
-            [lc.counts if lc.err_dist.lower() == "poisson" else lc.counts_err**2 for lc in lcs],
-            axis=0,
+            [lc.counts if err is None else err**2 for lc, err in zip(lcs, errors)], axis=0
         )
         return _BandData(lcs[0].time, counts, variance)
 
@@ -993,6 +993,8 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
             if self._use_lightcurves:
                 lc = copy.deepcopy(self.events1[i])
                 lc.gti = self.gti
+                if lc._gaussian_counts_err(silent=True) is None:
+                    lc.err_dist = "poisson"
             else:
                 lc = self._construct_lightcurves(eint, exclude=False, only_base=True)
             # The bins outside GTIs are empty: they would look like variability.

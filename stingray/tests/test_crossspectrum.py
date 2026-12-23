@@ -564,18 +564,14 @@ class TestNormalization(object):
         counts1 = np.random.poisson(10000, size=time.shape[0])
         counts1_norm = counts1 / 13.4
         counts1_norm_err = np.std(counts1) / 13.4
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            self.lc1_norm = Lightcurve(
-                time,
-                counts1_norm,
-                gti=[[tstart, self.tseg]],
-                dt=dt,
-                err_dist="gauss",
-                err=np.zeros_like(counts1_norm) + counts1_norm_err,
-            )
+        self.lc1_norm = Lightcurve(
+            time,
+            counts1_norm,
+            gti=[[tstart, self.tseg]],
+            dt=dt,
+            err_dist="gauss",
+            err=np.zeros_like(counts1_norm) + counts1_norm_err,
+        )
         self.lc1 = Lightcurve(time, counts1, gti=[[tstart, self.tseg]], dt=dt)
         self.rate1 = np.mean(counts1) / dt  # mean count rate (counts/sec) of light curve 1
 
@@ -1273,24 +1269,15 @@ class TestAveragedCrossspectrum(object):
     def test_timelag(self):
         dt = 0.1
         simulator = Simulator(dt, 10000, rms=0.2, mean=1000)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            test_lc1 = simulator.simulate(2)
+        test_lc1 = simulator.simulate(2)
         test_lc1.counts -= np.min(test_lc1.counts)
 
-        with pytest.warns(UserWarning):
-            test_lc1 = Lightcurve(test_lc1.time, test_lc1.counts, err_dist=test_lc1.err_dist, dt=dt)
-            # The second light curve is delayed by two bins.
-            # The time lag should be -2 * dt, because this will
-            # become the reference band in AveragedCrossspectrum
-            test_lc2 = Lightcurve(
-                test_lc1.time,
-                np.array(np.roll(test_lc1.counts, 2)),
-                err_dist=test_lc1.err_dist,
-                dt=dt,
-            )
+        kwargs = dict(err=test_lc1.counts_err, err_dist=test_lc1.err_dist, dt=dt)
+        test_lc1 = Lightcurve(test_lc1.time, test_lc1.counts, **kwargs)
+        # The second light curve is delayed by two bins.
+        # The time lag should be -2 * dt, because this will
+        # become the reference band in AveragedCrossspectrum
+        test_lc2 = Lightcurve(test_lc1.time, np.array(np.roll(test_lc1.counts, 2)), **kwargs)
 
         cs = AveragedCrossspectrum(test_lc1, test_lc2, segment_size=5, norm="none")
         time_lag, time_lag_err = cs.time_lag()

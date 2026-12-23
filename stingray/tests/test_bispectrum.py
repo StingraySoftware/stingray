@@ -6,6 +6,7 @@ import pytest
 import matplotlib.pyplot as plt
 
 from stingray import Lightcurve, EventList, StingrayTimeseries
+from stingray.exceptions import StingrayWarning
 from stingray.bispectrum import (
     Bispectrum,
     AveragedBispectrum,
@@ -1012,6 +1013,25 @@ class TestBispectrumPoisson(object):
         bs = AveragedBispectrum(lc, segment_size=64 * 0.02, poisson_subtract=True)
         assert bs.poisson_subtracted is True
         assert AveragedBispectrum(lc, segment_size=64 * 0.02).poisson_subtracted is False
+
+    @pytest.mark.parametrize(
+        "make_bispectrum",
+        [
+            lambda lc, kw: AveragedBispectrum(lc, **kw),
+            lambda lc, kw: AveragedBispectrum.from_lc_iterable([lc], dt=lc.dt, **kw),
+            lambda lc, kw: AveragedCrossBispectrum(lc, lc, lc, channels_overlap=True, **kw),
+            lambda lc, kw: bispectrum_module.crossbispectrum_from_lc_iterable(
+                [lc], [lc], [lc], dt=lc.dt, channels_overlap=True, **kw
+            ),
+        ],
+    )
+    def test_poisson_subtract_warns_if_gaussian(self, make_bispectrum):
+        """The Poisson bias does not exist in light curves with Gaussian noise: subtracting it
+        gives a warning."""
+        c = np.random.RandomState(7).normal(20, 1, 64 * 10)
+        lc = Lightcurve(np.arange(c.size) * 0.5, c, err=np.ones_like(c), dt=0.5, err_dist="gauss")
+        with pytest.warns(StingrayWarning, match="only valid for Poisson"):
+            make_bispectrum(lc, dict(segment_size=32, poisson_subtract=True, silent=True))
 
     def test_empty_flag_default(self):
         assert Bispectrum().poisson_subtracted is False

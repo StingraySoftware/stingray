@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 from astropy.io import fits
 from stingray.events import EventList
+from stingray.exceptions import StingrayWarning
 from stingray.varenergyspectrum import VarEnergySpectrum
 from stingray.varenergyspectrum import ComplexCovarianceSpectrum, CovarianceSpectrum
 from stingray.varenergyspectrum import RmsSpectrum, RmsEnergySpectrum, CountSpectrum
@@ -54,11 +55,7 @@ class TestExcVarEnergySpectrum(object):
         from ..simulator import Simulator
 
         simulator = Simulator(0.1, 10000, rms=0.2, mean=200)
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            test_lc = simulator.simulate(1)
+        test_lc = simulator.simulate(1)
         cls.test_ev1, cls.test_ev2 = EventList(), EventList()
         cls.test_ev1.simulate_times(test_lc)
         cls.test_ev1.energy = np.random.uniform(0.3, 12, len(cls.test_ev1.time))
@@ -355,6 +352,21 @@ class TestLightcurveInput:
         with pytest.raises(ValueError, match=match):
             CovarianceSpectrum(self.lcs, **{**self.kwargs, **changes})
 
+    @pytest.mark.parametrize("func", all_classes)
+    def test_unknown_noise_is_assumed_to_be_poisson(self, func):
+        """Without error bars, and with ``err_dist="none"``, the results are the same as for
+        Poisson light curves, and a warning says so."""
+        unknown = [
+            Lightcurve(lc.time, lc.counts, gti=lc.gti, dt=lc.dt, err_dist="none", skip_checks=True)
+            for lc in self.lcs
+        ]
+        kwargs = dict(energy_spec=self.edges) if func is CountSpectrum else self.kwargs
+        with pytest.warns(StingrayWarning, match="assuming Poisson noise"):
+            spec = func(unknown, **kwargs)
+        poisson = func(self.lcs, **kwargs)
+        assert np.allclose(spec.spectrum, poisson.spectrum)
+        assert np.allclose(spec.spectrum_error, poisson.spectrum_error)
+
     def test_invalid_lightcurves(self):
         """Light curves with different time bins, or mixed with event lists, are refused."""
         shifted = self.lcs[0].shift(0.05)
@@ -469,13 +481,15 @@ class TestRmsAndCovSpectrum(object):
         flux = data / 40
         times = np.arange(data.size) * cls.bin_time
         gti = np.asanyarray([[0, data.size * cls.bin_time]])
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            test_lc = Lightcurve(
-                times, flux, err_dist="gauss", gti=gti, dt=cls.bin_time, skip_checks=True
-            )
+        test_lc = Lightcurve(
+            times,
+            flux,
+            err=np.zeros_like(flux),
+            err_dist="gauss",
+            gti=gti,
+            dt=cls.bin_time,
+            skip_checks=True,
+        )
 
         cls.test_ev1, cls.test_ev2 = EventList(), EventList()
         cls.test_ev1.simulate_times(test_lc)
@@ -956,12 +970,9 @@ class TestLagEnergySpectrum(object):
         times, flux, rolled_flux = times[good], flux[good], rolled_flux[good]
 
         length = times[-1] - times[0]
-        with pytest.warns(
-            UserWarning,
-            match="Beware! Stingray only supports poisson err_dist at the moment in many methods, and 'gauss' in a few more.",
-        ):
-            test_ref = Lightcurve(times, flux, err_dist="gauss", dt=dt, skip_checks=True)
-            test_sub = Lightcurve(test_ref.time, rolled_flux, err_dist=test_ref.err_dist, dt=dt)
+        kwargs = dict(err=np.zeros_like(flux), err_dist="gauss", dt=dt)
+        test_ref = Lightcurve(times, flux, skip_checks=True, **kwargs)
+        test_sub = Lightcurve(times, rolled_flux, **kwargs)
         test_ref_ev, test_sub_ev = EventList(), EventList()
         test_ref_ev.simulate_times(test_ref)
         test_sub_ev.simulate_times(test_sub)

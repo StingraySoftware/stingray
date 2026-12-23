@@ -35,7 +35,12 @@ class TestMultitaper(object):
         gauss_counts = np.random.normal(mean, standard_deviation, size=time.shape[0])
 
         cls.lc_gauss = Lightcurve(
-            time, counts=gauss_counts, dt=dt, gti=[[tstart, tend]], err_dist="gauss"
+            time,
+            counts=gauss_counts,
+            err=np.full_like(gauss_counts, standard_deviation),
+            dt=dt,
+            gti=[[tstart, tend]],
+            err_dist="gauss",
         )
 
     def test_make_empty_multitaper(self):
@@ -125,11 +130,9 @@ class TestMultitaper(object):
             assert mtp.err_dist == "poisson"
             assert mtp.var == getattr(self, lightcurve).meancounts
         else:
-            with pytest.warns(UserWarning) as record:
-                mtp = Multitaper(getattr(self, lightcurve))
+            mtp = Multitaper(getattr(self, lightcurve))
             assert mtp.err_dist == "gauss"
             assert mtp.var == np.mean(getattr(self, lightcurve).counts_err ** 2)
-            assert np.any(["not poisson" in r.message.args[0] for r in record])
 
     @pytest.mark.parametrize("lombscargle", [False, True])
     def test_fourier_multitaper_with_invalid_NW(self, lombscargle):
