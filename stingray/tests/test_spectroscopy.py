@@ -363,7 +363,6 @@ def test_mean_phase_difference_recovers_input(psi):
 
 def test_mean_phase_difference_of_simulated_qpo():
     """Averaging over segments recovers the waveform of a QPO with drifting phase."""
-    np.random.seed(150)
     times = np.arange(0, 1000, 1 / 60)
     _, counts = fake_qpo(
         times,
@@ -372,6 +371,7 @@ def test_mean_phase_difference_of_simulated_qpo():
         timescale=20 / 3,
         phstep=1,
         waveform_opts={"dph": 0.4 * np.pi},
+        rng=np.random.default_rng(150),
     )
     lc = Lightcurve(times, counts, dt=1 / 60)
     cs = AveragedCrossspectrum(lc, lc, segment_size=10, norm="none", silent=True)
