@@ -6,6 +6,24 @@ import warnings
 from stingray import AveragedCovariancespectrum, Covariancespectrum, Lightcurve
 from stingray.events import EventList
 
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:.*ovariancespectrum is deprecated:DeprecationWarning"
+)
+
+
+@pytest.mark.parametrize(
+    "func, args", [(Covariancespectrum, ()), (AveragedCovariancespectrum, (16,))]
+)
+def test_deprecation_warning(func, args):
+    """Both classes say, once and pointing to the user's line, what to use instead."""
+    rng = np.random.default_rng(1)
+    lcs = [Lightcurve(np.arange(64), rng.poisson(100, 64), dt=1) for _ in range(2)]
+    with pytest.warns(DeprecationWarning, match=f"^{func.__name__} is deprecated") as record:
+        func(lcs, *args, std=1.0)
+    record = [r for r in record if r.category is DeprecationWarning]
+    assert len(record) == 1
+    assert record[0].filename == __file__
+
 
 class TestCovariancespectrumwithEvents(object):
     def setup_class(self):
@@ -47,18 +65,15 @@ class TestCovariancespectrumwithEvents(object):
             c = Covariancespectrum(self.event_list)
 
     def test_set_lc_flag_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         assert c.use_lc is False
 
     def test_covar_without_any_band_interest(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         assert len(c.covar) == 9
 
     def test_creates_band_interest_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         energies = np.arange(1, 10, 1)
         band_low = np.zeros_like(energies)
         band_high = np.zeros_like(energies)
@@ -82,17 +97,15 @@ class TestCovariancespectrumwithEvents(object):
             c = Covariancespectrum(self.event_list, dt=1, ref_band_interest=(0))
 
     def test_covar_with_both_bands(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(
-                self.event_list, dt=1, band_interest=[(2, 6), (8, 9)], ref_band_interest=(1, 10)
-            )
+        c = Covariancespectrum(
+            self.event_list, dt=1, band_interest=[(2, 6), (8, 9)], ref_band_interest=(1, 10)
+        )
         assert len(c.covar) == 2
 
     def test_with_separate_reference_band(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(
-                self.event_list, dt=1, band_interest=[(2, 6)], ref_band_interest=((7, 10))
-            )
+        c = Covariancespectrum(
+            self.event_list, dt=1, band_interest=[(2, 6)], ref_band_interest=((7, 10))
+        )
 
     def test_with_unsorted_event_list(self):
         event_list = np.array([[2, 1], [2, 3], [1, 2], [5, 2], [4, 1]])
@@ -109,8 +122,7 @@ class TestCovariancespectrumwithEvents(object):
 
     def test_with_eventlist_object(self):
         e = EventList(time=self.event_list[:, 0], energy=self.event_list[:, 1])
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(e, dt=1)
+        c = Covariancespectrum(e, dt=1)
 
 
 class TestCovariancewithLightcurves(object):
@@ -215,15 +227,12 @@ class TestAveragedCovariancespectrum(object):
         self.event_list = event_list
 
     def test_with_full_segment(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, 1)
-        with pytest.warns(UserWarning, match="excess variance"):
-            avg_c = AveragedCovariancespectrum(self.event_list, segment_size=10, dt=1)
+        c = Covariancespectrum(self.event_list, 1)
+        avg_c = AveragedCovariancespectrum(self.event_list, segment_size=10, dt=1)
         assert np.allclose(avg_c.unnorm_covar, c.unnorm_covar)
 
     def test_with_two_segments(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            avg_c = AveragedCovariancespectrum(self.event_list, segment_size=5, dt=1)
+        avg_c = AveragedCovariancespectrum(self.event_list, segment_size=5, dt=1)
 
 
 def test_covariance_normalised_by_unbiased_excess_variance():
@@ -242,3 +251,98 @@ def test_covariance_normalised_by_unbiased_excess_variance():
     # Squared deviations of the reference band from its mean sum to 42; std**2 is 1
     ref_xs = 42 / (n - 1) - 1.0
     assert np.allclose(c.covar, cov / np.sqrt(ref_xs))
+
+
+@pytest.mark.parametrize(
+    "ref_band, ref_counts",
+    [(None, [1, 3, 1]), ((3, 5), [1, 3, 0])],
+)
+def test_event_light_curves_contain_the_selected_photons(ref_band, ref_counts):
+    """The light curves from an event list count the photons in each energy band. The
+    reference band respects the requested range and shares no photons with the band."""
+    # The last photon only sets the end of the light curve
+    time = [0, 0.1, 0.2, 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 3]
+    energy = [1, 2, 3, 2, 3, 3, 3, 1, 2, 2, 5, 9]
+    events = np.array([time, energy], dtype=float).T
+
+    c = Covariancespectrum(
+        events, dt=1, band_interest=[(1, 3)], ref_band_interest=ref_band, std=0.1
+    )
+
+    assert np.array_equal(c.lcs[0].counts, [2, 1, 3])
+    assert np.array_equal(c.ref_band_lcs[0].counts, ref_counts)
+
+
+@pytest.mark.parametrize("rate", [20, 200])
+def test_covariance_error_matches_simulated_scatter(rate):
+    """The error bar of the covariance is the scatter of its values over many simulations,
+    for a band of interest much fainter than, or as bright as, the reference band."""
+    rng = np.random.default_rng(1)
+    time = np.arange(256) + 0.5
+    signal = 1 + 0.3 * np.sin(2 * np.pi * time / 64)
+
+    covar, covar_error = [], []
+    for _ in range(200):
+        lc = Lightcurve(time, rng.poisson(rate * signal), dt=1, skip_checks=True)
+        ref = Lightcurve(time, rng.poisson(200 * signal), dt=1, skip_checks=True)
+        c = Covariancespectrum([lc], ref_band_interest=ref)
+        covar.append(c.covar[0])
+        covar_error.append(c.covar_error[0])
+
+    # The scatter of 200 values is uncertain by 5%, so this is about 3 sigma
+    assert np.isclose(np.mean(covar_error), np.std(covar, ddof=1), rtol=0.15)
+
+
+@pytest.mark.parametrize("single_ref", [True, False])
+def test_averaged_covariance_uses_all_segments(single_ref):
+    """The averaged covariance is the mean over all complete segments, whether the reference
+    is a single light curve or a list. The incomplete segment at the end is ignored."""
+    rng = np.random.default_rng(1)
+    time = np.arange(110) * 0.1 + 1e8
+    signal = 1 + 0.5 * np.sin(2 * np.pi * np.arange(110) / 16)
+    counts, ref_counts = rng.poisson(20 * signal), rng.poisson(100 * signal)
+    lc = Lightcurve(time, counts, dt=0.1, skip_checks=True)
+    ref = Lightcurve(time, ref_counts, dt=0.1, skip_checks=True)
+
+    c = AveragedCovariancespectrum(
+        [lc], segment_size=3.2, ref_band_interest=ref if single_ref else [ref]
+    )
+
+    x, y = counts[:96].reshape(3, 32), ref_counts[:96].reshape(3, 32)
+    cov = np.mean([np.cov(x[i], y[i])[0, 1] for i in range(3)])
+    ref_xs = np.mean(np.var(y, axis=1, ddof=1) - np.mean(y, axis=1))
+    assert c.nbins == 3
+    assert np.allclose(c.unnorm_covar, cov)
+    assert np.allclose(c.covar, cov / np.sqrt(ref_xs))
+
+
+def test_averaged_covariance_error_decreases_with_number_of_segments():
+    """With four identical segments, the error bar is half the one of a single segment."""
+    rng = np.random.default_rng(1)
+    signal = 1 + 0.5 * np.sin(2 * np.pi * np.arange(32) / 16)
+    counts, ref_counts = rng.poisson(20 * signal), rng.poisson(100 * signal)
+
+    def covariance_error(n_segments):
+        time = np.arange(32 * n_segments) + 0.5
+        lc = Lightcurve(time, np.tile(counts, n_segments), dt=1)
+        ref = Lightcurve(time, np.tile(ref_counts, n_segments), dt=1)
+        return AveragedCovariancespectrum([lc], 32, ref_band_interest=[ref]).covar_error
+
+    assert np.allclose(covariance_error(4), covariance_error(1) / 2)
+
+
+def test_averaged_covariance_with_negative_excess_variance():
+    """A segment where the reference band has a negative excess variance does not spoil the
+    average. If the average itself is negative, a warning is raised."""
+    time = np.arange(64) + 0.5
+    variable = np.tile([10, 30], 16)
+    constant = np.full(32, 20)
+    lc = Lightcurve(time, np.tile(variable, 2), dt=1)
+
+    ref = Lightcurve(time, np.concatenate([variable, constant]), dt=1)
+    c = AveragedCovariancespectrum([lc], 32, ref_band_interest=ref)
+    assert np.all(np.isfinite([c.covar, c.covar_error]))
+
+    ref = Lightcurve(time, np.tile(constant, 2), dt=1)
+    with pytest.warns(UserWarning, match="excess variance"):
+        AveragedCovariancespectrum([lc], 32, ref_band_interest=ref)

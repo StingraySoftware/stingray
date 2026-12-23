@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 
+import warnings
 from collections.abc import Iterable
 
 import numpy as np
 
 from stingray import Lightcurve
 from stingray.events import EventList
+from stingray.gti import bin_intervals_from_gtis, cross_two_gtis
 import stingray.utils as utils
 
 __all__ = ["Covariancespectrum", "AveragedCovariancespectrum"]
@@ -33,6 +35,9 @@ class Covariancespectrum(object):
           be (multiple) pairs of energies, and the light curves for the bands of
           interest and reference bands will be produced dynamically.
 
+          .. deprecated:: 2.4.1
+              Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
+              removed in Stingray 3.0.
 
           Parameters
           ----------
@@ -50,7 +55,7 @@ class Covariancespectrum(object):
           band_interest : {``None``, iterable of tuples}
               If ``None``, all possible energy values will be assumed to be of
               interest, and a covariance spectrum in the highest resolution
-              will be produced.
+              will be produced. Photons at the upper edge of a band are excluded.
               Note: if the input is a list of :class:`stingray.Lightcurve` objects, then the user may
               supply their energy values here, for construction of a
               reference band.
@@ -85,6 +90,11 @@ class Covariancespectrum(object):
 
           covar_error : np.ndarray
               Errors of the normalized covariance spectrum.
+              They describe the scatter due to the noise of both light curves, and are not
+              reliable if the excess variance of the reference band is detected at less than
+              about 3 sigma. They extend the formula by Wilkinson & Uttley (2009) to
+              reference bands that are not much brighter than the band of interest. Part of
+              the error is common to all bands that share the same reference band.
 
           References
           ----------
@@ -92,6 +102,10 @@ class Covariancespectrum(object):
               in the hard state of black hole X-ray binaries. Monthly Notices\
               of the Royal Astronomical Society, 397: 666–676.\
               doi: 10.1111/j.1365-2966.2009.15008.x
+
+          [2] Ingram, A. (2019), Error formulae for the energy-dependent\
+              cross-spectrum. Monthly Notices of the Royal Astronomical\
+              Society, 489: 3927. doi: 10.1093/mnras/stz2409
 
           Examples
           --------
@@ -101,6 +115,17 @@ class Covariancespectrum(object):
     """
 
     def __init__(self, data, dt=None, band_interest=None, ref_band_interest=None, std=None):
+        # AveragedCovariancespectrum calls this method from its own ``__init__``: go one level
+        # further up, so that the warning always points to the user's code.
+        stacklevel = 2 if type(self) is Covariancespectrum else 3
+        warnings.warn(
+            f"{type(self).__name__} is deprecated and will be removed in Stingray 3.0. "
+            "Use stingray.varenergyspectrum.CovarianceSpectrum instead (it accepts event lists; "
+            "light curves are supported from Stingray 3.0).",
+            DeprecationWarning,
+            stacklevel=stacklevel,
+        )
+
         self.dt = dt
         self.std = std
 
@@ -189,7 +214,9 @@ class Covariancespectrum(object):
                         bounds=ref_band_interest
                     )
                 else:
-                    self.ref_band_lcs = self._make_reference_bands_from_event_data(data)
+                    self.ref_band_lcs = self._make_reference_bands_from_event_data(
+                        data, bounds=ref_band_interest
+                    )
 
         self._construct_covar()
 
@@ -207,6 +234,7 @@ class Covariancespectrum(object):
 
         bounds : iterable
             The energy bounds to use for the reference band. Must be of type ``(elow, ehigh)``.
+            If ``None``, all photons outside the band of interest are used.
 
         Returns
         -------
@@ -217,32 +245,18 @@ class Covariancespectrum(object):
 
         """
 
-        if not bounds:
-            bounds = [np.min(data[:, 1]), np.max(data[:, 1])]
+        energies = data[:, 1]
+        in_bounds = np.ones(len(energies), dtype=bool)
+        if bounds is not None:
+            emin, emax = np.ravel(bounds)
+            in_bounds = (energies >= emin) & (energies < emax)
 
-        if bounds[1] <= np.min(self.band_interest[:, 0]) or bounds[0] >= np.max(
-            self.band_interest[:, 1]
-        ):
-            elow = bounds[0]
-            ehigh = bounds[1]
-
-            toa = data[np.logical_and(data[:, 1] >= elow, data[:, 1] <= ehigh)]
-
-            lc_all = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
-
-        else:
-            lc_all = []
-            for i, b in enumerate(self.band_interest):
-                elow = b[0]
-                ehigh = b[1]
-
-                emask1 = data[np.logical_and(data[:, 1] <= elow, data[:, 1] >= bounds[0])]
-
-                emask2 = data[np.logical_and(data[:, 1] <= bounds[1], data[:, 1] >= ehigh)]
-
-                toa = np.vstack([emask1, emask2])
-                lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
-                lc_all.append(lc)
+        lc_all = []
+        for elow, ehigh in self.band_interest:
+            in_band = (energies >= elow) & (energies < ehigh)
+            toa = data[in_bounds & ~in_band, 0]
+            lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
+            lc_all.append(lc)
 
         return lc_all
 
@@ -296,8 +310,6 @@ class Covariancespectrum(object):
         """
         Helper method to construct the covariance attribute and fill it with values.
         """
-
-        self.avg_covar = False
         covar = np.zeros(len(self.lcs))
         covar_err = np.zeros(len(self.lcs))
         xs_var = np.zeros(len(self.lcs))
@@ -311,7 +323,7 @@ class Covariancespectrum(object):
                 lc_ref = self.ref_band_lcs[i]
 
             cv = self._compute_covariance(lc, lc_ref)
-            cv_err = self._calculate_covariance_error(lc, lc_ref)
+            cv_err = self._calculate_covariance_error(lc, lc_ref, cv)
 
             covar[i] = cv
             covar_err[i] = cv_err
@@ -365,7 +377,7 @@ class Covariancespectrum(object):
             elow = b[0]
             ehigh = b[1]
 
-            toa = data[np.logical_and(data[:, 1] >= elow, data[:, 1] <= ehigh)]
+            toa = data[(data[:, 1] >= elow) & (data[:, 1] < ehigh), 0]
 
             lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
             lc_all.append(lc)
@@ -421,33 +433,69 @@ class Covariancespectrum(object):
         """Calculate and return the covariance between two time series."""
         return np.cov(lc1.counts, lc2.counts)[0][1]
 
-    def _calculate_covariance_error(self, lc_x, lc_y):
-        """Calculate the error of the normalized covariance spectrum."""
-        # Excess Variance of reference band
+    def _calculate_covariance_error(self, lc_x, lc_y, cov):
+        """Calculate the error of the normalized covariance spectrum.
+
+        ``lc_x`` is the band of interest, ``lc_y`` the reference band, and ``cov`` their
+        unnormalized covariance.
+        """
+        # Excess variance of the band of interest
         xs_x = self._calculate_excess_variance(lc_x)
-        # Standard deviation of light curve
-        err_y = self._calculate_std(lc_y)
-        # Excess Variance of reference band
+        # Noise variance of the band of interest
+        err2_x = self._calculate_std(lc_x) ** 2
+        # Excess variance of the reference band
         xs_y = self._calculate_excess_variance(lc_y)
-        # Standard deviation of light curve
-        err_x = self._calculate_std(lc_x)
-        # Number of time bins in lightcurve
-        nn = lc_x.n
-        # Number of segments averaged
-        if not self.avg_covar:
-            mm = 1
-        else:
-            mm = self.nbins
+        # Noise variance of the reference band
+        err2_y = self._calculate_std(lc_y) ** 2
 
-        num = xs_x * err_y + xs_y * err_x + err_x * err_y
-        denom = nn * mm * xs_y
+        return self._covariance_error_from_variances(cov, xs_x, err2_x, xs_y, err2_y, lc_x.n)
 
-        return (num / denom) ** 0.5
+    def _covariance_error_from_variances(self, cov, xs_x, err2_x, xs_y, err2_y, n_bins):
+        r"""Propagate the noise of the light curves to the normalized covariance.
+
+        The normalized covariance is :math:`C_v = cov / \sqrt{\sigma^2_{xs,y}}`, where ``x`` is
+        the band of interest and ``y`` the reference band. The noise of the reference band
+        changes both the numerator and the denominator, in the same direction, and a large part
+        of it cancels out. To first order in the noise,
+
+        .. math::
+
+            N \sigma^2_{xs,y} \, Err^2(C_v) =
+                \sigma^2_{xs,y} \sigma^2_{err,x} + \sigma^2_{err,x} \sigma^2_{err,y}
+                + (\sigma^2_{xs,x} - C_v^2) \, \sigma^2_{err,y}
+                + \frac{C_v^2 \sigma^4_{err,y}}{2 \sigma^2_{xs,y}}
+
+        where :math:`N` is ``n_bins``, the total number of time bins in all segments.
+
+        Wilkinson & Uttley (2009) treat the denominator as noiseless. Their formula has
+        :math:`\sigma^2_{xs,x} \sigma^2_{err,y}` in place of the last two terms, and
+        overestimates the error by up to a factor :math:`\sqrt{2}` if the two bands are
+        similarly bright, while it underestimates the error if the reference band is fainter.
+        The first two terms are equation 51 of Ingram (2019).
+        """
+        covar2 = cov**2 / xs_y
+
+        # Noise of the band of interest, alone and combined with the noise of the reference band
+        num = xs_y * err2_x + err2_x * err2_y
+        # Noise of the reference band times the variability of the band of interest. The part of
+        # this variability that follows the reference band (covar2) cancels out with the
+        # normalization. Only the rest is left: it is zero if the bands are fully correlated, but
+        # it can be measured as slightly negative because of noise.
+        num += max(xs_x - covar2, 0) * err2_y
+        # Uncertainty on the noise variance that is subtracted from the variance of the reference
+        # band to normalize the covariance. This matters if the reference band is faint.
+        num += covar2 * err2_y**2 / (2 * xs_y)
+
+        return (num / (n_bins * xs_y)) ** 0.5
 
 
 class AveragedCovariancespectrum(Covariancespectrum):
     """
     Compute a covariance spectrum for the data, defined in [covar spectrum]_ Equation 15.
+
+    .. deprecated:: 2.4.1
+        Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
+        removed in Stingray 3.0.
 
     Parameters
     ----------
@@ -462,6 +510,8 @@ class AveragedCovariancespectrum(Covariancespectrum):
         The length of each segment in the averaged covariance spectrum.
         The number of segments will be calculated automatically using the
         total length of the data set and the segment_size defined here.
+        Incomplete segments are ignored, unless the whole data set is shorter
+        than ``segment_size``.
 
     dt : float
         The time resolution of the :class:`stingray.Lightcurve` formed
@@ -470,7 +520,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
     band_interest : {``None``, iterable of tuples}
         If ``None``, all possible energy values will be assumed to be of
         interest, and a covariance spectrum in the highest resolution
-        will be produced.
+        will be produced. Photons at the upper edge of a band are excluded.
         Note: if the input is a list of :class:`stingray.Lightcurve` objects,
         then the user may supply their energy values here, for construction of a
         reference band.
@@ -504,7 +554,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
         Normalized covariance spectrum.
 
     covar_error : np.ndarray
-        Errors of the normalized covariance spectrum.
+        Errors of the normalized covariance spectrum. See :class:`Covariancespectrum`.
 
     References
     ----------
@@ -529,10 +579,6 @@ class AveragedCovariancespectrum(Covariancespectrum):
         """
         Helper method to construct the covariance attribute and fill it with values.
         """
-        self.avg_covar = True
-
-        start_time = self.lcs[0].time[0]
-
         covar = np.zeros(len(self.lcs))
         covar_err = np.zeros(len(self.lcs))
         xs_var = np.zeros(len(self.lcs))
@@ -540,42 +586,40 @@ class AveragedCovariancespectrum(Covariancespectrum):
         for i in range(len(self.lcs)):
             lc = self.lcs[i]
 
-            if np.size(self.ref_band_lcs) == 1:
+            if isinstance(self.ref_band_lcs, Lightcurve):
                 lc_ref = self.ref_band_lcs
             else:
                 lc_ref = self.ref_band_lcs[i]
 
-            tstart = start_time
-            tend = start_time + self.segment_size
-            cv = 0.0
-            cv_err = 0.0
-            xs = 0.0
+            starts, stops = self._get_segment_boundaries(lc, lc_ref)
+            self.nbins = len(starts)
 
-            self.nbins = int((tend - tstart) / self.segment_size)
-            for k in range(self.nbins):
-                start_ind = lc.time.searchsorted(tstart)
-                end_ind = lc.time.searchsorted(tend)
+            cv = xs_x = err2_x = xs_y = err2_y = 0.0
+            for start, stop in zip(starts, stops):
+                lc_seg = lc.truncate(start=start, stop=stop)
+                lc_ref_seg = lc_ref.truncate(start=start, stop=stop)
 
-                lc_seg = lc.truncate(start=start_ind, stop=end_ind)
-                lc_ref_seg = lc_ref.truncate(start=start_ind, stop=end_ind)
+                cv += self._compute_covariance(lc_seg, lc_ref_seg) / self.nbins
+                xs_x += self._calculate_excess_variance(lc_seg) / self.nbins
+                err2_x += self._calculate_std(lc_seg) ** 2 / self.nbins
+                xs_y += self._calculate_excess_variance(lc_ref_seg) / self.nbins
+                err2_y += self._calculate_std(lc_ref_seg) ** 2 / self.nbins
 
-                cv += self._compute_covariance(lc_seg, lc_ref_seg)
-                cv_err += self._calculate_covariance_error(lc_seg, lc_ref_seg)
-                xs += self._calculate_excess_variance(lc_ref_seg)
-                if not xs > 0:
-                    utils.simon(
-                        "The excess variance in the reference band is "
-                        "negative. This implies that the reference "
-                        "band was badly chosen. Beware that the "
-                        "covariance spectra will have NaNs!"
-                    )
+            if not xs_y > 0:
+                utils.simon(
+                    "The excess variance in the reference band is "
+                    "negative. This implies that the reference "
+                    "band was badly chosen. Beware that the "
+                    "covariance spectra will have NaNs!"
+                )
 
-                tstart += self.segment_size
-                tend += self.segment_size
-
-            covar[i] = cv / self.nbins
-            covar_err[i] = cv_err / self.nbins
-            xs_var[i] = xs / self.nbins
+            covar[i] = cv
+            # Average the variances, not the errors: single segments can have a negative
+            # excess variance.
+            covar_err[i] = self._covariance_error_from_variances(
+                cv, xs_x, err2_x, xs_y, err2_y, np.sum(stops - starts)
+            )
+            xs_var[i] = xs_y
 
         self.unnorm_covar = covar
         energy_covar = covar / xs_var**0.5
@@ -585,3 +629,15 @@ class AveragedCovariancespectrum(Covariancespectrum):
         self.covar_error = covar_err
 
         return
+
+    def _get_segment_boundaries(self, lc, lc_ref):
+        """Get the first and last (excluded) bin of each complete segment.
+
+        Segments are inside the good time intervals of both light curves. Light curves shorter
+        than ``segment_size`` are treated as a single segment.
+        """
+        if lc.n < np.rint(self.segment_size / lc.dt):
+            return np.array([0]), np.array([lc.n])
+
+        gti = cross_two_gtis(lc.gti, lc_ref.gti)
+        return bin_intervals_from_gtis(gti, self.segment_size, lc.time, dt=lc.dt)

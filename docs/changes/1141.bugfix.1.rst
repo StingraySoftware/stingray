@@ -1,0 +1,1 @@
+``Covariancespectrum.covar_error`` was typically 2 to 4 times too small; it now matches the scatter due to noise, also when the band of interest is as bright as the reference band.
