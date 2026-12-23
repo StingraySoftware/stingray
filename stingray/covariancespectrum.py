@@ -50,7 +50,7 @@ class Covariancespectrum(object):
           band_interest : {``None``, iterable of tuples}
               If ``None``, all possible energy values will be assumed to be of
               interest, and a covariance spectrum in the highest resolution
-              will be produced.
+              will be produced. Photons at the upper edge of a band are excluded.
               Note: if the input is a list of :class:`stingray.Lightcurve` objects, then the user may
               supply their energy values here, for construction of a
               reference band.
@@ -189,7 +189,9 @@ class Covariancespectrum(object):
                         bounds=ref_band_interest
                     )
                 else:
-                    self.ref_band_lcs = self._make_reference_bands_from_event_data(data)
+                    self.ref_band_lcs = self._make_reference_bands_from_event_data(
+                        data, bounds=ref_band_interest
+                    )
 
         self._construct_covar()
 
@@ -207,6 +209,7 @@ class Covariancespectrum(object):
 
         bounds : iterable
             The energy bounds to use for the reference band. Must be of type ``(elow, ehigh)``.
+            If ``None``, all photons outside the band of interest are used.
 
         Returns
         -------
@@ -217,32 +220,18 @@ class Covariancespectrum(object):
 
         """
 
-        if not bounds:
-            bounds = [np.min(data[:, 1]), np.max(data[:, 1])]
+        energies = data[:, 1]
+        in_bounds = np.ones(len(energies), dtype=bool)
+        if bounds is not None:
+            emin, emax = np.ravel(bounds)
+            in_bounds = (energies >= emin) & (energies < emax)
 
-        if bounds[1] <= np.min(self.band_interest[:, 0]) or bounds[0] >= np.max(
-            self.band_interest[:, 1]
-        ):
-            elow = bounds[0]
-            ehigh = bounds[1]
-
-            toa = data[np.logical_and(data[:, 1] >= elow, data[:, 1] <= ehigh)]
-
-            lc_all = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
-
-        else:
-            lc_all = []
-            for i, b in enumerate(self.band_interest):
-                elow = b[0]
-                ehigh = b[1]
-
-                emask1 = data[np.logical_and(data[:, 1] <= elow, data[:, 1] >= bounds[0])]
-
-                emask2 = data[np.logical_and(data[:, 1] <= bounds[1], data[:, 1] >= ehigh)]
-
-                toa = np.vstack([emask1, emask2])
-                lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
-                lc_all.append(lc)
+        lc_all = []
+        for elow, ehigh in self.band_interest:
+            in_band = (energies >= elow) & (energies < ehigh)
+            toa = data[in_bounds & ~in_band, 0]
+            lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
+            lc_all.append(lc)
 
         return lc_all
 
@@ -365,7 +354,7 @@ class Covariancespectrum(object):
             elow = b[0]
             ehigh = b[1]
 
-            toa = data[np.logical_and(data[:, 1] >= elow, data[:, 1] <= ehigh)]
+            toa = data[(data[:, 1] >= elow) & (data[:, 1] < ehigh), 0]
 
             lc = Lightcurve.make_lightcurve(toa, self.dt, tstart=self.tstart, tseg=self.tseg)
             lc_all.append(lc)
@@ -470,7 +459,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
     band_interest : {``None``, iterable of tuples}
         If ``None``, all possible energy values will be assumed to be of
         interest, and a covariance spectrum in the highest resolution
-        will be produced.
+        will be produced. Photons at the upper edge of a band are excluded.
         Note: if the input is a list of :class:`stingray.Lightcurve` objects,
         then the user may supply their energy values here, for construction of a
         reference band.

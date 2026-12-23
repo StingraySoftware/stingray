@@ -47,18 +47,15 @@ class TestCovariancespectrumwithEvents(object):
             c = Covariancespectrum(self.event_list)
 
     def test_set_lc_flag_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         assert c.use_lc is False
 
     def test_covar_without_any_band_interest(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         assert len(c.covar) == 9
 
     def test_creates_band_interest_correctly(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, dt=1)
+        c = Covariancespectrum(self.event_list, dt=1)
         energies = np.arange(1, 10, 1)
         band_low = np.zeros_like(energies)
         band_high = np.zeros_like(energies)
@@ -82,17 +79,15 @@ class TestCovariancespectrumwithEvents(object):
             c = Covariancespectrum(self.event_list, dt=1, ref_band_interest=(0))
 
     def test_covar_with_both_bands(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(
-                self.event_list, dt=1, band_interest=[(2, 6), (8, 9)], ref_band_interest=(1, 10)
-            )
+        c = Covariancespectrum(
+            self.event_list, dt=1, band_interest=[(2, 6), (8, 9)], ref_band_interest=(1, 10)
+        )
         assert len(c.covar) == 2
 
     def test_with_separate_reference_band(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(
-                self.event_list, dt=1, band_interest=[(2, 6)], ref_band_interest=((7, 10))
-            )
+        c = Covariancespectrum(
+            self.event_list, dt=1, band_interest=[(2, 6)], ref_band_interest=((7, 10))
+        )
 
     def test_with_unsorted_event_list(self):
         event_list = np.array([[2, 1], [2, 3], [1, 2], [5, 2], [4, 1]])
@@ -109,8 +104,7 @@ class TestCovariancespectrumwithEvents(object):
 
     def test_with_eventlist_object(self):
         e = EventList(time=self.event_list[:, 0], energy=self.event_list[:, 1])
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(e, dt=1)
+        c = Covariancespectrum(e, dt=1)
 
 
 class TestCovariancewithLightcurves(object):
@@ -215,15 +209,12 @@ class TestAveragedCovariancespectrum(object):
         self.event_list = event_list
 
     def test_with_full_segment(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            c = Covariancespectrum(self.event_list, 1)
-        with pytest.warns(UserWarning, match="excess variance"):
-            avg_c = AveragedCovariancespectrum(self.event_list, segment_size=10, dt=1)
+        c = Covariancespectrum(self.event_list, 1)
+        avg_c = AveragedCovariancespectrum(self.event_list, segment_size=10, dt=1)
         assert np.allclose(avg_c.unnorm_covar, c.unnorm_covar)
 
     def test_with_two_segments(self):
-        with pytest.warns(UserWarning, match="excess variance"):
-            avg_c = AveragedCovariancespectrum(self.event_list, segment_size=5, dt=1)
+        avg_c = AveragedCovariancespectrum(self.event_list, segment_size=5, dt=1)
 
 
 def test_covariance_normalised_by_unbiased_excess_variance():
@@ -242,3 +233,23 @@ def test_covariance_normalised_by_unbiased_excess_variance():
     # Squared deviations of the reference band from its mean sum to 42; std**2 is 1
     ref_xs = 42 / (n - 1) - 1.0
     assert np.allclose(c.covar, cov / np.sqrt(ref_xs))
+
+
+@pytest.mark.parametrize(
+    "ref_band, ref_counts",
+    [(None, [1, 3, 1]), ((3, 5), [1, 3, 0])],
+)
+def test_event_light_curves_contain_the_selected_photons(ref_band, ref_counts):
+    """The light curves from an event list count the photons in each energy band. The
+    reference band respects the requested range and shares no photons with the band."""
+    # The last photon only sets the end of the light curve
+    time = [0, 0.1, 0.2, 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4, 3]
+    energy = [1, 2, 3, 2, 3, 3, 3, 1, 2, 2, 5, 9]
+    events = np.array([time, energy], dtype=float).T
+
+    c = Covariancespectrum(
+        events, dt=1, band_interest=[(1, 3)], ref_band_interest=ref_band, std=0.1
+    )
+
+    assert np.array_equal(c.lcs[0].counts, [2, 1, 3])
+    assert np.array_equal(c.ref_band_lcs[0].counts, ref_counts)
