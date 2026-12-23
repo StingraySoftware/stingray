@@ -2043,9 +2043,7 @@ def powerspectrum_from_lightcurve(
     force_averaged = segment_size is not None
     # Suppress progress bar for single periodogram
     silent = silent or (segment_size is None)
-    err = None
-    if lc.err_dist == "gauss":
-        err = lc.counts_err
+    err = lc._gaussian_counts_err()
     if gti is None:
         gti = lc.gti
 
@@ -2212,9 +2210,7 @@ def powerspectrum_from_lc_iterable(
                 gti = lc.gti
                 if common_gti is not None:
                     gti = cross_two_gtis(common_gti, lc.gti)
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err()
 
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, gti, segment_size, n_bin, fluxes=lc.counts, errors=err

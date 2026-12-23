@@ -236,10 +236,11 @@ class Multitaper(Powerspectrum):
 
         self.err_dist = "poisson"
         self.variance = None
-        if lc.err_dist == "poisson":
+        err = lc._gaussian_counts_err()
+        if err is None:
             self.var = lc.meancounts
         else:
-            self.var = self.variance = np.mean(lc.counts_err**2)
+            self.var = self.variance = np.mean(err**2)
             self.err_dist = "gauss"
 
         self.dt = lc.dt

@@ -1,0 +1,1 @@
+Spectra use the error bars of light curves with ``err_dist="none"``, and cross spectra can combine a Poisson and a Gaussian light curve.

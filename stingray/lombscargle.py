@@ -20,7 +20,7 @@ from .fourier import (
     unnormalize_periodograms,
 )
 from .lightcurve import Lightcurve
-from .utils import rebin_data, rebin_data_log, simon
+from .utils import rebin_data, rebin_data_log
 
 
 __all__ = [
@@ -307,13 +307,7 @@ class LombScargleCrossspectrum(Crossspectrum):
                 raise ValueError(
                     "If using event lists, please specify the bin time to generate lightcurves."
                 )
-        elif isinstance(data1, Lightcurve):
-            if data1.err_dist.lower() != data2.err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
-        else:
+        elif not isinstance(data1, Lightcurve):
             raise TypeError("Input data are invalid")
         return True
 
@@ -861,15 +855,10 @@ def lscrossspectrum_from_lightcurve(
     lscs.method = method
     lscs.err_dist = "poisson"
 
-    if lc1.err_dist == "poisson":
-        lscs.variance1 = lc1.meancounts
-    else:
-        lscs.variance1 = np.mean(lc1.counts_err**2)
-        lscs.err_dist = "gauss"
-    if lc2.err_dist == "poisson":
-        lscs.variance2 = lc2.meancounts
-    else:
-        lscs.variance2 = np.mean(lc2.counts_err**2)
+    err1, err2 = lc1._gaussian_counts_err(), lc2._gaussian_counts_err()
+    lscs.variance1 = lc1.meancounts if err1 is None else np.mean(err1**2)
+    lscs.variance2 = lc2.meancounts if err2 is None else np.mean(err2**2)
+    if err1 is not None or err2 is not None:
         lscs.err_dist = "gauss"
     if lscs.err_dist != "poisson":
         lscs.variance = np.sqrt(lscs.variance1 * lscs.variance2)

@@ -114,8 +114,7 @@ def get_flux_generator(data, segment_size, dt=None):
     if isinstance(data, Lightcurve):
         counts = data.counts
         N = counts.size
-        if data.err_dist.lower() != "poisson":
-            err = data.counts_err
+        err = data._gaussian_counts_err()
     elif isinstance(data, EventList):
         if dt is None:
             raise ValueError("If data is an EventList, you need to specify the bin time dt")
@@ -608,12 +607,6 @@ class Crossspectrum(StingrayObject):
                     "If using event lists, please specify the bin time to generate lightcurves."
                 )
         elif isinstance(data1, Lightcurve):
-            if data1.err_dist.lower() != data2.err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
-
             # If dt differs slightly, its propagated error must not be more than
             # 1/100th of the bin
             if not np.isclose(data1.dt, data2.dt, rtol=0.01 * data1.dt / data1.tseg):
@@ -628,12 +621,6 @@ class Crossspectrum(StingrayObject):
         elif isinstance(data1, (list, tuple)):
             if not isinstance(data1[0], Lightcurve) or not isinstance(data2[0], Lightcurve):
                 raise TypeError("Inputs lists have to contain light curve objects")
-
-            if data1[0].err_dist.lower() != data2[0].err_dist.lower():
-                simon(
-                    "Your lightcurves have different statistics."
-                    "The errors in the Crossspectrum will be incorrect."
-                )
         elif isinstance(data1, (Generator, Iterator)):
             pass
         else:
@@ -3283,25 +3270,33 @@ def crossspectrum_from_lightcurve(
     spec : :class:`~stingray.AveragedCrossspectrum` or :class:`~stingray.Crossspectrum`
         The output cross spectrum.
     """
-    error_flux_attr = None
+    force_averaged = segment_size is not None
+    # Suppress progress bar for single periodogram
+    silent = silent or (segment_size is None)
+    if gti is None:
+        gti = cross_two_gtis(lc1.gti, lc2.gti)
 
-    if lc1.err_dist == "gauss":
-        error_flux_attr = "counts_err"
-
-    return crossspectrum_from_timeseries(
-        lc1,
-        lc2,
-        "counts",
-        error_flux_attr=error_flux_attr,
-        segment_size=segment_size,
+    results = avg_cs_from_timeseries(
+        lc1.time,
+        lc2.time,
+        gti,
+        segment_size,
+        lc1.dt,
         norm=norm,
-        power_type=power_type,
-        silent=silent,
-        fullspec=fullspec,
         use_common_mean=use_common_mean,
-        gti=gti,
-        save_all=save_all,
-        channels_overlap=channels_overlap,
+        fullspec=fullspec,
+        silent=silent,
+        power_type=power_type,
+        fluxes1=lc1.counts,
+        fluxes2=lc2.counts,
+        errors1=lc1._gaussian_counts_err(),
+        errors2=lc2._gaussian_counts_err(),
+        return_auxil=True,
+        return_subcs=save_all,
+    )
+
+    return _create_crossspectrum_from_result_table(
+        results, force_averaged=force_averaged, channels_overlap=channels_overlap
     )
 
 
@@ -3484,9 +3479,7 @@ def crossspectrum_from_lc_iterable(
                 if common_gti is not None:
                     gti = cross_two_gtis(common_gti, lc.gti)
 
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err()
 
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, gti, segment_size, n_bin, fluxes=lc.counts, errors=err

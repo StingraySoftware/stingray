@@ -799,14 +799,6 @@ class TestCrossspectrum(object):
         with pytest.raises(ValueError, match="Please use input data of the same kind"):
             Crossspectrum(ev_, lc_, skip_checks=True)
 
-    def test_make_crossspectrum_diff_lc_stat(self):
-        lc_ = copy.deepcopy(self.lc1)
-        lc_.err_dist = "gauss"
-
-        with pytest.warns(UserWarning) as record:
-            cs = Crossspectrum(self.lc1, lc_)
-        assert np.any(["different statistics" in r.message.args[0] for r in record])
-
     def test_make_crossspectrum_diff_dt(self):
         counts = np.array([1] * 10000)
         time = np.linspace(0.0, 2.0, 10000)
@@ -2442,27 +2434,43 @@ class TestCrossDetectorSpectralMatrix:
 # At high frequencies there is only noise: some errors and coherences are not defined
 @pytest.mark.filterwarnings("ignore:Some error bars in the Averaged:UserWarning")
 @pytest.mark.filterwarnings("ignore:NaN values detected in intrinsic_coherence:UserWarning")
-def test_gaussian_noise_level():
-    """Two Poisson light curves in different units, with the right Gaussian error bars, must
-    give the same coherence, lag errors and relative errors on the powers as the originals."""
+@pytest.mark.parametrize("use_common_mean", [True, False])
+@pytest.mark.parametrize("is_gauss", [(True, True), (True, False), (False, True)])
+@pytest.mark.parametrize("from_list", [True, False])
+def test_gaussian_noise_level(from_list, is_gauss, use_common_mean):
+    """If we change the units of one or both of two Poisson light curves, and use the right
+    Gaussian error bars, the powers, their errors, the lags and the coherence do not change."""
     rng = np.random.default_rng(76)
     dt, segment_size, n_bin = 1 / 16, 16, 256 * 64
     time = (np.arange(n_bin) + 0.5) * dt
     rate = 20 * (1 + 0.3 * np.sin(2 * np.pi * 0.2 * time) + 0.2 * np.sin(time))
     kwargs = {"dt": dt, "gti": [[0, n_bin * dt]], "skip_checks": True}
     poisson_lcs, gauss_lcs = [], []
-    for units in (100, 0.1):
+    for units, change in zip((100, 0.1), is_gauss):
         counts = rng.poisson(rate).astype(float)
-        err = np.full(n_bin, np.sqrt(counts.mean()))
+        # The mean variance is the mean of the counts in each segment
+        segment_mean = counts.reshape(64, 256).mean(axis=1)
+        err = np.sqrt(np.repeat(segment_mean, 256))
         poisson_lcs.append(Lightcurve(time, counts, err_dist="poisson", **kwargs))
         gauss_lcs.append(
             Lightcurve(time, counts / units, err=err / units, err_dist="gauss", **kwargs)
+            if change
+            else poisson_lcs[-1]
         )
 
     poisson, gauss = [
-        AveragedCrossspectrum(*lcs, segment_size=segment_size, norm="leahy", silent=True)
+        AveragedCrossspectrum(
+            *([[lc] for lc in lcs] if from_list else lcs),
+            segment_size=segment_size,
+            norm="leahy",
+            use_common_mean=use_common_mean,
+            silent=True,
+        )
         for lcs in (poisson_lcs, gauss_lcs)
     ]
+    assert np.allclose(gauss.power, poisson.power)
+    assert np.allclose(gauss.pds1.power, poisson.pds1.power)
+    assert np.allclose(gauss.pds2.power, poisson.pds2.power)
     assert np.allclose(gauss.power_err, poisson.power_err)
     for method in ("phase_lag", "raw_coherence", "intrinsic_coherence"):
         for value, expected in zip(getattr(gauss, method)(), getattr(poisson, method)()):

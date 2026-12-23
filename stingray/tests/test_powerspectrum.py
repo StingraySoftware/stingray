@@ -13,8 +13,10 @@ from stingray import Lightcurve
 from stingray.events import EventList
 from stingray.utils import HAS_NUMBA, HAS_FINUFFT
 from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectrum
-from stingray import LombScarglePowerspectrum, Multitaper
+from stingray import LombScarglePowerspectrum, Multitaper, AveragedCrossspectrum
 from stingray.powerspectrum import GtiCorrPowerspectrum
+from stingray.lombscargle import LombScargleCrossspectrum
+from stingray.crossspectrum import get_flux_generator
 from stingray.powerspectrum import powerspectrum_from_time_array, powerspectrum_from_events
 from stingray.fourier import poisson_level
 from stingray.gti import create_gti_mask
@@ -2028,6 +2030,41 @@ class TestGaussianNoiseLevel:
         lc.counts_err = np.zeros_like(lc.counts)
         rms, _ = Powerspectrum(lc, norm="frac").compute_rms(0.4, 0.6)
         assert np.isclose(rms, 0.1 / np.sqrt(2), rtol=1e-3)
+
+    @pytest.mark.parametrize("label", ["none", "Gauss"])
+    @pytest.mark.parametrize(
+        "spectrum",
+        [
+            Powerspectrum,
+            Multitaper,
+            LombScarglePowerspectrum,
+            lambda lc, **kw: LombScargleCrossspectrum(lc, lc, **kw),
+            lambda lc, **kw: AveragedPowerspectrum(lc, segment_size=16.0, silent=True, **kw),
+            lambda lc, **kw: AveragedPowerspectrum([lc], segment_size=16.0, silent=True, **kw),
+            lambda lc, **kw: AveragedPowerspectrum.from_lc_iterable(
+                get_flux_generator(lc, 16.0), segment_size=16.0, dt=lc.dt, silent=True, **kw
+            ),
+            lambda lc, **kw: AveragedCrossspectrum(lc, lc, segment_size=16.0, silent=True, **kw),
+            lambda lc, **kw: AveragedCrossspectrum(
+                [lc], [lc], segment_size=16.0, silent=True, **kw
+            ),
+        ],
+    )
+    def test_error_bars_used_whatever_the_label(self, spectrum, label):
+        """Error bars are used if ``err_dist`` is "gauss" in any case, or if it is "none"."""
+        _, gauss = self.light_curves()
+        other = copy.deepcopy(gauss)
+        other.err_dist = label
+        assert np.allclose(spectrum(other, norm="leahy").power, spectrum(gauss, norm="leahy").power)
+
+    @pytest.mark.parametrize("spectrum", [Powerspectrum, LombScarglePowerspectrum, Multitaper])
+    def test_no_label_and_no_error_bars(self, spectrum):
+        """If ``err_dist`` is "none" and there are no error bars, the noise is assumed Poisson."""
+        poisson, _ = self.light_curves()
+        other = Lightcurve(self.time, self.counts, dt=self.dt, gti=self.gti, err_dist="none")
+        assert np.allclose(
+            spectrum(other, norm="leahy").power, spectrum(poisson, norm="leahy").power
+        )
 
     def test_background_subtraction(self):
         """If we subtract the background from a constant source, the noise level is still 2."""

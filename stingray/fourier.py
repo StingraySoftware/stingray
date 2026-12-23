@@ -3339,10 +3339,13 @@ def _avg_cs_from_ft_iterables(
         ft2, n_ph2, _, variance2 = ft_segment2
         n_ph = np.sqrt(n_ph1 * n_ph2)
 
-        # Only use the variance if both flux iterables define it.
-        if variance1 is None or variance2 is None:
-            variance1 = variance2 = None
-        else:
+        # If only one flux iterable defines the variance, the other channel is Poisson,
+        # and its variance per bin is the mean number of counts per bin.
+        if variance1 is not None or variance2 is not None:
+            if variance1 is None:
+                variance1 = n_ph1 / n_bin
+            if variance2 is None:
+                variance2 = n_ph2 / n_bin
             common_variance1 = sum_if_not_none_or_initialize(common_variance1, variance1)
             common_variance2 = sum_if_not_none_or_initialize(common_variance2, variance2)
 

@@ -914,8 +914,7 @@ class TestSimulator(object):
                 lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
                 outputs.append(lc2)
 
-        with pytest.warns(UserWarning, match="Your lightcurves have different statistics"):
-            cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
+        cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
         lags = [np.angle(c.power) / (2 * np.pi * c.freq) for c in cross]
 
         v_cutoffs = [1.0 / (2.0 * 5), 1.0 / (2.0 * 10)]
@@ -947,8 +946,7 @@ class TestSimulator(object):
                 lc2 = lc2.shift(-lc2.time[0] + lc.time[0])
                 outputs.append(lc2)
 
-        with pytest.warns(UserWarning, match="Your lightcurves have different statistics"):
-            cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
+        cross = [Crossspectrum(lc2, lc).rebin(0.0075) for lc2 in outputs]
         lags = [np.angle(c.power) / (2 * np.pi * c.freq) for c in cross]
 
         v_cutoff = 1.0 / (2.0 * 5)

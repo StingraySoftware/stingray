@@ -2678,9 +2678,7 @@ def bispectrum_from_lightcurve(
     silent = silent or (segment_size is None)
     if gti is None:
         gti = lc.gti
-    err = None
-    if lc.err_dist == "gauss":
-        err = lc.counts_err
+    err = lc._gaussian_counts_err()
     table = avg_bispectrum_from_timeseries(
         lc.time,
         gti,
@@ -2766,9 +2764,7 @@ def bispectrum_from_lc_iterable(
                 lc_gti = lc.gti
                 if common_gti is not None:
                     lc_gti = cross_two_gtis(common_gti, lc.gti)
-                err = None
-                if lc.err_dist == "gauss":
-                    err = lc.counts_err
+                err = lc._gaussian_counts_err()
                 flux_iterable = get_flux_iterable_from_segments(
                     lc.time, lc_gti, segment_size, n_bin, fluxes=lc.counts, errors=err
                 )
