@@ -268,15 +268,13 @@ class Multitaper(Powerspectrum):
             self.freq, self.multitaper_norm_power = self._fourier_multitaper_lomb_scargle(
                 lc, NW=NW, low_bias=low_bias
             )
-
-            self.unnorm_power = self.multitaper_norm_power * lc.n
-
         else:
             self.freq, self.multitaper_norm_power = self._fourier_multitaper(
                 lc, NW=NW, adaptive=adaptive, jackknife=jackknife, low_bias=low_bias
             )
 
-            self.unnorm_power = self.multitaper_norm_power * lc.n / (2 * lc.dt)
+        # multitaper_norm_power is one-sided: the factor 2 accounts for the negative frequencies
+        self.unnorm_power = self.multitaper_norm_power * lc.n / (2 * lc.dt)
 
         self.power = self._normalize_multitaper(self.unnorm_power)
 
@@ -788,6 +786,8 @@ class Multitaper(Powerspectrum):
 
         psd_multitaper_ls = np.array(psd_multitaper_ls)
         psd_multitaper_ls = np.mean(psd_multitaper_ls, axis=-2)
+        # Same one-sided normalization as in _fourier_multitaper
+        psd_multitaper_ls *= 2 * lc.dt
 
         self.jk_var_deg_freedom = None
         self.eigvals = eigvals

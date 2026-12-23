@@ -346,3 +346,11 @@ class TestMultitaperNoiseLevel:
         )
         mtp = Multitaper(lc, norm="leahy", lombscargle=True)
         assert np.isclose(np.mean(mtp.power), 2, rtol=0.15)
+
+    def test_lombscargle_multitaper_norm_power(self):
+        """``multitaper_norm_power`` has the same units with and without Lomb-Scargle."""
+        mtp = Multitaper(self.lc)
+        mtp_ls = Multitaper(self.lc, lombscargle=True)
+        assert np.isclose(
+            np.mean(mtp_ls.multitaper_norm_power), np.mean(mtp.multitaper_norm_power), rtol=0.03
+        )
