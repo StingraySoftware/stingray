@@ -37,10 +37,6 @@ from stingray.lombscargle import (
 from stingray.multitaper import (
     Multitaper,
 )
-from stingray.covariancespectrum import (
-    Covariancespectrum,
-    AveragedCovariancespectrum,
-)
 from stingray.crosscorrelation import (
     CrossCorrelation,
     AutoCorrelation,
@@ -84,8 +80,6 @@ __all__ = [
     "LombScarglePowerspectrum",
     "LombScargleCrossspectrum",
     "Multitaper",
-    "Covariancespectrum",
-    "AveragedCovariancespectrum",
     "CrossCorrelation",
     "AutoCorrelation",
     "CrossBispectrum",

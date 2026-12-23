@@ -324,3 +324,38 @@ class TestMultitaper(object):
         assert np.allclose(mtp.freq, mtp_ls.freq)
         assert np.allclose(mtp.freq, ps.freq)
         assert mtp.power.shape == ps.power.shape
+
+
+class TestMultitaperNoiseLevel:
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(20261223)
+        cls.lc = Lightcurve(np.arange(1024) * 0.1, rng.poisson(100, 1024), dt=0.1, skip_checks=True)
+
+    @pytest.mark.parametrize("kwargs", [{}, {"adaptive": True}, {"lombscargle": True}])
+    def test_white_noise_level_agrees_with_powerspectrum(self, kwargs):
+        """Pure Poisson noise has a Leahy level of 2, the same as in ``Powerspectrum``."""
+        level = np.mean(Multitaper(self.lc, norm="leahy", jackknife=False, **kwargs).power)
+        assert np.isclose(level, 2, rtol=0.1)
+        assert np.isclose(level, np.mean(Powerspectrum(self.lc, norm="leahy").power), rtol=0.03)
+
+    def test_lombscargle_white_noise_level_with_gap(self):
+        """A long gap in the data does not change the Leahy level of pure Poisson noise."""
+        good = np.abs(self.lc.time - 51.2) > 25
+        lc = Lightcurve(
+            self.lc.time[good],
+            self.lc.counts[good],
+            dt=self.lc.dt,
+            gti=self.lc.gti,
+            skip_checks=True,
+        )
+        mtp = Multitaper(lc, norm="leahy", lombscargle=True)
+        assert np.isclose(np.mean(mtp.power), 2, rtol=0.15)
+
+    def test_lombscargle_multitaper_norm_power(self):
+        """``multitaper_norm_power`` has the same units with and without Lomb-Scargle."""
+        mtp = Multitaper(self.lc)
+        mtp_ls = Multitaper(self.lc, lombscargle=True)
+        assert np.isclose(
+            np.mean(mtp_ls.multitaper_norm_power), np.mean(mtp.multitaper_norm_power), rtol=0.03
+        )

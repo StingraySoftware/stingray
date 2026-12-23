@@ -1,0 +1,1 @@
+``ExcessVarianceSpectrum`` now returns its results, which were always NaN, and ignores the gaps between good time intervals.

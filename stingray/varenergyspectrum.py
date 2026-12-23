@@ -1,11 +1,19 @@
+import copy
+from collections import namedtuple
 from collections.abc import Iterable
 import numpy as np
 import warnings
 from stingray.base import StingrayObject
-from stingray.gti import check_separate, cross_two_gtis
+from stingray.gti import check_separate, create_gti_mask, cross_gtis, cross_two_gtis
 
 from stingray.lightcurve import Lightcurve
-from stingray.utils import assign_value_if_none, simon, excess_variance, show_progress
+from stingray.utils import (
+    assign_value_if_none,
+    excess_variance,
+    fix_segment_size_to_integer_samples,
+    show_progress,
+    simon,
+)
 
 from stingray.fourier import (
     avg_cs_from_timeseries,
@@ -29,6 +37,20 @@ __all__ = [
     "CountSpectrum",
     "get_non_overlapping_ref_band",
 ]
+
+# The data in one energy band. For events, ``time`` contains the arrival times, and the other
+# fields are None. For light curves, ``counts`` is the flux in each time bin and ``variance`` the
+# square of its error bar.
+_BandData = namedtuple("_BandData", ["time", "counts", "variance"], defaults=[None, None])
+
+
+def _as_lightcurve_list(data):
+    """Return a list if the input is a light curve or a list of them, None otherwise."""
+    if isinstance(data, Lightcurve):
+        return [data]
+    if isinstance(data, (list, tuple)) and all(isinstance(lc, Lightcurve) for lc in data):
+        return list(data)
+    return None
 
 
 def get_non_overlapping_ref_band(channel_band, ref_band):
@@ -133,10 +155,19 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
     This class is only a base for the various variability spectra, and it's
     not to be instantiated by itself.
 
+    The input data can be an event list or, if the photons are not available, a list of
+    light curves, one for each energy band. In this case:
+
+    * all light curves must have the same time bins (``bin_time`` is ignored);
+    * ``energy_spec`` gives the edges of the energy bands of the light curves, in order;
+    * the reference band is the sum of the light curves whose energies are inside ``ref_band``;
+    * the noise of the light curves with ``err_dist="poisson"`` is calculated from their
+      counts, otherwise from their error bars.
+
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band
 
     freq_interval : ``[f0, f1]``, floats
         the frequency range over which calculating the variability quantity
@@ -152,12 +183,20 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         minimum and maximum energy of the reference band. If ``None``, the
         full band is used.
 
+    bin_time : float, default 1
+        Time resolution, in seconds, of the light curves created from the events.
+
     use_pi : bool, default ``False``
         Use channel instead of energy
 
-    events2 : :class:`stingray.events.EventList` object
-        event list for the second channel, if not the same. Useful if the
-        reference band has to be taken from another detector.
+    segment_size : float
+        Length, in seconds, of the segments of data used for the averaged periodograms.
+
+    events2 : :class:`stingray.events.EventList` object, or (list of) :class:`stingray.Lightcurve`
+        Data for the second channel, if not the same. Useful if the
+        reference band has to be taken from another detector. A list needs one light curve per
+        energy band; a single light curve is used as reference for all energy bands. The noise
+        of these data must be independent of that of ``events``.
 
     return_complex: bool, default False
         In spectra that produce complex values, return the whole spectrum.
@@ -188,6 +227,10 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
     """
 
     main_array_attr = "energy"
+
+    # Whether the input data are light curves, and if they all contain photon counts.
+    _use_lightcurves = False
+    _is_poisson = True
 
     def __init__(
         self,
@@ -232,11 +275,11 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             # This will be set to True in ComplexCovariance
             return
 
+        self.energy_intervals = list(zip(energies[0:-1], energies[1:]))
+
         self.events1 = events
         self.events2 = assign_value_if_none(events2, events)
         self._analyze_inputs()
-
-        self.energy_intervals = list(zip(energies[0:-1], energies[1:]))
 
         self.ref_band = np.asanyarray(assign_value_if_none(ref_band, [0, np.inf]))
 
@@ -245,12 +288,14 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         self.segment_size = self.delta_nu = None
         if segment_size is not None:
+            if self._use_lightcurves:
+                segment_size, _ = fix_segment_size_to_integer_samples(segment_size, self.bin_time)
             self.segment_size = segment_size
             self.delta_nu = 1 / self.segment_size
 
         self._create_empty_spectrum()
 
-        if events.time is None or len(events.time) == 0:
+        if not self._use_lightcurves and (events.time is None or len(events.time) == 0):
             simon("There are no events in your event list! Can't make a spectrum!")
         else:
             self._spectrum_function()
@@ -278,6 +323,13 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         Also, if the event lists are distinct, calculate common GTIs.
         """
+        lcs1, lcs2 = _as_lightcurve_list(self.events1), _as_lightcurve_list(self.events2)
+        if (lcs1 is None) != (lcs2 is None):
+            raise TypeError("events and events2 must both be event lists or both light curves")
+        if lcs1 is not None:
+            self._analyze_lightcurves(lcs1, lcs2)
+            return
+
         events1 = self.events1
         events2 = self.events2
         common_gti = events1.gti
@@ -288,6 +340,44 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             common_gti = cross_two_gtis(events1.gti, events2.gti)
             self.same_events = False
         self.gti = common_gti
+
+    def _analyze_lightcurves(self, lcs1, lcs2):
+        """Check that the light curves are compatible, and set the same variables as for events."""
+        self._use_lightcurves = True
+        self.same_events = self.events2 is self.events1
+        # A single light curve, not in a list, is the reference for all energy bands.
+        self._single_reference = not self.same_events and isinstance(self.events2, Lightcurve)
+
+        n_bands = len(self.energy_intervals)
+        if len(lcs1) != n_bands or not (self._single_reference or len(lcs2) == n_bands):
+            raise ValueError(
+                f"energy_spec defines {n_bands} energy bands: "
+                "please provide one light curve per energy band"
+            )
+
+        first = lcs1[0]
+        for lc in lcs1 + lcs2:
+            if (
+                lc.n != first.n
+                or not np.isclose(lc.dt, first.dt)
+                or lc.mjdref != first.mjdref
+                or np.max(np.abs(lc.time - first.time)) > 0.01 * first.dt
+            ):
+                raise ValueError("All light curves must have the same time bins and MJDREF")
+
+        if self.bin_time != 1 and not np.isclose(self.bin_time, first.dt):
+            warnings.warn("bin_time is ignored: the time resolution is that of the light curves")
+
+        # Use object arrays: StingrayObject would try to save a list as a column of the spectrum.
+        self.events1 = np.empty(len(lcs1), dtype=object)
+        self.events1[:] = lcs1
+        self.events2 = self.events1
+        if not self.same_events:
+            self.events2 = np.empty(len(lcs2), dtype=object)
+            self.events2[:] = lcs2
+        self.bin_time = first.dt
+        self.gti = cross_gtis([lc.gti for lc in lcs1 + lcs2])
+        self._is_poisson = all(lc.err_dist.lower() == "poisson" for lc in lcs1 + lcs2)
 
     def _create_empty_spectrum(self):
         """Allocate the arrays of the output spectrum.
@@ -321,6 +411,87 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         """
         return events.time[self._get_energy_mask(events, erange)]
 
+    def _get_band_data(self, data, erange):
+        """Get the data in the wanted energy range(s).
+
+        Parameters
+        ----------
+        data : ``self.events1`` or ``self.events2``
+            Event list, or list of light curves
+        erange : [e0, e1] or [[e0, e1], [e2, e3], ...]
+            Energy range(s) in keV, or PI channel range(s) if ``self.use_pi`` is True
+
+        Returns
+        -------
+        band : ``_BandData``
+            The arrival times of the events, or the sum of the light curves.
+        """
+        if not self._use_lightcurves:
+            return _BandData(self._get_times_from_energy_range(data, erange))
+
+        if data is self.events2 and self._single_reference:
+            lcs = data
+        else:
+            lcs = [lc for lc, good in zip(data, self._get_lightcurve_mask(erange)) if good]
+        if len(lcs) == 0:
+            raise ValueError(f"No light curves in the energy range {erange}")
+
+        counts = np.sum([lc.counts for lc in lcs], axis=0)
+        # The variance expected from Poisson statistics is the number of counts
+        variance = np.sum(
+            [lc.counts if lc.err_dist.lower() == "poisson" else lc.counts_err**2 for lc in lcs],
+            axis=0,
+        )
+        return _BandData(lcs[0].time, counts, variance)
+
+    def _get_lightcurve_mask(self, erange):
+        """Select the light curves whose energy band is inside one of the energy ranges."""
+        mask = np.zeros(len(self.energy_intervals), dtype=bool)
+        for i, (elow, ehigh) in enumerate(self.energy_intervals):
+            for emin, emax in np.atleast_2d(erange):
+                if emin <= elow and ehigh <= emax:
+                    mask[i] = True
+                elif emin < ehigh and elow < emax:
+                    raise ValueError(
+                        f"The limits of the energy range {emin:g}-{emax:g} must be edges of the "
+                        "energy bands of the light curves"
+                    )
+        return mask
+
+    def _get_noise_rate(self, band):
+        """Count rate of a Poisson process with the same noise as the data in this energy band.
+
+        For events, this is just the count rate. For light curves, it is the variance in each
+        bin divided by the bin time.
+        """
+        return get_average_ctrate(band.time, self.gti, self.segment_size, counts=band.variance)
+
+    def _average_pds(self, band, norm):
+        """Averaged periodogram in one energy band."""
+        return avg_pds_from_timeseries(
+            band.time,
+            self.gti,
+            self.segment_size,
+            self.bin_time,
+            silent=True,
+            norm=norm,
+            fluxes=band.counts,
+        )
+
+    def _average_cs(self, band1, band2, norm):
+        """Averaged cross spectrum between two energy bands."""
+        return avg_cs_from_timeseries(
+            band1.time,
+            band2.time,
+            self.gti,
+            self.segment_size,
+            self.bin_time,
+            silent=True,
+            norm=norm,
+            fluxes1=band1.counts,
+            fluxes2=band2.counts,
+        )
+
     def _get_energy_mask(self, events, erange):
         """Select the events in one or more energy (or PI channel) ranges."""
         energies = events.pi if self.use_pi else events.energy
@@ -333,10 +504,15 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         """Count rate of the photons that are both in the subject and in the reference band.
 
         The Poisson noise of these photons is the same in the two bands, so that it does
-        not average out in the cross spectrum.
+        not average out in the cross spectrum. For light curves, see ``_get_noise_rate``.
         """
         if not self.same_events:
             return 0.0
+        if self._use_lightcurves:
+            shared = self._get_lightcurve_mask(erange) & self._get_lightcurve_mask(self.ref_band)
+            if not np.any(shared):
+                return 0.0
+            return self._get_noise_rate(self._get_band_data(self.events1, erange))
         mask = self._get_energy_mask(self.events1, erange)
         mask &= self._get_energy_mask(self.events1, self.ref_band)
         if not np.any(mask):
@@ -468,6 +644,9 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         eint: iterable
             Energy interval
         """
+        if not self._is_poisson:
+            # The units of the flux are arbitrary, there are no photons to count.
+            return True
         if phot_per_segment < self.min_phot_per_segment:
             streint = [f"{x:g}" for x in eint]
             warnings.warn(
@@ -592,8 +771,8 @@ class RmsSpectrum(VarEnergySpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     freq_interval : ``[f0, f1]``, list of float
         the frequency range over which calculating the variability quantity
@@ -612,8 +791,8 @@ class RmsSpectrum(VarEnergySpectrum):
     use_pi : bool, default ``False``
         Use channel instead of energy
 
-    events2 : :class:`stingray.events.EventList` object
-        event list for the second channel, if not the same. Useful if the
+    events2 : :class:`stingray.events.EventList` object, or (list of) :class:`stingray.Lightcurve`
+        event list or light curves for the second channel, if not the same. Useful if the
         reference band has to be taken from another detector.
 
     norm : str, one of ["abs", "frac"]
@@ -666,6 +845,9 @@ class RmsSpectrum(VarEnergySpectrum):
         )
 
     def _spectrum_function(self):
+        if self._use_lightcurves and self._single_reference and len(self.energy_intervals) > 1:
+            raise ValueError("events2 must contain one light curve per energy band")
+
         # Get the frequency bins to be averaged in the final results.
         good = self._get_good_frequency_bins()
         n_ave_bin = np.count_nonzero(good)
@@ -676,15 +858,13 @@ class RmsSpectrum(VarEnergySpectrum):
         for i, eint in enumerate(show_progress(self.energy_intervals)):
             # Extract events from the subject band and calculate the count rate
             # and Poisson noise level.
-            sub_events = self._get_times_from_energy_range(self.events1, eint)
-            countrate_sub = get_average_ctrate(sub_events, self.gti, self.segment_size)
+            sub_band = self._get_band_data(self.events1, eint)
+            countrate_sub = self._get_noise_rate(sub_band)
             if not self.check_phot_per_segment(countrate_sub * self.segment_size, eint):
                 continue
 
             # Calculate the PDS
-            results = avg_pds_from_timeseries(
-                sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-            )
+            results = self._average_pds(sub_band, norm="abs")
             if results is None:
                 continue
             mean_sub_power = np.mean(results["power"][good])
@@ -694,27 +874,17 @@ class RmsSpectrum(VarEnergySpectrum):
             if not self.same_events:
                 # Extract events from the subject band in the other array, and
                 # calculate the count rate and the PDS.
-                sub_events2 = self._get_times_from_energy_range(self.events2, eint)
-                countrate_sub2 = get_average_ctrate(sub_events2, self.gti, self.segment_size)
+                sub_band2 = self._get_band_data(self.events2, eint)
+                countrate_sub2 = self._get_noise_rate(sub_band2)
                 if not self.check_phot_per_segment(countrate_sub2 * self.segment_size, eint):
                     continue
-                results2 = avg_pds_from_timeseries(
-                    sub_events2, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-                )
+                results2 = self._average_pds(sub_band2, norm="abs")
                 if results2 is None:
                     continue
                 mean_sub_power2 = np.mean(results2["power"][good])
 
                 # Calculate the cross spectrum
-                results = avg_cs_from_timeseries(
-                    sub_events,
-                    sub_events2,
-                    self.gti,
-                    self.segment_size,
-                    self.bin_time,
-                    silent=True,
-                    norm="abs",
-                )
+                results = self._average_cs(sub_band, sub_band2, norm="abs")
                 if results is None:
                     continue
                 # The noise of the two detectors is independent, and it is not in the cospectrum
@@ -755,8 +925,8 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     freq_interval : ``[f0, f1]``, list of float
         the frequency range over which calculating the variability quantity
@@ -819,14 +989,16 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
         )
 
     def _spectrum_function(self):
-        spec = np.zeros(len(self.energy_intervals))
-        spec_err = np.zeros_like(spec)
         for i, eint in enumerate(self.energy_intervals):
-            lc = self._construct_lightcurves(eint, exclude=False, only_base=True)
+            if self._use_lightcurves:
+                lc = copy.deepcopy(self.events1[i])
+                lc.gti = self.gti
+            else:
+                lc = self._construct_lightcurves(eint, exclude=False, only_base=True)
+            # The bins outside GTIs are empty: they would look like variability.
+            lc = lc.apply_gtis(inplace=False)
 
-            spec[i], spec_err[i] = excess_variance(lc, self.normalization)
-
-        return spec, spec_err
+            self.spectrum[i], self.spectrum_error[i] = excess_variance(lc, self.normalization)
 
 
 class CountSpectrum(VarEnergySpectrum):
@@ -836,8 +1008,8 @@ class CountSpectrum(VarEnergySpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     energy_spec : list or tuple ``(emin, emax, N, type)``
         if a ``list`` is specified, this is interpreted as a list of bin edges;
@@ -876,12 +1048,16 @@ class CountSpectrum(VarEnergySpectrum):
         )
 
     def _spectrum_function(self):
-        events = self.events1
-
         for i, eint in show_progress(enumerate(self.energy_intervals)):
-            sub_events = self._get_times_from_energy_range(events, eint)
+            sub_band = self._get_band_data(self.events1, eint)
 
-            sp = sub_events.size
+            if self._use_lightcurves:
+                good = create_gti_mask(sub_band.time, self.gti, dt=self.bin_time)
+                self.spectrum[i] = np.sum(sub_band.counts[good])
+                self.spectrum_error[i] = np.sqrt(np.sum(sub_band.variance[good]))
+                continue
+
+            sp = sub_band.time.size
             self.spectrum[i] = sp
             self.spectrum_error[i] = np.sqrt(sp)
 
@@ -895,8 +1071,8 @@ class LagSpectrum(VarEnergySpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     freq_interval : ``[f0, f1]``, list of float
         the frequency range over which calculating the variability quantity
@@ -916,8 +1092,8 @@ class LagSpectrum(VarEnergySpectrum):
     use_pi : bool, default ``False``
         Use channel instead of energy
 
-    events2 : :class:`stingray.events.EventList` object
-        event list for the second channel, if not the same. Useful if the
+    events2 : :class:`stingray.events.EventList` object, or (list of) :class:`stingray.Lightcurve`
+        event list or light curves for the second channel, if not the same. Useful if the
         reference band has to be taken from another detector.
 
     Attributes
@@ -967,16 +1143,15 @@ class LagSpectrum(VarEnergySpectrum):
 
     def _spectrum_function(self):
         # Extract the photon arrival times from the reference band
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
+        ref_band = self._get_band_data(self.events2, self.ref_band)
 
         # Calculate the PDS in the reference band. Needed to calculate errors.
-        results = avg_pds_from_timeseries(
-            ref_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="none"
-        )
+        results = self._average_pds(ref_band, norm="none")
 
-        # Nph per interval, so on average it's the total number of events divided by
-        # the number of intervals
-        ref_power_noise = poisson_level(norm="none", n_ph=ref_events.size / results.meta["m"])
+        # Nph per interval, only from the data in the intervals that are analyzed
+        ref_power_noise = poisson_level(
+            norm="none", n_ph=self._get_noise_rate(ref_band) * self.segment_size
+        )
         freq = results["freq"]
         ref_power = results["power"]
         m_ave = results.meta["m"]
@@ -991,29 +1166,18 @@ class LagSpectrum(VarEnergySpectrum):
         f = (self.freq_interval[0] + self.freq_interval[1]) / 2
         for i, eint in enumerate(show_progress(self.energy_intervals)):
             # Extract the photon arrival times from the subject band
-            sub_events = self._get_times_from_energy_range(self.events1, eint)
+            sub_band = self._get_band_data(self.events1, eint)
 
-            results_cross = avg_cs_from_timeseries(
-                sub_events,
-                ref_events,
-                self.gti,
-                self.segment_size,
-                self.bin_time,
-                silent=True,
-                norm="none",
-            )
+            results_cross = self._average_cs(sub_band, ref_band, norm="none")
 
-            results_ps = avg_pds_from_timeseries(
-                sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="none"
-            )
+            results_ps = self._average_pds(sub_band, norm="none")
 
             if results_cross is None or results_ps is None:
                 continue
 
-            # Nph per interval, so on average it's the total number of events divided by
-            # the number of intervals
+            # Nph per interval, only from the data in the intervals that are analyzed
             sub_power_noise = poisson_level(
-                norm="none", n_ph=sub_events.size / results_ps.meta["m"]
+                norm="none", n_ph=self._get_noise_rate(sub_band) * self.segment_size
             )
 
             cross = results_cross["power"]
@@ -1068,8 +1232,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     freq_interval : ``[f0, f1]``, list of float
         the frequency range over which calculating the variability quantity
@@ -1089,8 +1253,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     use_pi : bool, default ``False``
         Use channel instead of energy
 
-    events2 : :class:`stingray.events.EventList` object
-        event list for the second channel, if not the same. Useful if the
+    events2 : :class:`stingray.events.EventList` object, or (list of) :class:`stingray.Lightcurve`
+        event list or light curves for the second channel, if not the same. Useful if the
         reference band has to be taken from another detector.
 
     norm : str, one of ["abs", "frac"]
@@ -1149,13 +1313,11 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
     def _spectrum_function(self):
         # Extract events from the reference band and calculate the PDS and
         # the Poisson noise level.
-        ref_events = self._get_times_from_energy_range(self.events2, self.ref_band)
-        countrate_ref = get_average_ctrate(ref_events, self.gti, self.segment_size)
+        ref_band = self._get_band_data(self.events2, self.ref_band)
+        countrate_ref = self._get_noise_rate(ref_band)
         ref_power_noise = poisson_level(norm="abs", meanrate=countrate_ref)
 
-        results = avg_pds_from_timeseries(
-            ref_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-        )
+        results = self._average_pds(ref_band, norm="abs")
         freq = results["freq"]
         ref_power = results["power"]
         m_ave = results.meta["m"]
@@ -1171,27 +1333,17 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
 
         for i, eint in enumerate(show_progress(self.energy_intervals)):
             # Extract events from the subject band
-            sub_events = self._get_times_from_energy_range(self.events1, eint)
-            countrate_sub = get_average_ctrate(sub_events, self.gti, self.segment_size)
+            sub_band = self._get_band_data(self.events1, eint)
+            countrate_sub = self._get_noise_rate(sub_band)
             phot_per_segment = countrate_sub * self.segment_size
             if not self.check_phot_per_segment(phot_per_segment, eint):
                 continue
 
             sub_power_noise = poisson_level(norm="abs", meanrate=countrate_sub)
 
-            results_cross = avg_cs_from_timeseries(
-                sub_events,
-                ref_events,
-                self.gti,
-                self.segment_size,
-                self.bin_time,
-                silent=True,
-                norm="abs",
-            )
+            results_cross = self._average_cs(sub_band, ref_band, norm="abs")
 
-            results_ps = avg_pds_from_timeseries(
-                sub_events, self.gti, self.segment_size, self.bin_time, silent=True, norm="abs"
-            )
+            results_ps = self._average_pds(sub_band, norm="abs")
 
             if results_cross is None or results_ps is None:
                 continue
@@ -1250,8 +1402,8 @@ class CovarianceSpectrum(ComplexCovarianceSpectrum):
 
     Parameters
     ----------
-    events : :class:`stingray.events.EventList` object
-        event list
+    events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
+        event list, or one light curve per energy band (see :class:`VarEnergySpectrum`)
 
     freq_interval : ``[f0, f1]``, list of float
         the frequency range over which calculating the variability quantity
@@ -1271,8 +1423,8 @@ class CovarianceSpectrum(ComplexCovarianceSpectrum):
     use_pi : bool, default ``False``
         Use channel instead of energy
 
-    events2 : :class:`stingray.events.EventList` object
-        event list for the second channel, if not the same. Useful if the
+    events2 : :class:`stingray.events.EventList` object, or (list of) :class:`stingray.Lightcurve`
+        event list or light curves for the second channel, if not the same. Useful if the
         reference band has to be taken from another detector.
 
     norm : str, one of ["abs", "frac"]

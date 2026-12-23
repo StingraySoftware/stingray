@@ -315,23 +315,6 @@ Dynamical CrossBispectrum
 ----
 
 
-Covariancespectrum
-------------------
-
-.. autoclass:: stingray.Covariancespectrum
-   :members:
-
-----
-
-AveragedCovariancespectrum
---------------------------
-
-.. autoclass:: stingray.AveragedCovariancespectrum
-   :members:
-   :inherited-members:
-
-----
-
 VarEnergySpectrum
 -----------------
 Abstract base class for spectral timing products including
