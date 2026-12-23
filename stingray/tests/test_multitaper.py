@@ -128,7 +128,7 @@ class TestMultitaper(object):
             with pytest.warns(UserWarning) as record:
                 mtp = Multitaper(getattr(self, lightcurve))
             assert mtp.err_dist == "gauss"
-            assert mtp.var == np.mean(getattr(self, lightcurve).counts_err) ** 2
+            assert mtp.var == np.mean(getattr(self, lightcurve).counts_err ** 2)
             assert np.any(["not poisson" in r.message.args[0] for r in record])
 
     @pytest.mark.parametrize("lombscargle", [False, True])

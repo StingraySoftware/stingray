@@ -857,12 +857,12 @@ def lscrossspectrum_from_lightcurve(
     if lc1.err_dist == "poisson":
         lscs.variance1 = lc1.meancounts
     else:
-        lscs.variance1 = np.mean(lc1.counts_err) ** 2
+        lscs.variance1 = np.mean(lc1.counts_err**2)
         lscs.err_dist = "gauss"
     if lc2.err_dist == "poisson":
         lscs.variance2 = lc2.meancounts
     else:
-        lscs.variance2 = np.mean(lc2.counts_err) ** 2
+        lscs.variance2 = np.mean(lc2.counts_err**2)
         lscs.err_dist = "gauss"
 
     lscs.power = lscs._normalize_crossspectrum(lscs.unnorm_power)

@@ -1,0 +1,1 @@
+Leahy-normalized spectra of light curves with Gaussian errors are now correct when the error bars are not all equal; the powers were previously too high.

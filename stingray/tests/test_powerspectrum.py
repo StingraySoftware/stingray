@@ -13,6 +13,7 @@ from stingray import Lightcurve
 from stingray.events import EventList
 from stingray.utils import HAS_NUMBA, HAS_FINUFFT
 from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectrum
+from stingray import LombScarglePowerspectrum, Multitaper
 from stingray.powerspectrum import GtiCorrPowerspectrum
 from stingray.powerspectrum import powerspectrum_from_time_array, powerspectrum_from_events
 from stingray.fourier import poisson_level
@@ -174,6 +175,16 @@ class TestAveragedPowerspectrumEvents(object):
             loc = getattr(loc_pds, attr)
             renorm = getattr(renorm_pds, attr)
             assert loc == renorm
+
+    @pytest.mark.parametrize("spectrum", [Powerspectrum, LombScarglePowerspectrum, Multitaper])
+    def test_leahy_norm_with_unequal_error_bars(self, spectrum):
+        """With error bars of different sizes, the Leahy normalization uses the mean of the
+        squared errors (the variance of the noise), not the square of the mean error."""
+        err = np.tile([1.0, 5.0], 128)
+        counts = np.random.default_rng(1).normal(100, err)
+        lc = Lightcurve(np.arange(err.size), counts, err=err, dt=1, err_dist="gauss")
+        spec = spectrum(lc, norm="leahy")
+        assert np.allclose(spec.power, spec.unnorm_power * 2 / np.sum(err**2))
 
     def test_from_lc_iter_with_err_works(self):
         def iter_lc_with_errs(iter_lc):

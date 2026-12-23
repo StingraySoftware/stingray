@@ -2686,7 +2686,7 @@ def _ft_iterable_from_fluxes(flux_iterable):
         n_bin : int
             The number of bins in the segment
         variance : float or None
-            The square of the mean error bar, if errors are given
+            The mean of the squared error bars, if errors are given
 
         ``None`` is yielded for missing or empty segments, so that iterables
         from two channels stay aligned when zipped together.
@@ -2701,7 +2701,7 @@ def _ft_iterable_from_fluxes(flux_iterable):
         variance = None
         if isinstance(flux, tuple):
             flux, err = flux
-            variance = np.mean(err) ** 2
+            variance = np.mean(err**2)
 
         yield fft(flux), flux.sum(), flux.size, variance
 
