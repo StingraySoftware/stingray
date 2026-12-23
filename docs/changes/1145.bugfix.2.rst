@@ -1,0 +1,1 @@
+``Lightcurve.read()`` does not treat HEASARC light curves without error bars as noiseless anymore: it sets ``err_dist="none"``, so that Poisson noise is assumed, and gives a warning.

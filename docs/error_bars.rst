@@ -33,7 +33,8 @@ counts (the default), and ``"none"`` when it contains count rates (``input_count
 :meth:`Lightcurve.read <stingray.Lightcurve.read>` uses the ``err_dist`` saved in the file,
 if there is one. Files written by Stingray usually have it, plain text files do not. In this
 case, the light curve will be ``"gauss"`` if the file contains error bars. If they are photon
-counts, use ``Lightcurve.read(filename, fmt="ascii.csv", err_dist="poisson")``.
+counts, use ``Lightcurve.read(filename, fmt="ascii.csv", err_dist="poisson")``. Light curves
+in the HEASARC format (``fmt="hea"``) with no error bars are read as ``"none"``, with a warning.
 
 .. warning::
 

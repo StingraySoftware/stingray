@@ -1939,8 +1939,9 @@ class Lightcurve(StingrayTimeseries):
 
         err_dist: str, default None
             Error distribution to use if it is not specified in the file (e.g., for
-            ASCII files). If None, it is ``"gauss"`` if the file contains error bars, and
-            for 'hea' files. Otherwise, it is the default of :class:`Lightcurve`.
+            ASCII files). If None, it is ``"gauss"`` if the file contains error bars.
+            Otherwise, it is ``"none"`` for 'hea' files (with a warning), and the default of
+            :class:`Lightcurve` for the others.
         skip_checks : bool
             See :class:`Lightcurve` documentation
         **fits_kwargs : additional keyword arguments
@@ -1954,6 +1955,13 @@ class Lightcurve(StingrayTimeseries):
 
         if fmt is not None and fmt.lower() in ("hea", "ogip"):
             data = lcurve_from_fits(filename, **fits_kwargs)
+            if err_dist is None and data["err"] is None:
+                simon(
+                    "There are no error bars in the file: setting err_dist='none'. Poisson noise "
+                    "will be assumed when needed. If the light curve contains photon counts, use "
+                    "err_dist='poisson' to avoid this warning."
+                )
+                err_dist = "none"
             data.update({"err_dist": err_dist or "gauss", "skip_checks": skip_checks})
             return Lightcurve(**data)
 

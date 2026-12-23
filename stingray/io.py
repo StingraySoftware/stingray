@@ -488,7 +488,7 @@ def lcurve_from_fits(
     -------
     data : dict
         Dictionary containing all information needed to create a
-        :class:`stingray.Lightcurve` object
+        :class:`stingray.Lightcurve` object. ``err`` is None if the file has no error bars.
 
     Other Parameters
     ----------------
@@ -608,12 +608,13 @@ def lcurve_from_fits(
 
     try:
         rate_e = np.array(lctable.field(errorcolumn), dtype=np.longdouble)
-    except Exception:
-        rate_e = np.zeros_like(rate)
+    except KeyError:
+        rate_e = None
 
     if "RATE" in ratecolumn:
         rate *= dt
-        rate_e *= dt
+        if rate_e is not None:
+            rate_e *= dt
 
     try:
         fracexp = np.array(lctable.field("FRACEXP"), dtype=np.longdouble)
@@ -623,7 +624,8 @@ def lcurve_from_fits(
     good_intervals = (rate == rate) * (fracexp >= fracexp_limit)
 
     rate[good_intervals] /= fracexp[good_intervals]
-    rate_e[good_intervals] /= fracexp[good_intervals]
+    if rate_e is not None:
+        rate_e[good_intervals] /= fracexp[good_intervals]
 
     rate[~good_intervals] = 0
 

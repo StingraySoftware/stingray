@@ -1422,6 +1422,29 @@ class TestLightcurve(object):
         assert np.isclose(lc.countrate[0], ctrate)
         assert np.isclose(lc.mjdref, 55197.00076601852)
 
+    @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+    @pytest.mark.filterwarnings("ignore:Assuming that TIMEDEL")
+    def test_read_hea_without_error_bars_warns(self):
+        """HEASARC files with no error bars are not treated as noiseless, and give a warning."""
+        fname = os.path.join(datadir, "lcurve_new.fits")
+        with pytest.warns(UserWarning, match="no error bars in the file"):
+            lc = Lightcurve.read(fname, fmt="hea", skip_checks=True)
+        assert lc.err_dist == "none"
+        with pytest.warns(UserWarning, match="assuming Poisson noise"):
+            assert lc._gaussian_counts_err() is None
+
+    @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+    def test_read_hea_err_dist(self):
+        """With error bars, or if the user sets ``err_dist``, there is no additional warning."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            lc = Lightcurve.read(os.path.join(datadir, "lcurveA.fits"), fmt="hea")
+            assert lc.err_dist == "gauss"
+            assert np.any(lc.counts_err > 0)
+            fname = os.path.join(datadir, "lcurve_new.fits")
+            assert Lightcurve.read(fname, fmt="hea", err_dist="poisson").err_dist == "poisson"
+        assert not any("error bars" in str(r.message) for r in record)
+
     @pytest.mark.skipif("not _HAS_YAML")
     def test_io_with_ascii(self):
         lc = Lightcurve(self.times, self.counts)
