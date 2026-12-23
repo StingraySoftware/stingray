@@ -1,0 +1,1 @@
+``Covariancespectrum`` and ``AveragedCovariancespectrum`` are deprecated and will be removed in Stingray 3.0: use ``stingray.varenergyspectrum.CovarianceSpectrum`` instead.

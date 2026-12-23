@@ -6,6 +6,24 @@ import warnings
 from stingray import AveragedCovariancespectrum, Covariancespectrum, Lightcurve
 from stingray.events import EventList
 
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:.*ovariancespectrum is deprecated:DeprecationWarning"
+)
+
+
+@pytest.mark.parametrize(
+    "func, args", [(Covariancespectrum, ()), (AveragedCovariancespectrum, (16,))]
+)
+def test_deprecation_warning(func, args):
+    """Both classes say, once and pointing to the user's line, what to use instead."""
+    rng = np.random.default_rng(1)
+    lcs = [Lightcurve(np.arange(64), rng.poisson(100, 64), dt=1) for _ in range(2)]
+    with pytest.warns(DeprecationWarning, match=f"^{func.__name__} is deprecated") as record:
+        func(lcs, *args, std=1.0)
+    record = [r for r in record if r.category is DeprecationWarning]
+    assert len(record) == 1
+    assert record[0].filename == __file__
+
 
 class TestCovariancespectrumwithEvents(object):
     def setup_class(self):

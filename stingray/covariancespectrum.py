@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import warnings
 from collections.abc import Iterable
 
 import numpy as np
@@ -34,6 +35,9 @@ class Covariancespectrum(object):
           be (multiple) pairs of energies, and the light curves for the bands of
           interest and reference bands will be produced dynamically.
 
+          .. deprecated:: 2.4.1
+              Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
+              removed in Stingray 3.0.
 
           Parameters
           ----------
@@ -111,6 +115,17 @@ class Covariancespectrum(object):
     """
 
     def __init__(self, data, dt=None, band_interest=None, ref_band_interest=None, std=None):
+        # AveragedCovariancespectrum calls this method from its own ``__init__``: go one level
+        # further up, so that the warning always points to the user's code.
+        stacklevel = 2 if type(self) is Covariancespectrum else 3
+        warnings.warn(
+            f"{type(self).__name__} is deprecated and will be removed in Stingray 3.0. "
+            "Use stingray.varenergyspectrum.CovarianceSpectrum instead (it accepts event lists; "
+            "light curves are supported from Stingray 3.0).",
+            DeprecationWarning,
+            stacklevel=stacklevel,
+        )
+
         self.dt = dt
         self.std = std
 
@@ -477,6 +492,10 @@ class Covariancespectrum(object):
 class AveragedCovariancespectrum(Covariancespectrum):
     """
     Compute a covariance spectrum for the data, defined in [covar spectrum]_ Equation 15.
+
+    .. deprecated:: 2.4.1
+        Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
+        removed in Stingray 3.0.
 
     Parameters
     ----------
