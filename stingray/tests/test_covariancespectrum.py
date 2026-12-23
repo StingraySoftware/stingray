@@ -272,3 +272,41 @@ def test_covariance_error_matches_simulated_scatter():
 
     # The scatter of 200 values is uncertain by 5%, so this is about 4 sigma
     assert np.isclose(np.mean(covar_error), np.std(covar, ddof=1), rtol=0.2)
+
+
+@pytest.mark.parametrize("single_ref", [True, False])
+def test_averaged_covariance_uses_all_segments(single_ref):
+    """The averaged covariance is the mean over all complete segments, whether the reference
+    is a single light curve or a list. The incomplete segment at the end is ignored."""
+    rng = np.random.default_rng(1)
+    time = np.arange(110) * 0.1 + 1e8
+    signal = 1 + 0.5 * np.sin(2 * np.pi * np.arange(110) / 16)
+    counts, ref_counts = rng.poisson(20 * signal), rng.poisson(100 * signal)
+    lc = Lightcurve(time, counts, dt=0.1, skip_checks=True)
+    ref = Lightcurve(time, ref_counts, dt=0.1, skip_checks=True)
+
+    c = AveragedCovariancespectrum(
+        [lc], segment_size=3.2, ref_band_interest=ref if single_ref else [ref]
+    )
+
+    x, y = counts[:96].reshape(3, 32), ref_counts[:96].reshape(3, 32)
+    cov = np.mean([np.cov(x[i], y[i])[0, 1] for i in range(3)])
+    ref_xs = np.mean(np.var(y, axis=1, ddof=1) - np.mean(y, axis=1))
+    assert c.nbins == 3
+    assert np.allclose(c.unnorm_covar, cov)
+    assert np.allclose(c.covar, cov / np.sqrt(ref_xs))
+
+
+def test_averaged_covariance_error_decreases_with_number_of_segments():
+    """With four identical segments, the error bar is half the one of a single segment."""
+    rng = np.random.default_rng(1)
+    signal = 1 + 0.5 * np.sin(2 * np.pi * np.arange(32) / 16)
+    counts, ref_counts = rng.poisson(20 * signal), rng.poisson(100 * signal)
+
+    def covariance_error(n_segments):
+        time = np.arange(32 * n_segments) + 0.5
+        lc = Lightcurve(time, np.tile(counts, n_segments), dt=1)
+        ref = Lightcurve(time, np.tile(ref_counts, n_segments), dt=1)
+        return AveragedCovariancespectrum([lc], 32, ref_band_interest=[ref]).covar_error
+
+    assert np.allclose(covariance_error(4), covariance_error(1) / 2)

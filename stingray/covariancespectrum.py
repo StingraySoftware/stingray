@@ -6,6 +6,7 @@ import numpy as np
 
 from stingray import Lightcurve
 from stingray.events import EventList
+from stingray.gti import bin_intervals_from_gtis, cross_two_gtis
 import stingray.utils as utils
 
 __all__ = ["Covariancespectrum", "AveragedCovariancespectrum"]
@@ -288,8 +289,6 @@ class Covariancespectrum(object):
         """
         Helper method to construct the covariance attribute and fill it with values.
         """
-
-        self.avg_covar = False
         covar = np.zeros(len(self.lcs))
         covar_err = np.zeros(len(self.lcs))
         xs_var = np.zeros(len(self.lcs))
@@ -428,18 +427,17 @@ class Covariancespectrum(object):
         xs_y = self._calculate_excess_variance(lc_y)
         # Noise variance of the reference band
         err2_y = self._calculate_std(lc_y) ** 2
-        # Number of time bins in lightcurve
-        nn = lc_x.n
-        # Number of segments averaged
-        if not self.avg_covar:
-            mm = 1
-        else:
-            mm = self.nbins
 
+        return self._covariance_error_from_variances(xs_x, err2_x, xs_y, err2_y, lc_x.n)
+
+    def _covariance_error_from_variances(self, xs_x, err2_x, xs_y, err2_y, n_bins):
+        """Apply the formula in :meth:`_calculate_covariance_error`.
+
+        ``n_bins`` is the total number of time bins, in all segments.
+        """
         num = xs_x * err2_y + xs_y * err2_x + err2_x * err2_y
-        denom = nn * mm * xs_y
 
-        return (num / denom) ** 0.5
+        return (num / (n_bins * xs_y)) ** 0.5
 
 
 class AveragedCovariancespectrum(Covariancespectrum):
@@ -459,6 +457,8 @@ class AveragedCovariancespectrum(Covariancespectrum):
         The length of each segment in the averaged covariance spectrum.
         The number of segments will be calculated automatically using the
         total length of the data set and the segment_size defined here.
+        Incomplete segments are ignored, unless the whole data set is shorter
+        than ``segment_size``.
 
     dt : float
         The time resolution of the :class:`stingray.Lightcurve` formed
@@ -526,10 +526,6 @@ class AveragedCovariancespectrum(Covariancespectrum):
         """
         Helper method to construct the covariance attribute and fill it with values.
         """
-        self.avg_covar = True
-
-        start_time = self.lcs[0].time[0]
-
         covar = np.zeros(len(self.lcs))
         covar_err = np.zeros(len(self.lcs))
         xs_var = np.zeros(len(self.lcs))
@@ -537,42 +533,40 @@ class AveragedCovariancespectrum(Covariancespectrum):
         for i in range(len(self.lcs)):
             lc = self.lcs[i]
 
-            if np.size(self.ref_band_lcs) == 1:
+            if isinstance(self.ref_band_lcs, Lightcurve):
                 lc_ref = self.ref_band_lcs
             else:
                 lc_ref = self.ref_band_lcs[i]
 
-            tstart = start_time
-            tend = start_time + self.segment_size
-            cv = 0.0
-            cv_err = 0.0
-            xs = 0.0
+            starts, stops = self._get_segment_boundaries(lc, lc_ref)
+            self.nbins = len(starts)
 
-            self.nbins = int((tend - tstart) / self.segment_size)
-            for k in range(self.nbins):
-                start_ind = lc.time.searchsorted(tstart)
-                end_ind = lc.time.searchsorted(tend)
+            cv = xs_x = err2_x = xs_y = err2_y = 0.0
+            for start, stop in zip(starts, stops):
+                lc_seg = lc.truncate(start=start, stop=stop)
+                lc_ref_seg = lc_ref.truncate(start=start, stop=stop)
 
-                lc_seg = lc.truncate(start=start_ind, stop=end_ind)
-                lc_ref_seg = lc_ref.truncate(start=start_ind, stop=end_ind)
+                cv += self._compute_covariance(lc_seg, lc_ref_seg) / self.nbins
+                xs_x += self._calculate_excess_variance(lc_seg) / self.nbins
+                err2_x += self._calculate_std(lc_seg) ** 2 / self.nbins
+                xs_y += self._calculate_excess_variance(lc_ref_seg) / self.nbins
+                err2_y += self._calculate_std(lc_ref_seg) ** 2 / self.nbins
 
-                cv += self._compute_covariance(lc_seg, lc_ref_seg)
-                cv_err += self._calculate_covariance_error(lc_seg, lc_ref_seg)
-                xs += self._calculate_excess_variance(lc_ref_seg)
-                if not xs > 0:
-                    utils.simon(
-                        "The excess variance in the reference band is "
-                        "negative. This implies that the reference "
-                        "band was badly chosen. Beware that the "
-                        "covariance spectra will have NaNs!"
-                    )
+            if not xs_y > 0:
+                utils.simon(
+                    "The excess variance in the reference band is "
+                    "negative. This implies that the reference "
+                    "band was badly chosen. Beware that the "
+                    "covariance spectra will have NaNs!"
+                )
 
-                tstart += self.segment_size
-                tend += self.segment_size
-
-            covar[i] = cv / self.nbins
-            covar_err[i] = cv_err / self.nbins
-            xs_var[i] = xs / self.nbins
+            covar[i] = cv
+            # Average the variances, not the errors: single segments can have a negative
+            # excess variance.
+            covar_err[i] = self._covariance_error_from_variances(
+                xs_x, err2_x, xs_y, err2_y, np.sum(stops - starts)
+            )
+            xs_var[i] = xs_y
 
         self.unnorm_covar = covar
         energy_covar = covar / xs_var**0.5
@@ -582,3 +576,15 @@ class AveragedCovariancespectrum(Covariancespectrum):
         self.covar_error = covar_err
 
         return
+
+    def _get_segment_boundaries(self, lc, lc_ref):
+        """Get the first and last (excluded) bin of each complete segment.
+
+        Segments are inside the good time intervals of both light curves. Light curves shorter
+        than ``segment_size`` are treated as a single segment.
+        """
+        if lc.n < np.rint(self.segment_size / lc.dt):
+            return np.array([0]), np.array([lc.n])
+
+        gti = cross_two_gtis(lc.gti, lc_ref.gti)
+        return bin_intervals_from_gtis(gti, self.segment_size, lc.time, dt=lc.dt)

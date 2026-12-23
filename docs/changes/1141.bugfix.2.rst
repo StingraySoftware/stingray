@@ -1,0 +1,1 @@
+``AveragedCovariancespectrum`` now averages all the segments instead of using only the first one, and accepts a single light curve as reference band.
