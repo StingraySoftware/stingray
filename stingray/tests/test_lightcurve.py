@@ -948,6 +948,23 @@ class TestLightcurve(object):
         assert np.allclose(lc.counts[:4], self.counts)
         assert lc.mjdref == lc1.mjdref
 
+    @pytest.mark.filterwarnings("ignore:.*overlapping time ranges:UserWarning")
+    @pytest.mark.parametrize("times2", [[4, 5], [2, 4]])
+    def test_join_in_gap_is_sorted(self, times2):
+        """If a light curve falls in a gap of the other, with or without overlap, the times of the
+        joined light curve are in order, and counts and errors follow them."""
+        lcs = []
+        for times in np.array([1, 2, 7, 8]), np.array(times2):
+            gti = np.transpose([times - 0.5, times + 0.5])
+            lcs.append(Lightcurve(times, 10 * times, err=times, gti=gti, dt=1, err_dist="gauss"))
+        lc = lcs[0].join(lcs[1])
+
+        times = np.union1d(lcs[0].time, lcs[1].time)
+        overlap = np.isin(times, np.intersect1d(lcs[0].time, lcs[1].time))
+        assert np.array_equal(lc.time, times)
+        assert np.allclose(lc.counts, 10 * times)
+        assert np.allclose(lc.counts_err, np.where(overlap, times / np.sqrt(2), times))
+
     def test_join_overlapping_time_arrays(self):
         _times = [3, 4, 5, 6]
         _counts = [4, 4, 4, 4]

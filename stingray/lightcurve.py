@@ -1367,8 +1367,11 @@ class Lightcurve(StingrayTimeseries):
             new_counts_err = np.concatenate([first_err, second_err])
 
         new_time = np.asanyarray(new_time)
-        new_counts = np.asanyarray(new_counts)
-        new_counts_err = np.asanyarray(new_counts_err)
+        # One of the light curves might fall in a gap of the other
+        order = np.argsort(new_time, kind="stable")
+        new_time = new_time[order]
+        new_counts = np.asanyarray(new_counts)[order]
+        new_counts_err = np.asanyarray(new_counts_err)[order]
         gti = join_gtis(self.gti, other.gti)
 
         lc_new = Lightcurve(

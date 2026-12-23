@@ -1,0 +1,1 @@
+``Lightcurve.join()`` returns the bins in time order also when one of the light curves falls in a gap of the other.
