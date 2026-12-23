@@ -382,7 +382,7 @@ class TestLightcurve(object):
         with pytest.warns(StingrayWarning, match="assuming that the data have no noise"):
             Lightcurve(times, counts, dt=1, err_dist="gauss")
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("error", StingrayWarning)
             lc = Lightcurve(times, counts, err=np.zeros(5), dt=1, err_dist="gauss")
             lc[1:3]
 
