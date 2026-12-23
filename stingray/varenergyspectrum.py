@@ -819,14 +819,12 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
         )
 
     def _spectrum_function(self):
-        spec = np.zeros(len(self.energy_intervals))
-        spec_err = np.zeros_like(spec)
         for i, eint in enumerate(self.energy_intervals):
             lc = self._construct_lightcurves(eint, exclude=False, only_base=True)
+            # The bins outside GTIs are empty: they would look like variability.
+            lc = lc.apply_gtis(inplace=False)
 
-            spec[i], spec_err[i] = excess_variance(lc, self.normalization)
-
-        return spec, spec_err
+            self.spectrum[i], self.spectrum_error[i] = excess_variance(lc, self.normalization)
 
 
 class CountSpectrum(VarEnergySpectrum):

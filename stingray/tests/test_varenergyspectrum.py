@@ -79,6 +79,23 @@ class TestExcVarEnergySpectrum(object):
                 normalization="asdfghjkl",
             )
 
+    @pytest.mark.parametrize("normalization, expected", [("fvar", 0.2), ("none", 1600)])
+    def test_values_in_gtis(self, normalization, expected):
+        """The excess variance of a light curve with a known variability is stored in the
+        spectrum, and the empty bins between good time intervals do not change it."""
+        rng = np.random.default_rng(1)
+        time = np.r_[0:2000, 3000:5000]
+        counts = rng.poisson(200 * (1 + 0.2 * np.sqrt(2) * np.sin(2 * np.pi * time / 20)))
+        times = np.sort(np.repeat(time, counts) + rng.uniform(size=counts.sum()))
+        events = EventList(
+            time=times, energy=np.full(times.size, 5.0), gti=[[0, 2000], [3000, 5000]]
+        )
+        spec = ExcessVarianceSpectrum(
+            events, [0, 0.5], [3, 10], bin_time=1, normalization=normalization
+        )
+        assert np.isclose(spec.spectrum[0], expected, rtol=0.03)
+        assert 0 < spec.spectrum_error[0] < 0.05 * expected
+
 
 class TestVarEnergySpectrum(object):
     @classmethod
