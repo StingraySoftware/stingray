@@ -29,25 +29,225 @@ import scipy.optimize
 import scipy.stats
 import scipy.signal
 import copy
-
-try:
-    from statsmodels.tools.numdiff import approx_hess
-
-    comp_hessian = True
-except ImportError:
-    comp_hessian = False
+import warnings
 
 from stingray.modeling.posterior import (
     Posterior,
     PSDPosterior,
     LogLikelihood,
     PSDLogLikelihood,
+    LaplaceLogLikelihood,
     logmin,
     fitter_to_model_params,
+    _free_parameter_names,
+    _free_parameter_values,
 )
 from stingray.loggingconfig import CustomFormatter, setup_logger
 
 logger = setup_logger()
+
+UNRELIABLE_ERRORS = "The errors of the fit are not reliable"
+
+
+def _steps_for_change(func, pars, delta):
+    """
+    Find how much each parameter has to move for a function to change by a given amount.
+
+    Parameters
+    ----------
+    func : function
+        Function of an array of parameters, returning a number
+    pars : numpy.ndarray
+        The starting parameters
+    delta : float
+        The desired change of ``func``. Changes between ``delta / 5`` and ``5 * delta`` are
+        accepted. This is the mean change on the two sides, so that slopes cancel out.
+
+    Returns
+    -------
+    steps : numpy.ndarray
+        The step in each parameter. It is NaN if ``func`` does not change with that parameter, or
+        if there is no room to move around the starting value.
+    """
+    func_start = func(pars)
+    steps = np.full(pars.size, np.nan)
+    for i in range(pars.size):
+        step = 1e-4 * np.abs(pars[i]) if pars[i] != 0 else 1e-4
+        max_step = np.inf
+        for _ in range(50):
+            shift = np.zeros(pars.size)
+            shift[i] = step
+            diff = np.abs((func(pars + shift) + func(pars - shift)) / 2 - func_start)
+            if not diff < np.abs(logmin) / 10:
+                # Too far: outside the prior, or where the model is not valid
+                max_step = step
+                step /= 10
+                continue
+            if delta / 5 < diff < delta * 5:
+                steps[i] = step
+                break
+            factor = np.clip(np.sqrt(delta / max(diff, 1e-300)), 1e-3, 1e3)
+            step = min(step * factor, max_step / 2)
+    return steps
+
+
+def _parameter_scales(func, pars, max_fraction=np.inf):
+    """
+    Approximate size of the change in each parameter that matters for the fit.
+
+    Optimizers assume that all parameters are numbers around 1. Dividing the parameters by these
+    scales, this is always the case, whatever their units.
+
+    Parameters
+    ----------
+    func : function
+        The function to be minimized
+    pars : numpy.ndarray
+        The starting parameters
+    max_fraction : float, default infinity
+        Maximum scale, as a fraction of the parameter (ignored if the parameter is zero). Far from
+        the minimum, ``func`` can be almost flat, and large scales would let the optimizer jump
+        away.
+
+    Returns
+    -------
+    scales : numpy.ndarray
+        For each parameter, the change that modifies ``func`` by ~0.5: close to the minimum, this
+        is about the error on the parameter. If it cannot be calculated, the absolute value of
+        the parameter, or 1 if it is zero.
+    """
+    delta = 0.01
+    # Close to the minimum, func is a parabola
+    scales = np.full(pars.size, np.nan)
+    if np.abs(func(pars)) < np.abs(logmin) / 10:
+        scales = _steps_for_change(func, pars, delta) * np.sqrt(0.5 / delta)
+    fallback = np.where(pars == 0, 1.0, np.abs(pars))
+    scales = np.where(np.isfinite(scales), scales, fallback)
+    return np.where(pars == 0, scales, np.minimum(scales, max_fraction * fallback))
+
+
+def _numerical_hessian(func, pars, delta=0.01):
+    """
+    Second derivatives of a function around its minimum, from finite differences.
+
+    The step in each parameter is chosen so that ``func`` changes by about ``delta``. If ``func``
+    is a negative log-likelihood, this is ~0.14 times the error on that parameter. In this way,
+    the result does not depend on the scale of the parameters.
+
+    Parameters
+    ----------
+    func : function
+        Function of an array of parameters, returning a number
+    pars : iterable
+        The parameters at the minimum of ``func``
+    delta : float, default 0.01
+        Approximate change of ``func`` corresponding to a step
+
+    Returns
+    -------
+    hessian : numpy.ndarray
+        The matrix of the second derivatives. It is filled with NaN if ``func`` does not change
+        with one of the parameters, or if there is no room to move around the minimum.
+    """
+    pars = np.array(pars, dtype=float)
+    npar = pars.size
+    func_min = func(pars)
+
+    def shifted(*shifts):
+        new_pars = pars.copy()
+        for i, step in shifts:
+            new_pars[i] += step
+        return func(new_pars)
+
+    steps = _steps_for_change(func, pars, delta)
+    if not np.all(np.isfinite(steps)):
+        return np.full((npar, npar), np.nan)
+
+    hessian = np.zeros((npar, npar))
+    for i, di in enumerate(steps):
+        hessian[i, i] = (shifted((i, di)) + shifted((i, -di)) - 2 * func_min) / di**2
+        for j, dj in enumerate(steps[:i]):
+            hessian[i, j] = hessian[j, i] = (
+                shifted((i, di), (j, dj))
+                - shifted((i, di), (j, -dj))
+                - shifted((i, -di), (j, dj))
+                + shifted((i, -di), (j, -dj))
+            ) / (4 * di * dj)
+    return hessian
+
+
+def _logposterior_for_sampling(pars, lpost):
+    """
+    Log-posterior to be used in MCMC: minus infinity where the posterior probability is zero.
+
+    There, ``lpost`` returns the finite number ``logmin``, as optimizers need. But MCMC walkers
+    are free to move between points with the same probability, so they would drift away.
+    """
+    value = lpost(pars)
+    if not np.isfinite(value) or np.isclose(value, logmin):
+        return -np.inf
+    return value
+
+
+def _draw_walkers(lpost, t0, cov, nwalkers, max_tries=100):
+    """
+    Draw the starting positions of MCMC walkers from a multivariate Gaussian.
+
+    Walkers that fall where the posterior probability is zero (e.g. outside the prior) are drawn
+    again, up to ``max_tries`` times. The few that might be left outside cannot drift away, and
+    are pulled in by the others during the sampling.
+    """
+    p0 = np.array([np.random.multivariate_normal(t0, cov) for i in range(nwalkers)])
+    outside = np.array([_logposterior_for_sampling(p, lpost) == -np.inf for p in p0])
+
+    for _ in range(max_tries):
+        if not np.any(outside):
+            break
+        for i in np.flatnonzero(outside):
+            p0[i] = np.random.multivariate_normal(t0, cov)
+            outside[i] = _logposterior_for_sampling(p0[i], lpost) == -np.inf
+
+    if np.all(outside):
+        raise ValueError(
+            "All the MCMC walkers start outside the prior, or where the model is not valid. "
+            "Check the starting parameters and their covariance matrix."
+        )
+    return p0
+
+
+def _free_parameter_bounds(model):
+    """Arrays with the lower and upper bounds of the free parameters, infinite if not set."""
+    bounds = [model.bounds[name] for name in _free_parameter_names(model)]
+    lower = np.array([-np.inf if low is None else low for low, _ in bounds], dtype=float)
+    upper = np.array([np.inf if high is None else high for _, high in bounds], dtype=float)
+    return lower, upper
+
+
+def _restore_units(opt, scales):
+    """
+    Convert the results of ``scipy.optimize.minimize`` to the original units of the parameters.
+
+    Parameters
+    ----------
+    opt : ``scipy.optimize.OptimizeResult`` object
+        The results of a minimization over ``pars / scales``
+    scales : numpy.ndarray
+        The scale of each parameter
+
+    Returns
+    -------
+    opt : ``scipy.optimize.OptimizeResult`` object
+        The same object, with the parameters and their derivatives in the original units
+    """
+    opt.x = np.atleast_1d(opt.x) * scales
+    if "jac" in opt:
+        opt.jac = opt.jac / scales
+    if "hess_inv" in opt:
+        hess_inv = opt.hess_inv
+        if not isinstance(hess_inv, np.ndarray):
+            hess_inv = hess_inv.todense()
+        opt.hess_inv = hess_inv * np.outer(scales, scales)
+    return opt
 
 
 class OptimizationResults(object):
@@ -72,6 +272,9 @@ class OptimizationResults(object):
         You can pass a pre-defined object for logging, else a new
         logger will be instantiated
 
+    max_post : bool, optional, default ``True``
+        If ``lpost`` is a :class:`Posterior`, whether the fit included the priors
+
     Attributes
     ----------
     result : float
@@ -85,7 +288,9 @@ class OptimizationResults(object):
         The parametric model fit to the data
 
     cov : numpy.ndarray
-        The covariance matrix for the parameters, has shape ``(len(p_opt), len(p_opt))``
+        The covariance matrix for the parameters, has shape ``(len(p_opt), len(p_opt))``.
+        It is the inverse of the matrix of the second derivatives of the negative
+        log-likelihood (or log-posterior) at the best fit
 
     err : numpy.ndarray
         The standard deviation of the parameters, derived from the diagonal of ``cov``.
@@ -98,12 +303,12 @@ class OptimizationResults(object):
         The deviance, calculated as ``-2*log(likelihood)``
 
     aic : float
-        The Akaike Information Criterion, derived from the log(likelihood) and often used
+        The Akaike Information Criterion, ``-2*log(likelihood) + 2*npar``, often used
         in model comparison between non-nested models;
         For more details, see [#]_
 
     bic : float
-        The Bayesian Information Criterion, derived from the log(likelihood) and often used
+        The Bayesian Information Criterion, ``-2*log(likelihood) + npar*log(ndata)``, often used
         in model comparison between non-nested models;
         For more details, see [#]_
 
@@ -131,11 +336,16 @@ class OptimizationResults(object):
 
     """
 
-    def __init__(self, lpost, res, neg=True, log=None):
+    def __init__(self, lpost, res, neg=True, log=None, max_post=True):
         self.neg = neg
+        self.max_post = max_post
         self.result = res.fun
         self.p_opt = np.atleast_1d(res.x)
         self.model = lpost.model
+
+        # The model never leaves the bounds, but some fitting methods do not know about them
+        lower, upper = _free_parameter_bounds(self.model)
+        self.p_opt = np.clip(self.p_opt, lower, upper)
 
         if log is None:
             self.log = logging.getLogger("Fitting summary")
@@ -154,13 +364,15 @@ class OptimizationResults(object):
 
     def _compute_covariance(self, lpost, res):
         """
-        Compute the covariance of the parameters using inverse of the Hessian, i.e.
-        the second-order derivative of the log-likelihood. Also calculates an estimate
-        of the standard deviation in the parameters, using the square root of the diagonal
-        of the covariance matrix.
+        Compute the covariance of the parameters using the inverse of the Hessian, i.e.
+        the second-order derivatives of the negative log-likelihood (or log-posterior) at the
+        best fit. Also calculates an estimate of the standard deviation in the parameters,
+        using the square root of the diagonal of the covariance matrix.
 
-        The Hessian is either estimated directly by the chosen method of fitting, or
-        approximated using the ``statsmodel`` ``approx_hess`` function.
+        Some fitting methods return an inverse Hessian (``res.hess_inv``), but it is only a rough
+        estimate made while looking for the minimum. It is used, with a warning, only if the
+        second derivatives do not give valid errors: for example, if two parameters cannot be
+        told apart, or if the best fit is at the edge of the allowed range.
 
         Parameters
         ----------
@@ -171,27 +383,56 @@ class OptimizationResults(object):
         res: instance of ``scipy``'s ``OptimizeResult`` class
             The object containing the results from a optimization run
         """
+        lower, upper = _free_parameter_bounds(lpost.model)
+        self.cov = None
 
-        if hasattr(res, "hess_inv"):
-            if not isinstance(res.hess_inv, np.ndarray):
-                self.cov = np.asanyarray(res.hess_inv.todense())
-            else:
-                self.cov = res.hess_inv
+        if np.all((self.p_opt > lower) & (self.p_opt < upper)):
+            hessian = _numerical_hessian(self._function_for_errors(lpost), self.p_opt)
+            # Put all parameters on the same scale before inverting
+            scale = np.sqrt(np.abs(np.diag(hessian)))
+            if np.all(np.isfinite(hessian)) and np.all(scale > 0):
+                eigval, eigvec = np.linalg.eigh(hessian / np.outer(scale, scale))
+                if eigval[0] > 1e-8:
+                    self.cov = (eigvec / eigval) @ eigvec.T / np.outer(scale, scale)
 
-            self.err = np.sqrt(np.diag(self.cov))
-        else:
-            if comp_hessian:
-                # calculate Hessian approximating with finite differences
-                self.log.info("Approximating Hessian with finite differences ...")
+        if self.cov is None:
+            warnings.warn(
+                f"{UNRELIABLE_ERRORS}: the best fit is at the edge of the "
+                "allowed range, or some of the parameters are not constrained by the data."
+            )
+            self.cov = np.full((self.p_opt.size, self.p_opt.size), np.nan)
+            if hasattr(res, "hess_inv"):
+                hess_inv = res.hess_inv
+                self.cov = hess_inv if isinstance(hess_inv, np.ndarray) else hess_inv.todense()
 
-                phess = approx_hess(np.atleast_1d(self.p_opt), lpost)
+        self.err = np.sqrt(np.diag(self.cov))
 
-                self.cov = np.linalg.inv(phess)
-                self.err = np.sqrt(np.diag(np.abs(self.cov)))
+    def _function_for_errors(self, lpost):
+        """
+        The function of the parameters whose second derivatives give the errors.
 
-            else:
-                self.cov = None
-                self.err = None
+        This is the function minimized by the fit, except for the Laplace likelihood. That
+        likelihood contains ``|y - model|``, which has a kink where data and model are equal, so
+        its second derivatives are meaningless. The errors are the same as those from a Gaussian
+        likelihood having the Laplace scale as standard deviation.
+        """
+        is_posterior = isinstance(lpost, Posterior)
+        like = lpost.loglikelihood if is_posterior else lpost
+        use_prior = is_posterior and getattr(self, "max_post", True)
+
+        if not isinstance(like, LaplaceLogLikelihood):
+            func = lpost if use_prior else like
+            return lambda pars: func(pars, neg=True)
+
+        fitter_to_model_params(like.model, self.p_opt)
+        best_model = like.model(like.x)
+
+        def func(pars):
+            fitter_to_model_params(like.model, pars)
+            result = np.sum(((like.model(like.x) - best_model) / like.yerr) ** 2) / 2
+            return result - lpost.logprior(pars) if use_prior else result
+
+        return func
 
     def _compute_model(self, lpost):
         """
@@ -233,10 +474,10 @@ class OptimizationResults(object):
             self.deviance = 2.0 * self.result
 
         # Akaike Information Criterion
-        self.aic = self.result + 2.0 * self.p_opt.shape[0]
+        self.aic = self.deviance + 2.0 * self.p_opt.shape[0]
 
         # Bayesian Information Criterion
-        self.bic = self.result + self.p_opt.shape[0] * np.log(lpost.x.shape[0])
+        self.bic = self.deviance + self.p_opt.shape[0] * np.log(lpost.x.shape[0])
 
         # Deviance Information Criterion
         # TODO: Add Deviance Information Criterion
@@ -374,8 +615,11 @@ class ParameterEstimation(object):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : {``list`` | ``numpy.ndarray``}
-            List/array with set of initial parameters
+        t0 : {``list`` | ``numpy.ndarray`` | ``dict``}
+            List/array with the initial values of the free parameters (not frozen, not tied), in
+            the order of the model. Or a dictionary, ``{"parameter name": value}``: the free
+            parameters that are not listed start from their value in the model (after a fit, this
+            is the best-fit value).
 
         neg : bool, optional, default ``True``
             Boolean to be passed to ``lpost``, setting whether to use the
@@ -385,6 +629,9 @@ class ParameterEstimation(object):
         scipy_optimize_options : dict, optional, default ``None``
             A dictionary with options for ``scipy.optimize.minimize``,
             directly passed on as keyword arguments.
+            The optimizer works with rescaled parameters, in units of roughly their
+            error: options such as ``eps`` or ``xatol`` are in these units. Parameters are not
+            rescaled if this contains functions (``jac``, ``hess``, ``constraints``, ...).
 
         Returns
         -------
@@ -398,7 +645,7 @@ class ParameterEstimation(object):
 
         newmod = lpost.model.copy()
 
-        p0 = t0
+        p0 = _free_parameter_values(lpost, t0, use_model_values=True)
 
         # p0 will be shorter than t0, if there are any frozen/tied parameters
         # this has to match with the npar attribute.
@@ -410,118 +657,85 @@ class ParameterEstimation(object):
         if not scipy_optimize_options:
             scipy_optimize_options = {}
 
-        # different commands for different fitting methods,
-        # at least until scipy 0.11 is out
+        # Maximum-A-Posteriori fit, or Maximum Likelihood fit
+        if self.max_post:
+            func = lpost
+        elif isinstance(lpost, Posterior):
+            func = lpost.loglikelihood
+        else:
+            func = lpost.evaluate
+
+        lower, upper = _free_parameter_bounds(newmod)
+        use_bounds = bool(np.any(np.isfinite([lower, upper])))
+        if use_bounds and self.fitmethod not in ["L-BFGS-B", "TNC", "SLSQP"]:
+            logger.warning(
+                "Fitting method %s " % self.fitmethod + "cannot incorporate the bounds you set!"
+            )
+            use_bounds = False
+
+        # Functions provided by the user expect the original parameters
+        rescale = not {"jac", "hess", "hessp", "constraints", "callback"}.intersection(
+            scipy_optimize_options
+        )
+
+        def objective(pars):
+            return func(pars, neg)
+
+        def minimize(start, scales):
+            """Minimize ``objective``, with the parameters divided by ``scales``."""
+            options = dict(scipy_optimize_options)
+            if use_bounds:
+                options["bounds"] = np.array([lower / scales, upper / scales]).T
+            opt = scipy.optimize.minimize(
+                lambda pars, *args: func(pars * scales, *args),
+                start / scales,
+                method=self.fitmethod,
+                args=args,
+                tol=1.0e-10,
+                **options,
+            )
+            at_lower, at_upper = opt.x <= lower / scales, opt.x >= upper / scales
+            opt = _restore_units(opt, scales)
+            if use_bounds:
+                # Avoid rounding errors in best fits that are exactly at the bounds
+                opt.x = np.where(at_lower, lower, np.where(at_upper, upper, opt.x))
+            return opt
+
         funcval = 100.0
         i = 0
 
         while funcval == 100 or funcval == 200 or funcval == 0.0 or not np.isfinite(funcval):
             if i > 20:
-                raise RuntimeError("Fitting unsuccessful!")
-            # perturb parameters slightly
-            t0_p = np.random.multivariate_normal(p0, np.diag(np.abs(p0) / 100.0))
-
-            params = [getattr(newmod, name) for name in newmod.param_names]
-            bounds = np.array([p.bounds for p in params if not np.any([p.tied, p.fixed])])
-
-            if any(elem is not None for elem in np.hstack(bounds)) and self.fitmethod not in [
-                "L-BFGS-B",
-                "TNC",
-                "SLSQP",
-            ]:
-                logger.warning(
-                    "Fitting method %s " % self.fitmethod + "cannot incorporate the bounds you set!"
+                raise RuntimeError(
+                    "Fitting unsuccessful! Check that the starting parameters are inside the "
+                    "prior, and that the model is valid there."
                 )
+            # perturb parameters slightly, by 10% at most
+            variance = np.minimum(np.abs(p0), np.square(p0)) / 100.0
+            t0_p = np.random.multivariate_normal(p0, np.diag(variance))
 
-            if any(elem is not None for elem in np.hstack(bounds)) or self.fitmethod not in [
-                "L-BFGS-B",
-                "TNC",
-                "SLSQP",
-            ]:
-                use_bounds = False
+            if rescale:
+                # Start with small steps, not to jump away from the starting parameters...
+                scales = _parameter_scales(objective, t0_p, max_fraction=0.03)
+                opt = minimize(t0_p, scales)
+                # ...but they are too small for parameters that start close to zero. Now that the
+                # other parameters are close to the best fit, the scales are reliable.
+                new_opt = minimize(opt.x, _parameter_scales(objective, opt.x))
+                if new_opt.fun <= opt.fun:
+                    opt = new_opt
             else:
-                use_bounds = True
-
-            # if max_post is True, do the Maximum-A-Posteriori Fit
-            if self.max_post:
-                if use_bounds:
-                    opt = scipy.optimize.minimize(
-                        lpost,
-                        t0_p,
-                        method=self.fitmethod,
-                        args=args,
-                        tol=1.0e-10,
-                        bounds=bounds,
-                        **scipy_optimize_options,
-                    )
-
-                else:
-                    opt = scipy.optimize.minimize(
-                        lpost,
-                        t0_p,
-                        method=self.fitmethod,
-                        args=args,
-                        tol=1.0e-10,
-                        **scipy_optimize_options,
-                    )
-
-            # if max_post is False, then do a Maximum Likelihood Fit
-            else:
-                if isinstance(lpost, Posterior):
-                    if use_bounds:
-                        # This could be a `Posterior` object
-                        opt = scipy.optimize.minimize(
-                            lpost.loglikelihood,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            bounds=bounds,
-                            **scipy_optimize_options,
-                        )
-                    else:
-                        opt = scipy.optimize.minimize(
-                            lpost.loglikelihood,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            **scipy_optimize_options,
-                        )
-
-                elif isinstance(lpost, LogLikelihood):
-                    if use_bounds:
-                        # Except this could be a `LogLikelihood object
-                        # In which case, use the evaluate function
-                        # if it's not either, give up and break!
-                        opt = scipy.optimize.minimize(
-                            lpost.evaluate,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            # bounds=bounds,
-                            **scipy_optimize_options,
-                        )
-
-                    else:
-                        opt = scipy.optimize.minimize(
-                            lpost.evaluate,
-                            t0_p,
-                            method=self.fitmethod,
-                            args=args,
-                            tol=1.0e-10,
-                            **scipy_optimize_options,
-                        )
+                opt = minimize(t0_p, np.ones(t0_p.size))
 
             funcval = opt.fun
 
-            if np.isclose(opt.fun, logmin) or np.isclose(opt.fun, 2 * logmin):
+            # Outside the prior, or where the model is not valid, the function is logmin,
+            # with opposite sign if neg is True. It can be doubled in posteriors.
+            if np.abs(opt.fun) > 0.99 * np.abs(logmin):
                 funcval = 100
 
             i += 1
 
-        res = OptimizationResults(lpost, opt, neg=neg)
+        res = OptimizationResults(lpost, opt, neg=neg, max_post=self.max_post)
 
         return res
 
@@ -535,14 +749,14 @@ class ParameterEstimation(object):
         lpost1 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 1
 
-        t1 : iterable
-            The starting parameters for model 1
+        t1 : iterable or dict
+            The starting parameters for model 1, as in :meth:`ParameterEstimation.fit`
 
         lpost2 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 2
 
-        t2 : iterable
-            The starting parameters for model 2
+        t2 : iterable or dict
+            The starting parameters for model 2, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean flag to decide whether to use the negative log-likelihood
@@ -602,9 +816,9 @@ class ParameterEstimation(object):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         nwalkers : int, optional, default 500
             The number of walkers (chains) to use during the MCMC procedure.
@@ -659,6 +873,7 @@ class ParameterEstimation(object):
         if not can_sample:
             raise ImportError("emcee not installed! Can't sample!")
 
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
         ndim = len(t0)
 
         if cov is None:
@@ -668,11 +883,13 @@ class ParameterEstimation(object):
             cov = res.cov
         # sample random starting positions for each walker from
         # a multivariate Gaussian
-        p0 = np.array([np.random.multivariate_normal(t0, cov) for i in range(nwalkers)])
+        p0 = _draw_walkers(lpost, t0, cov, nwalkers)
         if pool:
             with Pool() as pooling:
                 # initialize the sampler
-                sampler = emcee.EnsembleSampler(nwalkers, ndim, lpost, args=[False], pool=pooling)
+                sampler = emcee.EnsembleSampler(
+                    nwalkers, ndim, _logposterior_for_sampling, args=[lpost], pool=pooling
+                )
 
                 # run the burn-in
                 pos, prob, state = sampler.run_mcmc(p0, burnin)
@@ -685,7 +902,9 @@ class ParameterEstimation(object):
                 _ = sampler.run_mcmc(initial_state=state, nsteps=niter)
         else:
             # initialize the sampler
-            sampler = emcee.EnsembleSampler(nwalkers, ndim, lpost, args=[False])
+            sampler = emcee.EnsembleSampler(
+                nwalkers, ndim, _logposterior_for_sampling, args=[lpost]
+            )
 
             # run the burn-in
             pos, prob, state = sampler.run_mcmc(p0, burnin)
@@ -757,7 +976,8 @@ class ParameterEstimation(object):
             The observed value of the test statistic in question
 
         sim: iterable
-            A list or array of simulated values for the test statistic
+            A list or array of simulated values for the test statistic. NaN values, coming from
+            failed fits, are ignored
 
         Returns
         -------
@@ -765,8 +985,11 @@ class ParameterEstimation(object):
             The p-value for the test statistic given the simulations.
 
         """
-        # cast the simulations as a numpy array
+        # cast the simulations as a numpy array, and drop those whose fit failed
         sim = np.array(sim)
+        sim = sim[~np.isnan(sim)]
+        if sim.size == 0:
+            raise RuntimeError("All simulated fits failed: cannot calculate a p-value.")
 
         # find all simulations that are larger than
         # the observed value
@@ -840,14 +1063,14 @@ class ParameterEstimation(object):
         lpost1 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 1
 
-        t1 : iterable
-            The starting parameters for model 1
+        t1 : iterable or dict
+            The starting parameters for model 1, as in :meth:`ParameterEstimation.fit`
 
         lpost2 : object of a subclass of :class:`Posterior`
             The :class:`Posterior` object for model 2
 
-        t2 : iterable
-            The starting parameters for model 2
+        t2 : iterable or dict
+            The starting parameters for model 2, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean flag to decide whether to use the negative
@@ -862,6 +1085,10 @@ class ParameterEstimation(object):
         pvalue : float [0,1]
             p-value 'n stuff
         """
+
+        # Fits change the values in the model: read the starting ones before that
+        t1 = _free_parameter_values(lpost1, t1, use_model_values=True)
+        t2 = _free_parameter_values(lpost2, t2, use_model_values=True)
 
         # compute the observed likelihood ratio
         lrt_obs, res1, res2 = self.compute_lrt(lpost1, t1, lpost2, t2, neg=neg, max_post=max_post)
@@ -962,8 +1189,10 @@ class SamplingResults(object):
         than the chains themselves for independent sampling
 
     rhat : float
-        weighted average of between-sequence variance and within-sequence
-        variance; Gelman-Rubin convergence statistic [#]_
+        Gelman-Rubin convergence statistic [#]_, for each parameter. It compares the differences
+        between walkers with the scatter inside each of them. It is close to 1 if the chains
+        have converged; values above ~1.1 suggest that they need more steps. Walkers are not
+        independent of each other, so this is only an indication
 
     mean : numpy.ndarray
         An array of size ``ndim``, with the posterior means of the parameters
@@ -997,8 +1226,9 @@ class SamplingResults(object):
         self.samples = sampler.get_chain(flat=True)
 
         chain_dims = sampler.get_chain().shape
-        self.nwalkers = float(chain_dims[0])
-        self.niter = float(chain_dims[1])
+        # chains have shape (steps, walkers, parameters)
+        self.niter = float(chain_dims[0])
+        self.nwalkers = float(chain_dims[1])
 
         # store number of dimensions
         self.ndim = chain_dims[2]
@@ -1050,26 +1280,17 @@ class SamplingResults(object):
         ----------
         .. [#] https://projecteuclid.org/euclid.ss/1177011136
         """
+        # shape: (steps, walkers, parameters)
         chain = sampler.get_chain()
-        # between-sequence variance
-        mean_samples_iter = np.nanmean(chain, axis=1)
+        niter = chain.shape[0]
 
-        # mean over the means over iterations: (self.ndim)
-        mean_samples = np.nanmean(chain, axis=(0, 1))
+        # variance of each walker around its own mean, averaged over the walkers
+        within = np.mean(np.var(chain, axis=0, ddof=1), axis=0)
 
-        # now compute between-sequence variance
-        bb = (self.niter / (self.nwalkers - 1)) * np.sum(
-            (mean_samples_iter - mean_samples) ** 2.0, axis=0
-        )
+        # variance of the means of the walkers
+        between = np.var(np.mean(chain, axis=0), axis=0, ddof=1)
 
-        # compute variance of each chain
-        var_samples = np.nanvar(chain, axis=1)
-
-        # compute mean of variance
-        ww = np.nanmean(var_samples, axis=0)
-
-        # compute weighted average of ww and bb:
-        rhat = ((self.niter - 1) / self.niter) * ww + (1 / self.niter) * bb
+        rhat = np.sqrt((niter - 1) / niter + between / within)
 
         return rhat
 
@@ -1262,8 +1483,8 @@ class PSDParEst(ParameterEstimation):
             An instance of class :class:`stingray.modeling.PSDPosterior` that defines the
             function to be minimized (either in ``loglikelihood`` or ``logposterior``)
 
-        t0 : {list | numpy.ndarray}
-            List/array with set of initial parameters
+        t0 : {list | numpy.ndarray | dict}
+            Initial values of the free parameters, as in :meth:`ParameterEstimation.fit`
 
         neg : bool, optional, default ``True``
             Boolean to be passed to ``lpost``, setting whether to use the
@@ -1315,9 +1536,9 @@ class PSDParEst(ParameterEstimation):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         nwalkers : int, optional, default 500
             The number of walkers (chains) to use during the MCMC procedure.
@@ -1436,13 +1657,13 @@ class PSDParEst(ParameterEstimation):
         lpost1 : :class:`LogLikelihood` or :class:`Posterior` subclass object
             Object containing the null hypothesis model
 
-        t1 : iterable of length ``lpost1.npar``
+        t1 : iterable of length ``lpost1.npar``, or dict
             A starting guess for fitting the model in ``lpost1``
 
         lpost2 : :class:`LogLikelihood` or :class:`Posterior` subclass object
             Object containing the alternative hypothesis model
 
-        t2 : iterable of length ``lpost2.npar``
+        t2 : iterable of length ``lpost2.npar``, or dict
             A starting guess for fitting the model in ``lpost2``
 
         seed : int, optional default ``None``
@@ -1454,15 +1675,19 @@ class PSDParEst(ParameterEstimation):
         -------
         lrt_sim : numpy.ndarray
             An array with the simulated likelihood ratios for the simulated
-            data
+            data. It is NaN where the fit failed
         """
 
         assert lpost1.__class__ == lpost2.__class__, (
             "Both LogLikelihood or Posterior objects must be of the same class!"
         )
 
+        # Fits change the values in the model: read the starting ones before that
+        t1 = _free_parameter_values(lpost1, t1, use_model_values=True)
+        t2 = _free_parameter_values(lpost2, t2, use_model_values=True)
+
         nsim = s_all.shape[0]
-        lrt_sim = np.zeros(nsim)
+        lrt_sim = np.full(nsim, np.nan)
 
         rng = np.random.RandomState(seed)
 
@@ -1495,9 +1720,12 @@ class PSDParEst(ParameterEstimation):
             parest_sim = PSDParEst(sim_ps, max_post=max_post, fitmethod=self.fitmethod)
 
             try:
-                lrt_sim[i], _, _ = parest_sim.compute_lrt(
-                    sim_lpost1, t1, sim_lpost2, t2, neg=neg, max_post=max_post
-                )
+                with warnings.catch_warnings():
+                    # The errors of these fits are not used
+                    warnings.filterwarnings("ignore", message=UNRELIABLE_ERRORS)
+                    lrt_sim[i], _, _ = parest_sim.compute_lrt(
+                        sim_lpost1, t1, sim_lpost2, t2, neg=neg, max_post=max_post
+                    )
             except RuntimeError:
                 logger.warning("Fitting was unsuccessful. Skipping this simulation!")
                 continue
@@ -1544,8 +1772,8 @@ class PSDParEst(ParameterEstimation):
             An instance of class :class:`stingray.modeling.PSDPosterior` that defines the
             function to be minimized (either in ``loglikelihood`` or ``logposterior``)
 
-        t0 : {list | numpy.ndarray}
-            List/array with set of initial parameters
+        t0 : {list | numpy.ndarray | dict}
+            Initial values of the free parameters, as in :meth:`ParameterEstimation.fit`
 
         sample : :class:`SamplingResults` instance, optional, default ``None``
             If a sampler has already been run, the :class:`SamplingResults` instance can be
@@ -1596,6 +1824,9 @@ class PSDParEst(ParameterEstimation):
             * Vaughan, 2010: https://arxiv.org/abs/0910.2706
             * Huppenkothen et al, 2013: https://arxiv.org/abs/1212.1011
         """
+        # Fits change the values in the model: read the starting ones before that
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
+
         # fit the model to the data
         res = self.fit(lpost, t0, neg=True)
 
@@ -1666,9 +1897,9 @@ class PSDParEst(ParameterEstimation):
             that defines the function to be minimized (either in ``loglikelihood``
             or ``logposterior``)
 
-        t0 : iterable
-            list or array containing the starting parameters. Its length
-            must match ``lpost.model.npar``.
+        t0 : iterable or dict
+            The starting parameters, as in :meth:`ParameterEstimation.fit`. If a list or array,
+            its length must match ``lpost.npar``.
 
         max_post: bool, optional, default ``False``
             If ``True``, do MAP fits on the power spectrum to find the highest data/model outlier
@@ -1684,13 +1915,17 @@ class PSDParEst(ParameterEstimation):
         Returns
         -------
         max_y_all : numpy.ndarray
-            An array of maximum outliers for each simulated power spectrum
+            An array of maximum outliers for each simulated power spectrum. It is NaN where the
+            fit failed
         """
+        # Fits change the values in the model: read the starting ones before that
+        t0 = _free_parameter_values(lpost, t0, use_model_values=True)
+
         # the number of simulations
         nsim = s_all.shape[0]
 
         # empty array for the simulation results
-        max_y_all = np.zeros(nsim)
+        max_y_all = np.full(nsim, np.nan)
 
         rng = np.random.RandomState(seed)
 
@@ -1712,7 +1947,10 @@ class PSDParEst(ParameterEstimation):
             parest_sim = PSDParEst(sim_ps, max_post=max_post)
 
             try:
-                res = parest_sim.fit(sim_lpost, t0, neg=True)
+                with warnings.catch_warnings():
+                    # The errors of these fits are not used
+                    warnings.filterwarnings("ignore", message=UNRELIABLE_ERRORS)
+                    res = parest_sim.fit(sim_lpost, t0, neg=True)
                 max_y, maxfreq, maxind = self._compute_highest_outlier(sim_lpost, res, nmax=1)
                 max_y_all[i] = max_y[0]
             except RuntimeError:

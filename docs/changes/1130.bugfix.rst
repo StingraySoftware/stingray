@@ -1,0 +1,1 @@
+Fits in ``stingray.modeling`` find the best fit whatever the units of the power spectrum. Before, ``L-BFGS-B`` in particular could stop far from it if the powers were very small or very large.
