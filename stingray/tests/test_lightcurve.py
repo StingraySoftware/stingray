@@ -923,6 +923,14 @@ class TestLightcurve(object):
         getattr(lc0, attr)
         assert np.allclose(getattr(lc0.concatenate(lc1), attr), expected)
 
+    def test_concatenate_touching_in_any_order(self):
+        """Light curves that touch each other can be concatenated in any order."""
+        lcs = [Lightcurve([t, t + 1], [t, t], gti=[[t - 0.5, t + 1.5]], dt=1) for t in (1, 3, 5)]
+        lc = lcs[0].concatenate([lcs[2], lcs[1]])
+        assert np.array_equal(lc.time, [1, 2, 3, 4, 5, 6])
+        assert np.array_equal(lc.counts, [1, 1, 3, 3, 5, 5])
+        assert np.array_equal(lc.gti, [[0.5, 6.5]])
+
     def test_concatenate_counts_and_rates(self):
         """Light curves created from counts and from count rates can be concatenated."""
         lc0 = Lightcurve([1, 3], [100, 36], gti=[[0, 4]], dt=2)
