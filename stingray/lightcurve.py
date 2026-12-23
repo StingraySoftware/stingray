@@ -84,8 +84,10 @@ class Lightcurve(StingrayTimeseries):
 
     err_dist: str, optional, default ``None``
         Statistical distribution used to calculate the
-        uncertainties and other statistical values appropriately.
-        Default makes no assumptions and keeps errors equal to zero.
+        uncertainties and other statistical values appropriately. If ``"poisson"``,
+        the noise level of the spectra is calculated from the counts. If ``"gauss"``,
+        or if ``"none"`` and there are error bars, it is calculated from the error bars.
+        Default is ``"poisson"`` if ``input_counts`` is True, and ``"none"`` otherwise.
 
     bg_counts: iterable,``numpy.array`` or ``list`` of floats, optional, default ``None``
         A list or array of background counts detected in the background extraction region
@@ -453,6 +455,17 @@ class Lightcurve(StingrayTimeseries):
         self._counts_err = value
         self._countrate_err = None
 
+    def _gaussian_counts_err(self):
+        """Error bars to be used for the noise level, or None if the noise is Poisson.
+
+        Error bars are used if ``err_dist`` is ``"gauss"``, or if it is ``"none"`` and
+        they are not all zero. Otherwise, the noise is assumed to be Poisson.
+        """
+        err_dist = self.err_dist.lower()
+        if err_dist == "gauss" or (err_dist == "none" and np.any(self.counts_err)):
+            return self.counts_err
+        return None
+
     @property
     def countrate(self):
         countrate = self._countrate
@@ -585,6 +598,17 @@ class Lightcurve(StingrayTimeseries):
                 "Only use with LombScargleCrossspectrum, LombScarglePowerspectrum and QPO using GPResult"
             )
 
+    def _variance_per_bin(self):
+        """Variance of the noise in each bin, or None if it is unknown.
+
+        For Poisson light curves, this is the number of counts. The symmetrical Poisson
+        error bars are not used, because their squares have a different mean.
+        """
+        if self.err_dist.lower() == "poisson":
+            return np.abs(self.counts)
+        err = self._gaussian_counts_err()
+        return None if err is None else err**2
+
     def _operation_with_other_obj(self, other, operation):
         """
         Helper method to codify an operation of one light curve with another (e.g., add, subtract, ...).
@@ -630,23 +654,30 @@ class Lightcurve(StingrayTimeseries):
         new_time = self.time[mask_self]
         new_counts = operation(self.counts[mask_self], other.counts[mask_other])
 
-        err_dist = None
-        if self.err_dist.lower() != other.err_dist.lower():
-            simon(
-                "Lightcurves have different statistics!"
-                "We are setting the errors to zero to avoid complications."
-            )
-            new_counts_err = np.zeros_like(new_counts)
-        elif self.err_dist.lower() in valid_statistics:
-            err_dist = self.err_dist
-            new_counts_err = np.sqrt(
-                np.add(self.counts_err[mask_self] ** 2, other.counts_err[mask_other] ** 2)
-            )
-        # More conditions can be implemented for other statistics
-        else:
+        err_dist = self.err_dist.lower()
+        other_err_dist = other.err_dist.lower()
+        if err_dist not in valid_statistics or other_err_dist not in valid_statistics:
             raise StingrayError(
                 "Statistics not recognized. Please use one of these: {}".format(valid_statistics)
             )
+
+        # Only the sum of Poisson light curves is still Poisson
+        if err_dist == other_err_dist and (err_dist != "poisson" or operation is np.add):
+            new_counts_err = np.sqrt(
+                np.add(self.counts_err[mask_self] ** 2, other.counts_err[mask_other] ** 2)
+            )
+        else:
+            variances = [lc._variance_per_bin() for lc in (self, other)]
+            if any(variance is None for variance in variances):
+                simon(
+                    "Lightcurves have different statistics, and one has no error bars! "
+                    "We are setting the errors to zero to avoid complications."
+                )
+                err_dist = "none"
+                new_counts_err = np.zeros_like(new_counts)
+            else:
+                err_dist = "gauss"
+                new_counts_err = np.sqrt(variances[0][mask_self] + variances[1][mask_other])
 
         lc_new = Lightcurve(
             new_time,
@@ -697,6 +728,10 @@ class Lightcurve(StingrayTimeseries):
         that of another, while also updating ``countrate``, ``counts_err`` and ``countrate_err``
         correctly.
 
+        The difference of two Poisson light curves is not Poisson: its variance is the
+        sum, not the difference, of the counts. Therefore, the result has
+        ``err_dist="gauss"``, and error bars equal to the square root of the summed counts.
+
         GTIs are crossed, so that only common intervals are saved.
 
         Examples
@@ -731,15 +766,20 @@ class Lightcurve(StingrayTimeseries):
         >>> lc_new = -lc1 + lc2
         >>> assert np.allclose(lc_new.counts, [100, 100, 100])
         """
+        err, err_dist = self.counts_err, self.err_dist
+        if err_dist.lower() == "poisson":
+            # Negative counts are not Poisson
+            err, err_dist = np.sqrt(self._variance_per_bin()), "gauss"
+
         lc_new = Lightcurve(
             self.time,
             -1 * self.counts,
-            err=self.counts_err,
+            err=err,
             gti=self.gti,
             mjdref=self.mjdref,
             skip_checks=True,
             dt=self.dt,
-            err_dist=self.err_dist,
+            err_dist=err_dist,
         )
 
         return lc_new

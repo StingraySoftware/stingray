@@ -2028,3 +2028,14 @@ class TestGaussianNoiseLevel:
         lc.counts_err = np.zeros_like(lc.counts)
         rms, _ = Powerspectrum(lc, norm="frac").compute_rms(0.4, 0.6)
         assert np.isclose(rms, 0.1 / np.sqrt(2), rtol=1e-3)
+
+    def test_background_subtraction(self):
+        """If we subtract the background from a constant source, the noise level is still 2."""
+        rng = np.random.default_rng(76)
+        kwargs = {"dt": self.dt, "gti": self.gti, "skip_checks": True}
+        total, bkg = [Lightcurve(self.time, rng.poisson(c, 4096), **kwargs) for c in (90, 40)]
+        spec = AveragedPowerspectrum(
+            total - bkg, segment_size=self.segment_size, norm="leahy", silent=True
+        )
+        # 5-sigma interval
+        assert np.isclose(np.mean(spec.power), 2, atol=10 / np.sqrt(spec.m * spec.freq.size))

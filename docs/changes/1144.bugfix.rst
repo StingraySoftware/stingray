@@ -1,0 +1,1 @@
+The difference of two Poisson light curves, and any combination of Poisson and Gaussian ones, has ``err_dist="gauss"`` and the correct error bars, so that the noise level of background-subtracted light curves is right.

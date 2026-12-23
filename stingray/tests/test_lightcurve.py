@@ -1,6 +1,7 @@
 import os
 import importlib
 import copy
+import operator
 import numpy as np
 import pytest
 import warnings
@@ -621,13 +622,37 @@ class TestLightcurve(object):
             with pytest.raises(ValueError):
                 lc = lc1 + lc2
 
-    def test_add_with_different_err_dist(self):
+    @pytest.mark.parametrize(
+        "err_dists, operation",
+        [
+            (("poisson", "poisson"), operator.sub),
+            (("poisson", "gauss"), operator.sub),
+            (("gauss", "poisson"), operator.sub),
+            (("poisson", "gauss"), operator.add),
+            (("none", "poisson"), operator.add),
+        ],
+    )
+    def test_operation_gives_gaussian_errors(self, err_dists, operation):
+        """The difference of Poisson light curves, and any combination of Poisson and Gaussian
+        ones, are Gaussian. The variances sum up, and the Poisson variance is the counts."""
+        lcs, variances = [], []
+        for err_dist in err_dists:
+            err = None if err_dist == "poisson" else self.counts / 5
+            variances.append(self.counts if err_dist == "poisson" else err**2)
+            lcs.append(Lightcurve(self.times, self.counts, err=err, err_dist=err_dist))
+        lc = operation(*lcs)
+        assert lc.err_dist == "gauss"
+        assert np.allclose(lc.counts, operation(self.counts, self.counts))
+        assert np.allclose(lc.counts_err**2, np.sum(variances, axis=0))
+
+    def test_operation_with_unknown_errors(self):
+        """If the error bars of one light curve are unknown, so are those of the result."""
         lc1 = Lightcurve(self.times, self.counts)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-            lc2 = Lightcurve(self.times, self.counts, err=self.counts / 2, err_dist="gauss")
+        lc2 = Lightcurve(self.times, self.counts, err_dist="none")
         with pytest.warns(UserWarning, match="ightcurves have different statistics"):
-            lc = lc1 + lc2
+            lc = lc1 - lc2
+        assert lc.err_dist == "none"
+        assert np.all(lc.counts_err == 0)
 
     def test_add_with_same_gtis(self):
         lc1 = Lightcurve(self.times, self.counts, gti=self.gti)
@@ -675,15 +700,6 @@ class TestLightcurve(object):
             with pytest.raises(ValueError):
                 _ = lc1 - lc2
 
-    def test_sub_with_different_err_dist(self):
-        lc1 = Lightcurve(self.times, self.counts)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=UserWarning)
-
-            lc2 = Lightcurve(self.times, self.counts, err=self.counts / 2, err_dist="gauss")
-        with pytest.warns(UserWarning, match="ightcurves have different statistics") as w:
-            _ = lc1 - lc2
-
     def test_subtraction(self):
         _counts = [3, 4, 5, 6]
 
@@ -697,11 +713,14 @@ class TestLightcurve(object):
         assert lc1.mjdref == lc.mjdref
 
     def test_negation(self):
+        """Adding the negative of a light curve is the same as subtracting it."""
         lc = Lightcurve(self.times, self.counts)
 
         _lc = lc + (-lc)
 
-        assert not np.all(_lc.counts)
+        assert not np.any(_lc.counts)
+        assert _lc.err_dist == (-lc).err_dist == "gauss"
+        assert np.allclose(_lc.counts_err, (lc - lc).counts_err)
         assert _lc.mjdref == lc.mjdref
 
     def test_len_function(self):
