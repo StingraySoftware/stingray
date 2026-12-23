@@ -310,3 +310,20 @@ def test_averaged_covariance_error_decreases_with_number_of_segments():
         return AveragedCovariancespectrum([lc], 32, ref_band_interest=[ref]).covar_error
 
     assert np.allclose(covariance_error(4), covariance_error(1) / 2)
+
+
+def test_averaged_covariance_with_negative_excess_variance():
+    """A segment where the reference band has a negative excess variance does not spoil the
+    average. If the average itself is negative, a warning is raised."""
+    time = np.arange(64) + 0.5
+    variable = np.tile([10, 30], 16)
+    constant = np.full(32, 20)
+    lc = Lightcurve(time, np.tile(variable, 2), dt=1)
+
+    ref = Lightcurve(time, np.concatenate([variable, constant]), dt=1)
+    c = AveragedCovariancespectrum([lc], 32, ref_band_interest=ref)
+    assert np.all(np.isfinite([c.covar, c.covar_error]))
+
+    ref = Lightcurve(time, np.tile(constant, 2), dt=1)
+    with pytest.warns(UserWarning, match="excess variance"):
+        AveragedCovariancespectrum([lc], 32, ref_band_interest=ref)
