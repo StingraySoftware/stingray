@@ -85,6 +85,9 @@ class Covariancespectrum(object):
 
           covar_error : np.ndarray
               Errors of the normalized covariance spectrum.
+              They follow Wilkinson & Uttley (2009), and are accurate to about 5% if the
+              reference band is much brighter than the band of interest. If it is not, they
+              can be wrong by about 30%.
 
           References
           ----------
@@ -411,15 +414,20 @@ class Covariancespectrum(object):
         return np.cov(lc1.counts, lc2.counts)[0][1]
 
     def _calculate_covariance_error(self, lc_x, lc_y):
-        """Calculate the error of the normalized covariance spectrum."""
-        # Excess Variance of reference band
+        """Calculate the error of the normalized covariance spectrum.
+
+        This is the formula on page 669 of Wilkinson & Uttley (2009), where ``x`` is the band
+        of interest and ``y`` the reference band. It is accurate when the reference band has a
+        good signal-to-noise ratio, because it neglects the uncertainty on its excess variance.
+        """
+        # Excess variance of the band of interest
         xs_x = self._calculate_excess_variance(lc_x)
-        # Standard deviation of light curve
-        err_y = self._calculate_std(lc_y)
-        # Excess Variance of reference band
+        # Noise variance of the band of interest
+        err2_x = self._calculate_std(lc_x) ** 2
+        # Excess variance of the reference band
         xs_y = self._calculate_excess_variance(lc_y)
-        # Standard deviation of light curve
-        err_x = self._calculate_std(lc_x)
+        # Noise variance of the reference band
+        err2_y = self._calculate_std(lc_y) ** 2
         # Number of time bins in lightcurve
         nn = lc_x.n
         # Number of segments averaged
@@ -428,7 +436,7 @@ class Covariancespectrum(object):
         else:
             mm = self.nbins
 
-        num = xs_x * err_y + xs_y * err_x + err_x * err_y
+        num = xs_x * err2_y + xs_y * err2_x + err2_x * err2_y
         denom = nn * mm * xs_y
 
         return (num / denom) ** 0.5

@@ -253,3 +253,22 @@ def test_event_light_curves_contain_the_selected_photons(ref_band, ref_counts):
 
     assert np.array_equal(c.lcs[0].counts, [2, 1, 3])
     assert np.array_equal(c.ref_band_lcs[0].counts, ref_counts)
+
+
+def test_covariance_error_matches_simulated_scatter():
+    """The error bar of the covariance is the scatter of its values over many simulations,
+    for a reference band much brighter than the band of interest."""
+    rng = np.random.default_rng(1)
+    time = np.arange(256) + 0.5
+    signal = 1 + 0.2 * np.sin(2 * np.pi * time / 64)
+
+    covar, covar_error = [], []
+    for _ in range(200):
+        lc = Lightcurve(time, rng.poisson(20 * signal), dt=1, skip_checks=True)
+        ref = Lightcurve(time, rng.poisson(200 * signal), dt=1, skip_checks=True)
+        c = Covariancespectrum([lc], ref_band_interest=ref)
+        covar.append(c.covar[0])
+        covar_error.append(c.covar_error[0])
+
+    # The scatter of 200 values is uncertain by 5%, so this is about 4 sigma
+    assert np.isclose(np.mean(covar_error), np.std(covar, ddof=1), rtol=0.2)

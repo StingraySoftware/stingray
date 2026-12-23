@@ -1,0 +1,1 @@
+``Covariancespectrum.covar_error`` now follows Wilkinson & Uttley (2009); it was typically 2 to 4 times too small.
