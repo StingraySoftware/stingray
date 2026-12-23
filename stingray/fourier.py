@@ -1635,6 +1635,11 @@ def error_on_averaged_cross_spectrum(
     The keyword argument ``common_ref`` indicates if the reference band also contains the photons
     of the subject band.
 
+    The same formulas (``common_ref=True``) describe the scatter between many energy bands with the
+    same reference band, even if they have no photons in common with it. Use them for quantities
+    versus energy, such as covariance spectra. For quantities versus frequency, with separate bands,
+    use ``common_ref=False``.
+
     Note: this is only valid for a very large number of averaged powers.
     Beware if n_ave < 50 or so.
 
