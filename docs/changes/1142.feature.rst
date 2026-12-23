@@ -1,0 +1,1 @@
+The spectra in ``stingray.varenergyspectrum`` (covariance, lag, rms, excess variance and counts) now also accept a list of light curves, one per energy band, with Poisson or Gaussian errors.

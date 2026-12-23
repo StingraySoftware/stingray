@@ -233,6 +233,143 @@ def test_use_pi_gives_same_results_as_energy(func, two_detectors):
     assert np.allclose(from_pi.spectrum_error, from_energy.spectrum_error, equal_nan=True)
 
 
+class TestLightcurveInput:
+    """Spectra from one light curve per energy band, instead of event lists."""
+
+    edges = [3, 5, 7, 9]
+    kwargs = dict(energy_spec=edges, freq_interval=[0.1, 2], segment_size=16)
+    all_classes = [
+        CovarianceSpectrum,
+        ComplexCovarianceSpectrum,
+        LagSpectrum,
+        RmsSpectrum,
+        ExcessVarianceSpectrum,
+        CountSpectrum,
+    ]
+
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(20261223)
+        gti = [[0, 64], [80, 128]]
+        times = np.sort(rng.uniform(0, 128, 60000))
+        times = times[rng.uniform(size=times.size) < 0.5 + 0.3 * np.sin(2 * np.pi * times)]
+        times = times[(times < 64) | (times >= 80)]
+        cls.events, cls.events2 = [
+            EventList(t, energy=rng.uniform(3, 9, t.size), gti=gti) for t in (times, times + 0.02)
+        ]
+        cls.events2.time[cls.events2.time >= 128] = 127.99
+        cls.lcs, cls.lcs2 = [
+            [cls.lightcurve(ev, *band) for band in zip(cls.edges[:-1], cls.edges[1:])]
+            for ev in (cls.events, cls.events2)
+        ]
+
+    @staticmethod
+    def lightcurve(events, emin, emax):
+        good = (events.energy >= emin) & (events.energy < emax)
+        return Lightcurve.make_lightcurve(
+            events.time[good], 0.125, tstart=0, tseg=128, gti=events.gti
+        )
+
+    @staticmethod
+    def gaussian(lc, factor=1.0):
+        """The same light curve in other units, with Gaussian errors of the size of Poisson's."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            return Lightcurve(
+                lc.time,
+                lc.counts * factor,
+                err=np.sqrt(lc.counts) * factor,
+                gti=lc.gti,
+                dt=lc.dt,
+                err_dist="gauss",
+            )
+
+    def assert_same(self, func, lcs, events, lc_kwargs={}, ev_kwargs={}):
+        kwargs = dict(self.kwargs)
+        if func is CountSpectrum:
+            kwargs = dict(energy_spec=self.edges)
+        else:
+            ev_kwargs = dict(bin_time=0.125, **ev_kwargs)
+        from_lcs = func(lcs, **kwargs, **lc_kwargs)
+        from_events = func(events, **kwargs, **ev_kwargs)
+        assert np.all(np.isfinite(from_events.spectrum))
+        assert np.allclose(from_lcs.spectrum, from_events.spectrum)
+        assert np.allclose(from_lcs.spectrum_error, from_events.spectrum_error, equal_nan=True)
+
+    @pytest.mark.parametrize("func", all_classes)
+    def test_same_as_events(self, func):
+        """Light curves give the same results as the event list they are made from."""
+        self.assert_same(func, self.lcs, self.events)
+
+    @pytest.mark.parametrize("func", [CovarianceSpectrum, LagSpectrum])
+    @pytest.mark.parametrize("ref_band", [[3, 7], [[3, 5], [7, 9]]])
+    def test_same_as_events_ref_band(self, func, ref_band):
+        """The reference band can be made of some of the light curves."""
+        ref_band = dict(ref_band=ref_band)
+        self.assert_same(func, self.lcs, self.events, ref_band, ref_band)
+
+    @pytest.mark.parametrize("func", [CovarianceSpectrum, LagSpectrum, RmsSpectrum])
+    def test_same_as_events_two_detectors(self, func):
+        """The light curves of a second detector can be used as reference."""
+        events2, lcs2 = dict(events2=self.events2), dict(events2=self.lcs2)
+        self.assert_same(func, self.lcs, self.events, lcs2, events2)
+
+    @pytest.mark.parametrize("func", [CovarianceSpectrum, LagSpectrum])
+    def test_single_reference_lightcurve(self, func):
+        """A single light curve can be the reference for all bands."""
+        ref = dict(events2=self.lightcurve(self.events2, 3, 9))
+        self.assert_same(func, self.lcs, self.events, ref, dict(events2=self.events2))
+
+    @pytest.mark.parametrize("func", all_classes[:-1])
+    def test_gaussian_errors(self, func):
+        """The noise of light curves with Gaussian errors comes from their error bars, so that
+        fractional spectra and lags do not depend on the units of the flux."""
+        kwargs = {} if func in (LagSpectrum, ExcessVarianceSpectrum) else {"norm": "frac"}
+        # Few "photons" per segment, but this has no meaning here
+        lcs = [self.gaussian(lc, 1e-4) for lc in self.lcs]
+        self.assert_same(func, lcs, self.events, kwargs, kwargs)
+
+    def test_input_is_not_saved(self):
+        """The input light curves are not mistaken for columns or metadata of the spectrum."""
+        spec = CovarianceSpectrum(self.lcs, **self.kwargs)
+        assert spec.array_attrs() == ["energy_intervals", "spectrum", "spectrum_error"]
+        assert not {"events1", "events2"} & set(spec.meta_attrs())
+
+    def test_count_spectrum_gaussian_errors(self):
+        """The errors on the total counts come from the error bars of the light curves."""
+        spec = CountSpectrum([self.gaussian(lc, 10) for lc in self.lcs], self.edges)
+        expected = np.array([lc.counts.sum() for lc in self.lcs])
+        assert np.allclose(spec.spectrum, 10 * expected)
+        assert np.allclose(spec.spectrum_error, 10 * np.sqrt(expected))
+
+    @pytest.mark.parametrize(
+        "changes, match",
+        [
+            (dict(energy_spec=[3, 5, 7]), "one light curve per energy"),
+            (dict(ref_band=[4, 7]), "edges of the energy"),
+            (dict(ref_band=[10, 12]), "No light curves"),
+        ],
+    )
+    def test_invalid_bands(self, changes, match):
+        """Energy bands that do not correspond to the light curves are refused."""
+        with pytest.raises(ValueError, match=match):
+            CovarianceSpectrum(self.lcs, **{**self.kwargs, **changes})
+
+    def test_invalid_lightcurves(self):
+        """Light curves with different time bins, or mixed with event lists, are refused."""
+        shifted = self.lcs[0].shift(0.05)
+        with pytest.raises(ValueError, match="same time bins"):
+            CovarianceSpectrum([shifted] + self.lcs[1:], **self.kwargs)
+        with pytest.raises(TypeError, match="both be event lists or both light curves"):
+            CovarianceSpectrum(self.lcs, events2=self.events, **self.kwargs)
+        with pytest.raises(TypeError, match="both be event lists or both light curves"):
+            CovarianceSpectrum(self.events, events2=self.lcs, **self.kwargs)
+        with pytest.raises(ValueError, match="one light curve per energy"):
+            RmsSpectrum(self.lcs, events2=self.lcs2[0], **self.kwargs)
+        with pytest.warns(UserWarning, match="bin_time is ignored"):
+            CovarianceSpectrum(self.lcs, bin_time=0.5, **self.kwargs)
+
+
 @pytest.mark.parametrize("two_detectors, variability", [(False, 0.3), (True, 0.1)])
 def test_rms_errors_match_scatter(two_detectors, variability):
     """The error bars of the rms are the same as its scatter over many simulations, also when the
