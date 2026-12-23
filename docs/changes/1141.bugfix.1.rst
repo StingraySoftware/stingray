@@ -1,0 +1,1 @@
+With ``norm="variance"``, ``CrossCorrelation`` now subtracts the correct noise variance for Poisson light curves with few counts per bin and for unequal Gaussian error bars; the peak correlation was previously wrong.

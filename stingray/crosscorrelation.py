@@ -10,6 +10,14 @@ import stingray.utils as utils
 __all__ = ["CrossCorrelation", "AutoCorrelation"]
 
 
+def _noise_variance(lc):
+    """Variance per bin expected from the noise alone, as in `stingray.utils.excess_variance`."""
+    if lc.err_dist.lower() == "poisson":
+        # The symmetrical Poisson error bars overestimate the variance at low counts.
+        return np.mean(lc.counts)
+    return np.mean(lc.counts_err**2)
+
+
 class CrossCorrelation(object):
     r"""Make a cross-correlation from light curves or a cross spectrum.
 
@@ -36,6 +44,9 @@ class CrossCorrelation(object):
         if "variance", the cross correlation is normalized so that perfect
         correlation gives 1, and perfect anticorrelation gives -1. See
         Gaskell \& Peterson 1987, Gardner \& Done 2017
+        The variance of the noise is subtracted from that of each light curve: it is the
+        mean counts per bin if ``err_dist`` is ``"poisson"``, and the mean of the squared
+        error bars otherwise.
 
     Attributes
     ----------
@@ -196,8 +207,8 @@ class CrossCorrelation(object):
             # Note that self.corr is normalized so that the maximum is
             # proportional to the number of bins in the first input
             # light curve. Hence, the division by the lc size
-            variance1 = np.var(lc1.counts) - np.mean(lc1.counts_err) ** 2
-            variance2 = np.var(lc2.counts) - np.mean(lc2.counts_err) ** 2
+            variance1 = np.var(lc1.counts) - _noise_variance(lc1)
+            variance2 = np.var(lc2.counts) - _noise_variance(lc2)
             self.corr = self.corr / np.sqrt(variance1 * variance2) / lc1_counts.size
 
     def cal_timeshift(self, dt=1.0):
