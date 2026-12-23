@@ -1215,6 +1215,34 @@ class TestFitErrors(object):
             ParameterEstimation("BFGS", max_post=False).fit(lpost, [1.0, 1.0])
 
     @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
+    def test_warns_when_errors_are_numerical_noise(self, method):
+        """The amplitude of a power law and ``x_0`` cannot be measured together. The fit says so,
+        even if numerical noise gives them a finite error."""
+        model = models.PowerLaw1D(2.0, 1.0, 1.0)
+        lpost = PSDLogLikelihood(self.x, self.y / self.x, model, m=100)
+        for seed in range(5):
+            np.random.seed(seed)
+            with pytest.warns(UserWarning, match="errors of the fit are not reliable"):
+                ParameterEstimation(method, max_post=False).fit(lpost, [2.0, 1.0, 1.0])
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
+    def test_errors_of_correlated_parameters(self, method):
+        """Far from ``x_0``, the amplitude and the index of a power law are strongly correlated,
+        but the error on the index is the same as with ``x_0`` inside the data, and reliable."""
+        x = np.linspace(700, 1000, 200)
+        y = self.y * (x / 850) ** -2
+        errors = []
+        for x_0 in (1.0, 850.0):
+            start = [2 * (850 / x_0) ** 2, 2.0]
+            model = models.PowerLaw1D(start[0], x_0, start[1], fixed={"x_0": True})
+            lpost = PSDLogLikelihood(x, y, model, m=100)
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", category=UserWarning)
+                res = ParameterEstimation(method, max_post=False).fit(lpost, start)
+            errors.append(res.err[1])
+        assert np.isclose(errors[0], errors[1], rtol=0.1)
+
+    @pytest.mark.parametrize("method", ["BFGS", "L-BFGS-B"])
     def test_best_fit_is_inside_the_bounds(self, method):
         """The reported parameters respect the bounds, and come with a warning on the errors if
         the best fit is at the edge."""
