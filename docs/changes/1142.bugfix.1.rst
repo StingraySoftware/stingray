@@ -1,0 +1,1 @@
+``LagSpectrum`` now estimates the noise only from the data in the segments that it uses: the error bars were wrong, or NaN, when part of the good time intervals was left out.
