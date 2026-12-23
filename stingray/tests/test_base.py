@@ -7,6 +7,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
+from stingray.events import EventList
 from stingray.io import FITSTimeseriesReader, _is_extended
 from stingray.lightcurve import Lightcurve
 
@@ -1251,6 +1252,20 @@ class TestJoinEvents:
         ts_other = StingrayTimeseries(time=[1, 2, 3])
         ts_new = ts.join(ts_other, strategy="union")
         assert np.allclose(ts_new.time, [1, 2, 3])
+
+    @pytest.mark.filterwarnings("ignore:One of the time series you are joining is empty")
+    @pytest.mark.parametrize("cls", [StingrayTimeseries, EventList, Lightcurve])
+    def test_concatenate_with_empty_returns_the_other(self, cls):
+        """Concatenating empty objects and a good one, in any order, gives the good one with its
+        time resolution, reference time and mission. The input list is not modified."""
+        kwargs = dict(counts=[4, 5, 6]) if cls is Lightcurve else {}
+        good = cls([1, 2, 3], dt=1, mjdref=55000, gti=[[0, 4]], mission="nustar", **kwargs)
+        for first, others in [(cls(), [good]), (cls(), [cls(), good]), (good, [cls(), cls()])]:
+            n_others = len(others)
+            result = first.concatenate(others)
+            assert result == good
+            assert result is not good
+            assert len(others) == n_others
 
     def test_join_different_dt(self):
         ts = StingrayTimeseries(time=[10, 20, 30], dt=1)

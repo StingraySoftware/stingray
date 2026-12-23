@@ -1251,6 +1251,9 @@ class Lightcurve(StingrayTimeseries):
 
         # Invalid and empty light curves are treated by the parent class.
         valid = [i for i, lc in enumerate(lcs) if isinstance(lc, Lightcurve) and lc.n > 0]
+        if len(valid) < 2:
+            return super().concatenate(lcs[1:], check_gti=check_gti)
+
         err_dist, errors = _errors_to_combine([lcs[i] for i in valid], keep_poisson=True)
 
         # Some light curves might have stored counts, others count rates or no errors. Here we make

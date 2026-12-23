@@ -1958,8 +1958,9 @@ class StingrayTimeseries(StingrayObject):
             and not isinstance(others, StingrayObject)
         ):
             others = [others]
-        else:
-            others = others
+
+        def _is_empty(obj):
+            return getattr(obj, "time", None) is None or np.size(obj.time) == 0
 
         # First of all, check if there are empty objects
         for obj in others:
@@ -1967,12 +1968,18 @@ class StingrayTimeseries(StingrayObject):
                 raise TypeError(
                     f"{type(self)} objects can only be merged with other {type(self)} objects."
                 )
-            if getattr(obj, "time", None) is None or np.size(obj.time) == 0:
+            if _is_empty(obj):
                 warnings.warn("One of the time series you are joining is empty.")
-                others.remove(obj)
+
+        others = [obj for obj in others if not _is_empty(obj)]
 
         if len(others) == 0:
             return copy.deepcopy(self)
+
+        if _is_empty(self):
+            return others[0]._join_timeseries(
+                others[1:], strategy=strategy, ignore_meta=ignore_meta
+            )
 
         for i, other in enumerate(others):
             # Tolerance for MJDREF:1 microsecond
