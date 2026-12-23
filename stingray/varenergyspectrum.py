@@ -18,6 +18,7 @@ from stingray.utils import (
 from stingray.fourier import (
     avg_cs_from_timeseries,
     avg_pds_from_timeseries,
+    bias_term,
     fftfreq,
     get_average_ctrate,
 )
@@ -51,6 +52,47 @@ def _as_lightcurve_list(data):
     if isinstance(data, (list, tuple)) and all(isinstance(lc, Lightcurve) for lc in data):
         return list(data)
     return None
+
+
+def _errors_between_energy_bands(cross, sub_power, ref_power, n_ave, sub_noise, ref_noise):
+    """Errors on the cross spectra between many energy bands and the same reference band.
+
+    These are equations 18 and 19 from Ingram 2019. They describe the scatter between energy bands,
+    and are valid whether or not the reference band contains the photons of the subject band. They
+    leave out the uncertainty from the reference band, because it is the same for all energies.
+
+    Equation 18 contains the difference between two powers, that can be too small, or negative, when
+    the reference band is much fainter than the subject band. Its true value is at least the noise
+    of the subject band, so we use this as a lower limit.
+
+    Parameters
+    ----------
+    cross : complex
+        Cross spectrum, without the noise of the photons in common
+    sub_power, ref_power : float
+        Power in the subject and in the reference band
+    n_ave : int
+        Number of averaged powers
+    sub_noise, ref_noise : float
+        Noise level in the subject and in the reference band
+
+    Returns
+    -------
+    phase_err : float
+        Error on the phase lag. Infinite if the cross spectrum is not detected.
+    modulus_err : float
+        Error on the modulus, and on the real and imaginary parts, of the cross spectrum
+    """
+    with np.errstate(invalid="ignore", divide="ignore"):
+        _, _, _, modulus_err = error_on_averaged_cross_spectrum(
+            cross, sub_power, ref_power, n_ave, sub_noise, ref_noise, common_ref=True
+        )
+        # Unlike np.maximum, np.fmax ignores NaNs
+        modulus_err = np.fmax(modulus_err, np.sqrt(ref_power * sub_noise / (2 * n_ave)))
+        # Equation 19 is equation 18 divided by the modulus, corrected for the bias
+        bias = bias_term(sub_power, ref_power, sub_noise, ref_noise, n_ave)
+        phase_err = modulus_err / np.sqrt(np.maximum(np.abs(cross) ** 2 - bias, 0))
+    return phase_err, modulus_err
 
 
 def get_non_overlapping_ref_band(channel_band, ref_band):
@@ -1069,6 +1111,12 @@ class LagSpectrum(VarEnergySpectrum):
     If ``events2`` is specified, the reference band is chosen from this second
     event list, while the energy bands from ``events``.
 
+    The error bars describe the scatter between energy bands, as needed to compare the lags at
+    different energies or to fit a model to them (Ingram 2019, MNRAS, 489, 3927). They do not
+    include the uncertainty from the noise of the reference band, which is the same for all
+    energies. For the error on the lag between two bands only, use
+    :meth:`stingray.AveragedCrossspectrum.time_lag`.
+
     Parameters
     ----------
     events : :class:`stingray.events.EventList` object, or list of :class:`stingray.Lightcurve`
@@ -1184,24 +1232,22 @@ class LagSpectrum(VarEnergySpectrum):
             sub_power = results_ps["power"]
 
             # Do the subject and the reference band share photons? If so, subtract their noise
-            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            # (equation 6 from Ingram 2019).
             shared_rate = self._get_shared_count_rate(eint)
-            common_ref = shared_rate > 0
-            if common_ref:
+            if shared_rate > 0:
                 cross = cross - poisson_level(norm="none", n_ph=shared_rate * self.segment_size)
 
             Cmean = np.mean(cross[good])
 
             mean_sub_power = np.mean(sub_power[good])
 
-            _, _, phi_e, _ = error_on_averaged_cross_spectrum(
+            phi_e, _ = _errors_between_energy_bands(
                 Cmean,
                 mean_sub_power,
                 mean_ref_power,
                 m_tot,
                 sub_power_noise,
                 ref_power_noise,
-                common_ref=common_ref,
             )
 
             # The frequency of these lags is measured from the *weighted* mean of the frequencies
@@ -1229,6 +1275,10 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
 
     We assume absolute r.m.s. normalization. To get the fractional r.m.s.
     we just divide by the mean count rate.
+
+    The error bars describe the scatter between energy bands, as needed to compare different
+    energies or to fit a model to them (Ingram 2019, MNRAS, 489, 3927). They do not include the
+    uncertainty on the overall normalization, which is the same for all energies.
 
     Parameters
     ----------
@@ -1278,7 +1328,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
         the spectral values, corresponding to each energy interval
 
     spectrum_error : array-like
-        the errorbars corresponding to spectrum
+        the errorbars corresponding to spectrum. The real and imaginary parts are the
+        errors on the real and imaginary parts of the spectrum
     """
 
     def __init__(
@@ -1353,25 +1404,23 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
             mean = results_ps.meta["mean"]
 
             # Do the subject and the reference band share photons? If so, subtract their noise
-            # (equation 6 from Ingram 2019) and use the corresponding error bars.
+            # (equation 6 from Ingram 2019).
             shared_rate = self._get_shared_count_rate(eint)
-            common_ref = shared_rate > 0
             Cmean = np.mean(cross[good])
-            if common_ref:
+            if shared_rate > 0:
                 Cmean -= poisson_level(norm="abs", meanrate=shared_rate)
 
             Cmean_real = np.abs(Cmean)
 
             mean_sub_power = np.mean(sub_power[good])
 
-            _, _, _, Ce = error_on_averaged_cross_spectrum(
+            _, Ce = _errors_between_energy_bands(
                 Cmean,
                 mean_sub_power,
                 mean_ref_power,
                 m_tot,
                 sub_power_noise,
                 ref_power_noise,
-                common_ref=common_ref,
             )
             if not self.return_complex:
                 Cmean = Cmean_real
@@ -1380,6 +1429,10 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
             cov, cov_e = cross_to_covariance(
                 np.asanyarray([Cmean, Ce]), mean_ref_power, ref_power_noise, delta_nu
             )
+
+            if self.return_complex:
+                # The error is the same on the real and on the imaginary part
+                cov_e = cov_e * (1 + 1j)
 
             meanrate = mean / self.bin_time
 

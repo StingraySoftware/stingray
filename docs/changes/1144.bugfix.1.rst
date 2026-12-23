@@ -1,0 +1,1 @@
+``ComplexCovarianceSpectrum`` now gives the error on the imaginary part of the spectrum, which was always zero, also in the files created by ``save_as_xspec()``.

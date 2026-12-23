@@ -456,6 +456,80 @@ def test_shared_photons_do_not_bias_lag_and_covariance(ref_band):
     assert np.allclose(cov, expected_cov, rtol=0.12)
 
 
+def _simulate_identical_bands(rng, rates, n_bins=1024, variability=0.25):
+    """Counts in 1-s bins from the same variable signal, in energy bands with the given rates."""
+    signal = np.clip(1 + variability * rng.normal(size=n_bins), 0, None)
+    return [rng.poisson(rate * signal) for rate in rates]
+
+
+@pytest.mark.parametrize("func", [CovarianceSpectrum, LagSpectrum])
+@pytest.mark.parametrize("rate, ref_rate, rtol", [(100, 50, 0.15), (1000, 100, 0.3)])
+def test_errors_match_scatter_between_bands(func, rate, ref_rate, rtol):
+    """With a separate reference band, the error bars are the same as the scatter between identical
+    energy bands. They are never NaN, even if the reference is much fainter than the bands."""
+    rng = np.random.default_rng(20261223)
+    n_bands, n_bins = 20, 1024
+    variances, errors = [], []
+    for _ in range(6):
+        *lcs, ref = [
+            Lightcurve(np.arange(n_bins) + 0.5, counts, gti=[[0, n_bins]], dt=1)
+            for counts in _simulate_identical_bands(rng, [rate] * n_bands + [ref_rate], n_bins)
+        ]
+        spec = func(
+            lcs,
+            events2=ref,
+            energy_spec=np.arange(n_bands + 1),
+            freq_interval=[0.02, 0.4],
+            segment_size=64,
+        )
+        variances.append(np.var(spec.spectrum, ddof=1))
+        errors.append(spec.spectrum_error)
+
+    assert np.all(np.isfinite(errors))
+    assert np.isclose(np.sqrt(np.mean(np.square(errors)) / np.mean(variances)), 1, rtol=rtol)
+
+
+@pytest.mark.parametrize("func", [CovarianceSpectrum, ComplexCovarianceSpectrum, LagSpectrum])
+def test_errors_do_not_jump_outside_reference_band(func):
+    """Identical energy bands have similar error bars inside and outside the reference band."""
+    rng = np.random.default_rng(20261223)
+    counts = np.array(_simulate_identical_bands(rng, [100] * 4))
+    bands, bins = [np.repeat(idx.ravel(), counts.ravel()) for idx in np.indices(counts.shape)]
+    times = bins + rng.uniform(size=bins.size)
+    order = np.argsort(times)
+    events = EventList(times[order], energy=bands[order] + 0.5, gti=[[0, 1024]])
+    spec = func(
+        events,
+        ref_band=[0, 2],
+        energy_spec=[0, 1, 2, 3, 4],
+        freq_interval=[0.02, 0.4],
+        segment_size=64,
+    )
+    assert np.allclose(spec.spectrum_error, spec.spectrum_error[0], rtol=0.15)
+
+
+@pytest.mark.parametrize("ref_band", [None, [0, 1]])
+def test_complex_covariance_errors_on_both_parts(ref_band):
+    """The real and the imaginary part of the complex covariance have the same error bar, equal to
+    the one of the covariance."""
+    rng = np.random.default_rng(20261223)
+    lcs = [
+        Lightcurve(np.arange(1024) + 0.5, counts, gti=[[0, 1024]], dt=1)
+        for counts in _simulate_identical_bands(rng, [100] * 3)
+    ]
+    kwargs = dict(
+        energy_spec=[0, 1, 2, 3],
+        ref_band=ref_band,
+        freq_interval=[0.02, 0.4],
+        segment_size=64,
+        norm="abs",
+    )
+    expected = CovarianceSpectrum(lcs, **kwargs).spectrum_error
+    errors = ComplexCovarianceSpectrum(lcs, **kwargs).spectrum_error
+    assert np.allclose(errors.real, expected)
+    assert np.allclose(errors.imag, expected)
+
+
 @pytest.mark.slow
 class TestRmsAndCovSpectrum(object):
     @classmethod
