@@ -588,46 +588,6 @@ class LombScargleCrossspectrum(Crossspectrum):
 
         return rms, rmse
 
-    def _rms_error(self, powers):
-        r"""
-        Compute the error on the fractional rms amplitude using error
-        propagation.
-        Note: this uses the actual measured powers, which is not
-        strictly correct. We should be using the underlying power spectrum,
-        but in the absence of an estimate of that, this will have to do.
-
-        .. math::
-
-           r = \sqrt{P}
-
-        .. math::
-
-           \delta r = \\frac{1}{2 * \sqrt{P}} \delta P
-
-        Parameters
-        ----------
-        powers: iterable
-            The list of powers used to compute the fractional rms amplitude.
-
-        Returns
-        -------
-        delta_rms: float
-            The error on the fractional rms amplitude.
-        """
-        import scipy.stats
-
-        nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
-        p_err = scipy.stats.chi2(2.0 * self.m).var() * powers / self.m / nphots
-
-        rms = np.sum(powers) / nphots
-        pow = np.sqrt(rms)
-
-        drms_dp = 1 / (2 * pow)
-
-        sq_sum_err = np.sqrt(np.sum(p_err**2))
-        delta_rms = sq_sum_err * drms_dp
-        return delta_rms
-
 
 class LombScarglePowerspectrum(LombScargleCrossspectrum):
     """
