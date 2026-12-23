@@ -1433,8 +1433,7 @@ class StingrayTimeseries(StingrayObject):
         good = create_gti_mask(self.time, new_gti, dt=self.dt)
         newts = self.apply_mask(good, inplace=inplace)
         # Important, otherwise addition/subtraction ops will go into an infinite loop
-        if inplace:
-            newts.gti = new_gti
+        newts.gti = new_gti
         return newts
 
     def split_by_gti(self, gti=None, min_points=2):
@@ -1673,8 +1672,8 @@ class StingrayTimeseries(StingrayObject):
                 "common GTIs will be discarded."
             )
             common_gti = cross_two_gtis(self.gti, other.gti)
-            masked_self = self.apply_gtis(common_gti)
-            masked_other = other.apply_gtis(common_gti)
+            masked_self = self.apply_gtis(common_gti, inplace=inplace)
+            masked_other = other.apply_gtis(common_gti, inplace=False)
             return masked_self._operation_with_other_obj(
                 masked_other,
                 operation,

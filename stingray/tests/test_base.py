@@ -611,6 +611,24 @@ class TestStingrayTimeseries:
         assert np.allclose(lc.counts, [300, 1100, 400])
         assert np.allclose(lc.time, [10, 20, 30])
 
+    @pytest.mark.filterwarnings("ignore:The good time intervals:UserWarning")
+    def test_operations_do_not_change_inputs(self):
+        """Operations between time series with different GTIs only use the common GTIs, but leave
+        the input data as they were. In-place operations only change the first time series."""
+        ts1 = StingrayTimeseries([5, 10, 15], array_attrs=dict(a=[1, 2, 3]), gti=[[0, 12]], dt=2)
+        ts2 = StingrayTimeseries([5, 10, 15], array_attrs=dict(a=[4, 5, 6]), gti=[[8, 20]], dt=2)
+        copy1, copy2 = copy.deepcopy(ts1), copy.deepcopy(ts2)
+
+        total = ts1 + ts2
+        assert np.array_equal(total.a, [7])
+        assert np.array_equal(total.gti, [[8, 12]])
+        assert ts1 == copy1
+        assert ts2 == copy2
+
+        ts1 += ts2
+        assert ts1 == total
+        assert ts2 == copy2
+
     def test_len(self):
         assert len(self.sting_obj) == 10
 
