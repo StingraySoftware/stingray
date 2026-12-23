@@ -333,3 +333,16 @@ class TestMultitaperNoiseLevel:
         level = np.mean(Multitaper(self.lc, norm="leahy", jackknife=False, **kwargs).power)
         assert np.isclose(level, 2, rtol=0.1)
         assert np.isclose(level, np.mean(Powerspectrum(self.lc, norm="leahy").power), rtol=0.03)
+
+    def test_lombscargle_white_noise_level_with_gap(self):
+        """A long gap in the data does not change the Leahy level of pure Poisson noise."""
+        good = np.abs(self.lc.time - 51.2) > 25
+        lc = Lightcurve(
+            self.lc.time[good],
+            self.lc.counts[good],
+            dt=self.lc.dt,
+            gti=self.lc.gti,
+            skip_checks=True,
+        )
+        mtp = Multitaper(lc, norm="leahy", lombscargle=True)
+        assert np.isclose(np.mean(mtp.power), 2, rtol=0.15)

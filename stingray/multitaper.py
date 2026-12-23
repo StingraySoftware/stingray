@@ -759,7 +759,7 @@ class Multitaper(Powerspectrum):
             )
             # Interpolating DPSS tapers to IRREGULAR times
             dpss_interpolated = cubic_spline_interp(lc.time)
-            dpss_interpolated /= np.sum(dpss_interpolated**2)  # Re normalizing
+            dpss_interpolated /= np.sqrt(np.sum(dpss_interpolated**2))  # Re normalizing
             # From Springford R implementation
             dpss_interpolated *= np.sqrt(lc.n)
             dpss_interpolated *= data_irregular
