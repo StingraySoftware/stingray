@@ -1,0 +1,1 @@
+Added a page on how to work with Poisson and Gaussian noise, and with error bars.
