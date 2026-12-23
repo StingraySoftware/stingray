@@ -1,0 +1,1 @@
+``Multitaper`` with ``lombscargle=True`` no longer overestimates the powers when the data have gaps.
