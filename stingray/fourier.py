@@ -644,6 +644,38 @@ def normalize_periodograms(
     raise ValueError("Unrecognized power type")
 
 
+def _unnormalized_noise_level(n_ph, n_bin, variance=None):
+    """White noise level of an unnormalized periodogram.
+
+    Parameters
+    ----------
+    n_ph : float
+        The number of photons in the light curve (or in each segment)
+    n_bin : int
+        The number of bins in the light curve (or in each segment)
+
+    Other Parameters
+    ----------------
+    variance : float, default None
+        The mean of the squared error bars of the light curve. If None, the light curve
+        has Poisson statistics.
+
+    Returns
+    -------
+    noise_level : float
+
+    Examples
+    --------
+    >>> float(_unnormalized_noise_level(1000, 10))
+    1000.0
+    >>> float(_unnormalized_noise_level(1000, 10, variance=4.))
+    40.0
+    """
+    if variance is None:
+        return poisson_level(norm="none", n_ph=n_ph)
+    return n_bin * variance
+
+
 def unnormalize_periodograms(
     norm_power, dt, n_bin, n_ph, variance=None, background_flux=0.0, norm=None, power_type="all"
 ):
@@ -1568,7 +1600,8 @@ def get_rms_from_unnorm_periodogram(
 
     We assume the powers come from an unnormalized Bartlett periodogram.
     If so, the Poisson noise level is ``nphots_per_segment``, but the user
-    can specify otherwise (e.g. if the Poisson noise level is altered by dead time).
+    can specify otherwise (e.g. if the Poisson noise level is altered by dead time, or
+    if the light curve has Gaussian error bars).
     The ``segment_size`` and ``nphots_per_segment`` parameters refer to the length
     and averaged counts of each segment of data used for the Bartlett periodogram.
 
@@ -2806,6 +2839,7 @@ def _avg_pds_from_ft_iterable(
         subcs = []
         unnorm_subcs = []
         nphots_subcs = []
+        variance_subcs = []
 
     for ft_segment in local_show_progress(ft_iterable):
         if ft_segment is None:
@@ -2855,6 +2889,7 @@ def _avg_pds_from_ft_iterable(
             subcs.append(cs_seg)
             unnorm_subcs.append(unnorm_power)
             nphots_subcs.append(n_ph)
+            variance_subcs.append(variance)
 
         n_ave += 1
 
@@ -2907,6 +2942,8 @@ def _avg_pds_from_ft_iterable(
         results.meta["subcs"] = subcs
         results.meta["unnorm_subcs"] = unnorm_subcs
         results.meta["nphots_subcs"] = np.array(nphots_subcs)
+        if common_variance is not None:
+            results.meta["variance_subcs"] = np.array(variance_subcs)
 
     return results
 

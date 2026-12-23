@@ -16,7 +16,7 @@ from .fourier import (
     lsft_fast,
     lsft_slow,
     get_rms_from_unnorm_periodogram,
-    poisson_level,
+    _unnormalized_noise_level,
     unnormalize_periodograms,
 )
 from .lightcurve import Lightcurve
@@ -534,10 +534,12 @@ class LombScargleCrossspectrum(Crossspectrum):
         Other parameters
         ----------------
         poisson_noise_level : float, default is None
-            This is the Poisson noise level of the PDS with same
-            normalization as the PDS. If poissoin_noise_level is None,
-            the Poisson noise is calculated in the idealcase
-            e.g. 2./<countrate> for fractional rms normalisation
+            This is the white noise level of the PDS with same
+            normalization as the PDS. If ``poisson_noise_level`` is None,
+            the noise is calculated in the ideal case: from the number of
+            photons for Poisson light curves (e.g. 2./<countrate> for
+            fractional rms normalisation), and from the mean of the squared
+            error bars for Gaussian light curves.
             Dead time and other instrumental effects can alter it.
             The user can fit the Poisson noise level outside
             this function using the same normalisation of the PDS
@@ -567,10 +569,15 @@ class LombScargleCrossspectrum(Crossspectrum):
         nphots = self.nphots if hasattr(self, "nphots") else np.sqrt(self.nphots1 * self.nphots2)
 
         if poisson_noise_level is None:
-            poisson_noise_unnorm = poisson_level("none", n_ph=nphots)
+            poisson_noise_unnorm = _unnormalized_noise_level(nphots, self.n, self.variance)
         else:
             poisson_noise_unnorm = unnormalize_periodograms(
-                poisson_noise_level, self.dt, self.n, nphots, norm=self.norm
+                poisson_noise_level,
+                self.dt,
+                self.n,
+                nphots,
+                variance=self.variance,
+                norm=self.norm,
             )
 
         rms, rmse = get_rms_from_unnorm_periodogram(
@@ -864,6 +871,8 @@ def lscrossspectrum_from_lightcurve(
     else:
         lscs.variance2 = np.mean(lc2.counts_err**2)
         lscs.err_dist = "gauss"
+    if lscs.err_dist != "poisson":
+        lscs.variance = np.sqrt(lscs.variance1 * lscs.variance2)
 
     lscs.power = lscs._normalize_crossspectrum(lscs.unnorm_power)
 

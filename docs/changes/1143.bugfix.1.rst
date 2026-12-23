@@ -1,0 +1,1 @@
+``to_norm`` now works for ``Multitaper`` and Lomb-Scargle spectra of light curves with Gaussian error bars.

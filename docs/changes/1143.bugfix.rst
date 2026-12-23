@@ -1,0 +1,1 @@
+Rms, coherence, lag errors, upper limits on pulsations and power colors are now correct for light curves with Gaussian error bars: they subtract the noise given by the error bars, instead of assuming Poisson noise.

@@ -14,7 +14,7 @@ from .events import EventList, _check_events_not_empty
 from .gti import cross_two_gtis, time_intervals_from_gtis
 from .lightcurve import Lightcurve
 from .fourier import avg_cs_from_iterables, error_on_averaged_cross_spectrum
-from .fourier import avg_cs_from_timeseries, poisson_level, FT_METHODS
+from .fourier import avg_cs_from_timeseries, _unnormalized_noise_level, FT_METHODS
 from .fourier import normalize_periodograms
 from .fourier import get_flux_iterable_from_segments
 from .fourier import get_rms_from_unnorm_periodogram
@@ -1805,6 +1805,17 @@ class Crossspectrum(StingrayObject):
 
         return new_spec
 
+    def _unnormalized_noise_levels(self):
+        """White noise levels of the unnormalized periodograms of the two channels."""
+        return tuple(
+            _unnormalized_noise_level(
+                getattr(self, f"nphots{channel}"),
+                self.n,
+                getattr(self, f"variance{channel}", None),
+            )
+            for channel in (1, 2)
+        )
+
     def _calculate_errors(self):
         """Calculate the errors on cross powers and lags.
 
@@ -1818,8 +1829,7 @@ class Crossspectrum(StingrayObject):
         versus energy spectra in ``stingray.varenergyspectrum``, even though they only work for
         input event lists at the moment.
         """
-        P1noise = poisson_level(norm="none", meanrate=self.countrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=self.countrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         dRe, dIm, dphi, _ = error_on_averaged_cross_spectrum(
             self.unnorm_power,
@@ -1842,7 +1852,7 @@ class Crossspectrum(StingrayObject):
 
         assert self.nph == Nph
 
-        default_err = np.sqrt(2 / self.m) * Nph / 2
+        default_err = np.sqrt(2 / self.m) * np.sqrt(P1noise * P2noise) / 2
         if isinstance(default_err, Iterable):
             default_err = np.array(default_err)[bad]
 
@@ -2176,11 +2186,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         return raw_coherence(c, p1, p2, P1noise, P2noise, self.m, return_uncertainty=True)
 
@@ -2244,11 +2250,7 @@ class AveragedCrossspectrum(Crossspectrum):
         p1 = self.pds1.unnorm_power
         p2 = self.pds2.unnorm_power
 
-        meanrate1 = self.nphots1 / self.n / self.dt
-        meanrate2 = self.nphots2 / self.n / self.dt
-
-        P1noise = poisson_level(norm="none", meanrate=meanrate1, n_ph=self.nphots1)
-        P2noise = poisson_level(norm="none", meanrate=meanrate2, n_ph=self.nphots2)
+        P1noise, P2noise = self._unnormalized_noise_levels()
 
         kwargs = {} if adjust_bias is None else {"adjust_bias": adjust_bias}
         return intrinsic_coherence(

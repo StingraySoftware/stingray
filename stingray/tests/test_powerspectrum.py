@@ -1946,3 +1946,85 @@ class TestPowerspectrumNufft(object):
         }
         with pytest.raises(ValueError, match=match):
             make[kind]()
+
+
+@pytest.mark.filterwarnings("ignore:All power spectral bins have M<30:UserWarning")
+class TestGaussianNoiseLevel:
+    """A Poisson light curve in different units, with the right Gaussian error bars, must give
+    the same dimensionless results as the original."""
+
+    @classmethod
+    def setup_class(cls):
+        rng = np.random.default_rng(76)
+        cls.dt, cls.segment_size, cls.n_seg = 1 / 16, 16.0, 16
+        n_bin = int(cls.segment_size / cls.dt)
+        cls.time = (np.arange(n_bin * cls.n_seg) + 0.5) * cls.dt
+        cls.gti = [[0, cls.segment_size * cls.n_seg]]
+        # Red-noise-like variability, and a different mean count rate in each segment
+        rate = 50 * (1 + 0.3 * np.sin(2 * np.pi * 0.2 * cls.time) + 0.2 * np.sin(cls.time))
+        rate *= np.repeat(np.linspace(0.5, 1.5, cls.n_seg), n_bin)
+        cls.counts = rng.poisson(rate).astype(float)
+        cls.segment_mean = np.repeat(cls.counts.reshape(cls.n_seg, n_bin).mean(axis=1), n_bin)
+
+    def light_curves(self, noise_variance=None):
+        """The Poisson light curve, and a Gaussian one in units 100 times larger."""
+        if noise_variance is None:
+            noise_variance = self.counts.mean()
+        err = np.sqrt(noise_variance) * np.ones_like(self.counts)
+        kwargs = {"dt": self.dt, "gti": self.gti, "skip_checks": True}
+        poisson = Lightcurve(self.time, self.counts, err_dist="poisson", **kwargs)
+        gauss = Lightcurve(self.time, self.counts / 100, err=err / 100, err_dist="gauss", **kwargs)
+        return poisson, gauss
+
+    @pytest.mark.parametrize(
+        "spectrum", [Powerspectrum, LombScarglePowerspectrum, Multitaper, GtiCorrPowerspectrum]
+    )
+    def test_rms_and_leahy_conversion(self, spectrum):
+        """The rms, with the default noise level or a Leahy level of 2, and the conversion to
+        the Leahy normalization do not depend on the units."""
+        poisson, gauss = [spectrum(lc, norm="leahy") for lc in self.light_curves()]
+        for kwargs in ({}, {"poisson_noise_level": 2}):
+            assert np.allclose(
+                gauss.compute_rms(0.02, 1, **kwargs), poisson.compute_rms(0.02, 1, **kwargs)
+            )
+        assert np.allclose(gauss.to_norm("frac").to_norm("leahy").power, poisson.power)
+
+    def test_modulation_upper_limit(self):
+        """The upper limit on the pulsed amplitude does not depend on the units."""
+        poisson, gauss = [
+            AveragedPowerspectrum(lc, segment_size=self.segment_size, silent=True)
+            for lc in self.light_curves()
+        ]
+        assert np.isclose(gauss.modulation_upper_limit(4, 7), poisson.modulation_upper_limit(4, 7))
+
+    @pytest.mark.parametrize("norm", ["leahy", "frac"])
+    @pytest.mark.parametrize("use_common_mean", [True, False])
+    def test_power_colors(self, use_common_mean, norm):
+        """The power colors do not depend on the units, also if the noise level is different
+        in each segment."""
+        noise_variance = None if use_common_mean else self.segment_mean
+        poisson, gauss = [
+            DynamicalPowerspectrum(
+                lc, segment_size=self.segment_size, norm=norm, use_common_mean=use_common_mean
+            ).power_colors(freq_edges=[1 / 16, 0.25, 1, 2, 5])
+            for lc in self.light_curves(noise_variance)
+        ]
+        assert np.allclose(gauss, poisson, equal_nan=True)
+
+    def test_gaps_do_not_change_noise_variance(self):
+        """In ``GtiCorrPowerspectrum``, error bars outside GTIs do not count for the noise."""
+        _, lc = self.light_curves()
+        lc.gti = [[0, 100], [150, 256]]
+        good = create_gti_mask(lc.time, lc.gti, dt=lc.dt)
+        lc.counts_err = np.where(good, lc.counts_err, 0)
+        pds = GtiCorrPowerspectrum(lc, norm="leahy")
+        assert np.isclose(pds.variance, np.mean(lc.counts_err[good] ** 2))
+
+    def test_rms_of_noiseless_light_curve(self):
+        """With null error bars there is no noise to subtract: a sinusoid of amplitude 10%
+        has a fractional rms of 0.1 / sqrt(2)."""
+        _, lc = self.light_curves()
+        lc.counts = 5 * (1 + 0.1 * np.sin(2 * np.pi * 0.5 * lc.time))
+        lc.counts_err = np.zeros_like(lc.counts)
+        rms, _ = Powerspectrum(lc, norm="frac").compute_rms(0.4, 0.6)
+        assert np.isclose(rms, 0.1 / np.sqrt(2), rtol=1e-3)

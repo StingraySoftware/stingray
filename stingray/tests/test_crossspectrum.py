@@ -2437,3 +2437,33 @@ class TestCrossDetectorSpectralMatrix:
         cb = AveragedCrossspectrum(self.s_b, self.h_b, **opts)
         assert np.allclose(m.same_detector_cross[0], ca.power)
         assert np.allclose(m.same_detector_cross[1], cb.power)
+
+
+# At high frequencies there is only noise: some errors and coherences are not defined
+@pytest.mark.filterwarnings("ignore:Some error bars in the Averaged:UserWarning")
+@pytest.mark.filterwarnings("ignore:NaN values detected in intrinsic_coherence:UserWarning")
+def test_gaussian_noise_level():
+    """Two Poisson light curves in different units, with the right Gaussian error bars, must
+    give the same coherence, lag errors and relative errors on the powers as the originals."""
+    rng = np.random.default_rng(76)
+    dt, segment_size, n_bin = 1 / 16, 16, 256 * 64
+    time = (np.arange(n_bin) + 0.5) * dt
+    rate = 20 * (1 + 0.3 * np.sin(2 * np.pi * 0.2 * time) + 0.2 * np.sin(time))
+    kwargs = {"dt": dt, "gti": [[0, n_bin * dt]], "skip_checks": True}
+    poisson_lcs, gauss_lcs = [], []
+    for units in (100, 0.1):
+        counts = rng.poisson(rate).astype(float)
+        err = np.full(n_bin, np.sqrt(counts.mean()))
+        poisson_lcs.append(Lightcurve(time, counts, err_dist="poisson", **kwargs))
+        gauss_lcs.append(
+            Lightcurve(time, counts / units, err=err / units, err_dist="gauss", **kwargs)
+        )
+
+    poisson, gauss = [
+        AveragedCrossspectrum(*lcs, segment_size=segment_size, norm="leahy", silent=True)
+        for lcs in (poisson_lcs, gauss_lcs)
+    ]
+    assert np.allclose(gauss.power_err, poisson.power_err)
+    for method in ("phase_lag", "raw_coherence", "intrinsic_coherence"):
+        for value, expected in zip(getattr(gauss, method)(), getattr(poisson, method)()):
+            assert np.allclose(value, expected, equal_nan=True)
