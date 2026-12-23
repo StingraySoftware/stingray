@@ -508,6 +508,28 @@ def test_errors_do_not_jump_outside_reference_band(func):
     assert np.allclose(spec.spectrum_error, spec.spectrum_error[0], rtol=0.15)
 
 
+@pytest.mark.parametrize("ref_band", [None, [0, 1]])
+def test_complex_covariance_errors_on_both_parts(ref_band):
+    """The real and the imaginary part of the complex covariance have the same error bar, equal to
+    the one of the covariance."""
+    rng = np.random.default_rng(20261223)
+    lcs = [
+        Lightcurve(np.arange(1024) + 0.5, counts, gti=[[0, 1024]], dt=1)
+        for counts in _simulate_identical_bands(rng, [100] * 3)
+    ]
+    kwargs = dict(
+        energy_spec=[0, 1, 2, 3],
+        ref_band=ref_band,
+        freq_interval=[0.02, 0.4],
+        segment_size=64,
+        norm="abs",
+    )
+    expected = CovarianceSpectrum(lcs, **kwargs).spectrum_error
+    errors = ComplexCovarianceSpectrum(lcs, **kwargs).spectrum_error
+    assert np.allclose(errors.real, expected)
+    assert np.allclose(errors.imag, expected)
+
+
 @pytest.mark.slow
 class TestRmsAndCovSpectrum(object):
     @classmethod

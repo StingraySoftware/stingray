@@ -1328,7 +1328,8 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
         the spectral values, corresponding to each energy interval
 
     spectrum_error : array-like
-        the errorbars corresponding to spectrum
+        the errorbars corresponding to spectrum. The real and imaginary parts are the
+        errors on the real and imaginary parts of the spectrum
     """
 
     def __init__(
@@ -1428,6 +1429,10 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
             cov, cov_e = cross_to_covariance(
                 np.asanyarray([Cmean, Ce]), mean_ref_power, ref_power_noise, delta_nu
             )
+
+            if self.return_complex:
+                # The error is the same on the real and on the imaginary part
+                cov_e = cov_e * (1 + 1j)
 
             meanrate = mean / self.bin_time
 
