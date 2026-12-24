@@ -1,1 +1,1 @@
-``stingray.io.pi_to_energy`` is about 20 times faster (1.7 s down to 0.08 s for 1 million events and a 4096-channel RMF), because it does one search per event instead of one pass over all events for each RMF channel. The output is unchanged.
+``stingray.io.pi_to_energy`` is now about 20 times faster for long event lists, with the same results.
