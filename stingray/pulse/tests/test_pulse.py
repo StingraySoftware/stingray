@@ -751,6 +751,14 @@ def test_load_and_prepare_TOAs_without_pint_raises():
         load_and_prepare_TOAs(np.array([55000.0]))
 
 
+def test_default_ephemeris_is_DE421():
+    """The TOA loader and the orbital correction both default to the JPL ephemeris DE421."""
+    import inspect
+
+    for func in (load_and_prepare_TOAs, get_orbital_correction_from_ephemeris_file):
+        assert inspect.signature(func).parameters["ephem"].default == "DE421"
+
+
 def test_load_and_prepare_TOAs_old_name_warns():
     """The old private name still works, with a DeprecationWarning, with or without PINT."""
     mjds = np.array([55000.0])

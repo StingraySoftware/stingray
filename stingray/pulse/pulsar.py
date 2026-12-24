@@ -1136,7 +1136,7 @@ def get_TOA(
     return toa, toaerr
 
 
-def load_and_prepare_TOAs(mjds, ephem="DE405"):
+def load_and_prepare_TOAs(mjds, ephem="DE421"):
     """Prepare times as PINT time-of-arrival (TOA) objects.
 
     The times are taken as already corrected to the solar-system barycentre
@@ -1153,7 +1153,7 @@ def load_and_prepare_TOAs(mjds, ephem="DE405"):
         are stored in double precision, which resolves about a microsecond.
     ephem : str
         Name of the JPL planetary ephemeris, as understood by PINT (e.g.
-        ``"DE405"`` or ``"DE421"``). Default ``"DE405"``.
+        ``"DE405"`` or ``"DE421"``). Default ``"DE421"``.
 
     Returns
     -------
@@ -1184,7 +1184,7 @@ def load_and_prepare_TOAs(mjds, ephem="DE405"):
     return toalist
 
 
-def _load_and_prepare_TOAs(mjds, ephem="DE405"):
+def _load_and_prepare_TOAs(mjds, ephem="DE421"):
     """Old private name of :func:`load_and_prepare_TOAs`, kept for a while.
 
     Emits a DeprecationWarning. Use :func:`load_and_prepare_TOAs` instead.
@@ -1198,7 +1198,7 @@ def _load_and_prepare_TOAs(mjds, ephem="DE405"):
 
 
 def get_orbital_correction_from_ephemeris_file(
-    mjdstart, mjdstop, parfile, ntimes=1000, ephem="DE405", return_pint_model=False
+    mjdstart, mjdstop, parfile, ntimes=1000, ephem="DE421", return_pint_model=False
 ):
     """Get a correction for orbital motion from pulsar parameter file.
 
@@ -1213,6 +1213,8 @@ def get_orbital_correction_from_ephemeris_file(
     ----------------
     ntimes : int
         Number of time intervals to use for interpolation. Default 1000
+    ephem : str
+        Name of the JPL planetary ephemeris used by PINT. Default ``"DE421"``.
 
     Returns
     -------
