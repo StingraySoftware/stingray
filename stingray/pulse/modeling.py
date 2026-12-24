@@ -95,16 +95,14 @@ def sinc_square_deriv(x, amplitude=1.0, mean=0.0, width=1.0):
     >>> assert np.allclose(sinc_square_deriv(0, amplitude=2.), [1., 0., 0.])
     """
     x_is_zero = x == mean
+    u = (x - mean) / width
+    # At the peak (u = 0) the denominator u**2 is 0 and the ratio is 0/0: use 1 there instead,
+    # and set the value to 0 below, as the limit of the derivative.
+    u_squared = np.where(x_is_zero, 1.0, u**2)
 
-    d_x = (
-        2
-        * amplitude
-        * sinc((x - mean) / width)
-        * ((x - mean) / width * np.cos((x - mean) / width) - np.sin((x - mean) / width))
-        / ((x - mean) / width) ** 2
-    )
+    d_x = 2 * amplitude * sinc(u) * (u * np.cos(u) - np.sin(u)) / u_squared
     d_x = np.asanyarray(d_x)
-    d_amplitude = sinc((x - mean) / width) ** 2
+    d_amplitude = sinc(u) ** 2
     d_x[x_is_zero] = 0
 
     d_mean = d_x * (-1 / width)
