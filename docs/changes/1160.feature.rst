@@ -1,0 +1,1 @@
+The numba histogram functions in ``stingray.utils``, used by ``histogram2d()`` and ``histogram3d()``, no longer copy their input arrays, so they run faster and use less memory.

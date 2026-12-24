@@ -623,6 +623,9 @@ periodicity searches.
    :members:
    :imported-members:
 
+.. automodule:: stingray.pulse.accelsearch
+   :members:
+
 Simulator
 =========
 

@@ -1,0 +1,1 @@
+The private names ``_create_responses`` and ``_load_and_prepare_TOAs`` are deprecated: use ``create_responses`` and ``load_and_prepare_TOAs`` instead.

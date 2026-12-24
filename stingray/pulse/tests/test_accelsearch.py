@@ -1,12 +1,25 @@
 import numpy as np
 import pytest
-from stingray.pulse.accelsearch import accelsearch, _create_responses
+from stingray.pulse.accelsearch import accelsearch, create_responses, _create_responses
 from stingray.utils import HAS_NUMBA
-
-pytestmark = pytest.mark.slow
 
 
 np.random.seed(235425899)
+
+
+def test_create_responses_old_name_warns_and_matches():
+    """The old private name still returns the same responses, with a DeprecationWarning.
+
+    A zero acceleration gives the integer 0 as its response (no convolution).
+    """
+    z = np.array([-2.0, 0.0, 1.5])
+    new = create_responses(z)
+    with pytest.warns(DeprecationWarning):
+        old = _create_responses(z)
+    assert len(new) == len(old) == 3
+    assert np.size(new[1]) == 1
+    for a, b in zip(new, old):
+        assert np.array_equal(np.asarray(a), np.asarray(b))
 
 
 def phase(time, freq, fdot=0.0):
@@ -19,6 +32,7 @@ def pulsar(phase, amplitude=1, pf=1):
     return mean + 0.5 * amplitude * pf * np.sin(TWOPI * phase)
 
 
+@pytest.mark.slow
 class TestAccelsearch(object):
     """Unit tests for the stingray.pulse.search module."""
 
@@ -51,8 +65,8 @@ class TestAccelsearch(object):
         z = np.array([-1, 0, 1], dtype=kind)
         zint = np.array([-1, 0, 1], dtype=int)
 
-        rs = _create_responses(z)
-        rints = _create_responses(zint)
+        rs = create_responses(z)
+        rints = create_responses(zint)
         for r, rint in zip(rs, rints):
             assert np.allclose(r, rint)
 

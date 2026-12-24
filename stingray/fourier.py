@@ -644,6 +644,49 @@ def normalize_periodograms(
     raise ValueError("Unrecognized power type")
 
 
+def _mean_conversion_factor(norm_powers, unnorm_powers, axis=None):
+    """Average of ``norm_powers / unnorm_powers``, skipping the bins with no unnormalized power.
+
+    Where the unnormalized power is zero the ratio is 0/0, so that bin has no conversion
+    factor and is left out of the average. A slice with no valid bins gives NaN, and no
+    numpy warning is raised. The result is the same as ``np.nanmean`` of the ratio.
+
+    Parameters
+    ----------
+    norm_powers : float or complex ``np.array``
+        normalized powers
+    unnorm_powers : float or complex ``np.array``
+        unnormalized powers, same shape as ``norm_powers``
+
+    Other Parameters
+    ----------------
+    axis : int or None, default None
+        Axis along which to average. None averages over all the bins.
+
+    Returns
+    -------
+    conversion : float or complex ``np.array``
+        The average conversion factor
+    """
+    norm_powers = np.asanyarray(norm_powers)
+    unnorm_powers = np.asanyarray(unnorm_powers)
+    dtype = np.result_type(norm_powers, unnorm_powers, np.float64)
+    ratio = np.divide(
+        norm_powers,
+        unnorm_powers,
+        out=np.full(norm_powers.shape, np.nan, dtype=dtype),
+        where=unnorm_powers != 0,
+    )
+    valid = ~np.isnan(ratio)
+    counts = valid.sum(axis=axis)
+    sums = np.where(valid, ratio, 0).sum(axis=axis)
+    mean = np.divide(
+        sums, counts, out=np.full(np.shape(sums), np.nan, dtype=dtype), where=counts > 0
+    )
+    # Return a plain number, not a zero-dimensional array, when averaging over all the bins
+    return mean[()]
+
+
 def _unnormalized_noise_level(n_ph, n_bin, variance=None):
     """White noise level of an unnormalized periodogram.
 
@@ -807,7 +850,15 @@ def bias_term(power1, power2, power1_noise, power2_noise, n_ave, intrinsic_coher
         The bias term
     """
 
-    return _bias_term(power1, power2, power1_noise, power2_noise, n_ave, intrinsic_coherence)
+    # The compiled kernel only accepts double precision, so convert the inputs first.
+    return _bias_term(
+        np.asarray(power1, dtype=np.float64),
+        np.asarray(power2, dtype=np.float64),
+        np.asarray(power1_noise, dtype=np.float64),
+        np.asarray(power2_noise, dtype=np.float64),
+        np.asarray(n_ave, dtype=np.float64),
+        np.asarray(intrinsic_coherence, dtype=np.float64),
+    )
 
 
 @lazy_vectorize(
@@ -980,18 +1031,26 @@ def raw_coherence(
     .. [#] https://doi.org/10.1093/mnras/stz2409
     """
 
+    # The compiled kernels only accept double precision, so convert the inputs first.
+    n_ave = np.asarray(n_ave, dtype=np.float64)
     coherence = _raw_coherence(
-        cross_power,
-        power1,
-        power2,
-        power1_noise,
-        power2_noise,
+        np.asarray(cross_power, dtype=np.complex128),
+        np.asarray(power1, dtype=np.float64),
+        np.asarray(power2, dtype=np.float64),
+        np.asarray(power1_noise, dtype=np.float64),
+        np.asarray(power2_noise, dtype=np.float64),
         n_ave,
-        intrinsic_coherence,
+        np.asarray(intrinsic_coherence, dtype=np.float64),
     )
     if return_uncertainty:
         min_uncertainty = 1 / n_ave
-        uncertainty = (2**0.5 * coherence * (1 - coherence)) / (np.sqrt(coherence) * n_ave**0.5)
+        # At zero coherence the formula is 0/0. Its limit is 0, and the low limit below
+        # replaces it with min_uncertainty anyway, so leave those entries at 0 here.
+        numerator = 2**0.5 * coherence * (1 - coherence)
+        denominator = np.sqrt(coherence) * n_ave**0.5
+        uncertainty = np.divide(
+            numerator, denominator, out=np.zeros_like(numerator), where=coherence != 0
+        )
         uncertainty = _apply_low_lim_to_coherence_uncertainty(
             coherence, uncertainty, min_uncertainty
         )
@@ -1004,6 +1063,17 @@ def raw_coherence(
     nopython=True,
     cache=True,
 )
+def _check_powers_for_intrinsic_coherence(
+    power1, power2, power1_noise, power2_noise, n_ave, threshold
+):
+    """Compiled core of :func:`check_powers_for_intrinsic_coherence`. Only takes float64."""
+    # Consider low power when the power is less than 3 sigma above the noise level.
+    # This is somewhat arbitrary, better criteria suggestions are welcome.
+    low_power1 = (power1 - power1_noise) <= threshold * power1_noise / np.sqrt(n_ave)
+    low_power2 = (power2 - power2_noise) <= threshold * power2_noise / np.sqrt(n_ave)
+    return low_power1 or low_power2
+
+
 def check_powers_for_intrinsic_coherence(
     power1, power2, power1_noise, power2_noise, n_ave, threshold
 ):
@@ -1032,12 +1102,19 @@ def check_powers_for_intrinsic_coherence(
         Whether the powers of the second band are below the threshold.
 
     """
-    # Consider low power when the power is less than 3 sigma above the noise level.
-    # This is somewhat arbitrary, better criteria suggestions are welcome.
-    low_power1 = (power1 - power1_noise) <= threshold * power1_noise / np.sqrt(n_ave)
-    low_power2 = (power2 - power2_noise) <= threshold * power2_noise / np.sqrt(n_ave)
-    return low_power1 or low_power2
+    # The compiled core only accepts double precision, so convert the inputs first.
+    return _check_powers_for_intrinsic_coherence(
+        *[
+            np.asarray(x, dtype=np.float64)
+            for x in (power1, power2, power1_noise, power2_noise, n_ave, threshold)
+        ]
+    )
 
+
+# Coherence above one within this many machine epsilons of the input precision is rounding.
+# Measured rounding excesses for identical signals: about 1e-15 in complex128 and 7e-6 in
+# complex64. 1000 eps gives 2e-13 and 1e-4, far from the excesses that noise produces.
+_ROUNDING_TOLERANCE_IN_EPS = 1000
 
 _SCORE_KAPPA = 0.83
 """Solves 2 sinh(k) / e = 0.6827: a band of +-k times the mean around the mean of an
@@ -1674,7 +1751,8 @@ def error_on_averaged_cross_spectrum(
     use ``common_ref=False``.
 
     Note: this is only valid for a very large number of averaged powers.
-    Beware if n_ave < 50 or so.
+    Beware if n_ave < 50 or so. With few averaged powers, noise can push the coherence above
+    one; the phase-lag errors in those bins are NaN.
 
     Parameters
     ----------
@@ -1732,7 +1810,6 @@ def error_on_averaged_cross_spectrum(
     else:
         PrPs = ref_power * seg_power
         dRe = np.sqrt((PrPs + cross_power.real**2 - cross_power.imag**2) / two_n_ave)
-        dIm = np.sqrt((PrPs - cross_power.real**2 + cross_power.imag**2) / two_n_ave)
 
         gsq = raw_coherence(
             cross_power,
@@ -1743,7 +1820,26 @@ def error_on_averaged_cross_spectrum(
             n_ave,
             return_uncertainty=False,
         )
-        dphi = np.sqrt((1 - gsq) / (2 * gsq * n_ave))
+        # A coherence above one, but only by rounding (within a few machine epsilons of the
+        # input precision), is compatible with one: the errors are set to zero. Anything larger
+        # gives NaN: noise bins where the bias correction pushes the coherence above one, or
+        # inconsistent inputs.
+        eps = np.finfo(np.result_type(cross_power, seg_power, ref_power, np.float32)).eps
+        # The coherence is calculated in double precision, even if the inputs have more
+        tol = _ROUNDING_TOLERANCE_IN_EPS * max(eps, np.finfo(np.float64).eps)
+        rounding_above_one = (gsq > 1) & (gsq - 1 <= tol)
+        dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
+        rounding_negative = (dim_num < 0) & (-dim_num <= tol * PrPs)
+        dim_num = np.where(rounding_negative, 0, dim_num)
+        dIm = np.sqrt(dim_num / two_n_ave)
+
+        # A coherence of exactly zero gives an infinite error on the phase lag, which is the
+        # correct limit. Zero power in a band gives NaN or infinite values on purpose.
+        # The square root keeps its warning, for the coherences above one.
+        dphi_num = np.where(rounding_above_one, 0, 1 - gsq)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            dphi_ratio = dphi_num / (2 * gsq * n_ave)
+        dphi = np.sqrt(dphi_ratio)
         dG = np.sqrt(PrPs / n_ave)
 
     return dRe, dIm, dphi, dG
@@ -2049,6 +2145,16 @@ def _safe_array_slice_indices(input_size, input_center_idx, nbins):
 
 
 @njit()
+def _extract_pds_slice_around_freq_core(freqs, powers, f0, nbins):
+    """Compiled core of :func:`extract_pds_slice_around_freq`. Only takes float64."""
+    chunk = np.zeros(nbins) + np.nan
+    start_f_idx = np.searchsorted(freqs, f0)
+
+    input_slice, output_slice = _safe_array_slice_indices(powers.size, start_f_idx, nbins)
+    chunk[output_slice[0] : output_slice[1]] = powers[input_slice[0] : input_slice[1]]
+    return chunk
+
+
 def extract_pds_slice_around_freq(freqs, powers, f0, nbins=100):
     """Extract a slice of PDS around a given frequency.
 
@@ -2079,15 +2185,13 @@ def extract_pds_slice_around_freq(freqs, powers, f0, nbins=100):
     >>> assert np.isnan(p[0])
     >>> assert not np.any(np.isnan(p[48:]))
     """
-    powers = np.asarray(powers)
-    chunk = np.zeros(nbins) + np.nan
-    # fchunk = np.zeros(nbins)
-
-    start_f_idx = np.searchsorted(freqs, f0)
-
-    input_slice, output_slice = _safe_array_slice_indices(powers.size, start_f_idx, nbins)
-    chunk[output_slice[0] : output_slice[1]] = powers[input_slice[0] : input_slice[1]]
-    return chunk
+    # The compiled core only accepts double precision, so convert the inputs first.
+    return _extract_pds_slice_around_freq_core(
+        np.asarray(freqs, dtype=np.float64),
+        np.asarray(powers, dtype=np.float64),
+        float(f0),
+        nbins,
+    )
 
 
 @njit()

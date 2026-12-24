@@ -1,0 +1,1 @@
+``Lightcurve.to_lightkurve()`` now writes the count rate (counts per second) as the flux, so that ``Lightcurve.from_lightkurve()`` returns the original counts and errors instead of multiplying them by the bin time.
