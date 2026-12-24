@@ -1,0 +1,1 @@
+The time lags from ``LagSpectrum`` are no longer biased when the source is faint; before, they were too small or too large, depending on the frequency of the signal and on ``segment_size``.

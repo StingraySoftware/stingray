@@ -14,6 +14,7 @@ from stingray.varenergyspectrum import RmsSpectrum, RmsEnergySpectrum, CountSpec
 from stingray.varenergyspectrum import LagSpectrum, LagEnergySpectrum
 from stingray.varenergyspectrum import ExcessVarianceSpectrum
 from stingray.lightcurve import Lightcurve
+from stingray.utils import HAS_NUMBA
 
 import pytest
 from astropy.table import Table
@@ -1097,6 +1098,52 @@ class TestLagEnergySpectrum(object):
 
         assert np.all(np.isnan(lag.spectrum))
         assert np.all(np.isnan(lag.spectrum_error))
+
+
+def _faint_source_lags(signal_freq, amplitude, seed, n_bands=1):
+    """Lags of faint light curves with a sinusoidal signal, measured from 0.1 to 3 Hz.
+
+    The signal is delayed by 0.15 cycles with respect to the reference light curve.
+    """
+    rng = np.random.default_rng(seed)
+    times = np.arange(0, 1024, 0.125) + 0.0625
+
+    def lightcurve(rate, delay):
+        flux = rate * (1 + amplitude * np.sin(2 * np.pi * signal_freq * (times - delay)))
+        return Lightcurve(times, rng.poisson(flux * 0.125), dt=0.125, gti=[[0, 1024]])
+
+    return LagSpectrum(
+        [lightcurve(20, 0.15 / signal_freq) for _ in range(n_bands)],
+        freq_interval=[0.1, 3],
+        energy_spec=np.arange(n_bands + 1),
+        segment_size=64,
+        events2=lightcurve(20, 0),
+    )
+
+
+@pytest.mark.parametrize("signal_freq", [0.5, 2.5])
+def test_lag_of_faint_source_is_not_biased(signal_freq):
+    """The noise at the frequencies with no signal does not change the time lag, whether the
+    signal is at the low or at the high end of the frequency interval (issue 1187)."""
+    lag = _faint_source_lags(signal_freq, amplitude=0.5, seed=1)
+    assert np.isclose(lag.spectrum[0], 0.15 / signal_freq, rtol=0.1)
+
+
+def test_lag_errors_are_positive_without_signal():
+    """With only noise, the mean frequency stays in the frequency interval, so that no error
+    bar is negative."""
+    lag = _faint_source_lags(0.5, amplitude=0, seed=1, n_bands=20)
+    assert np.all(lag.spectrum_error > 0)
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+def test_lag_is_nan_without_frequencies_in_interval():
+    """If no frequency falls in the interval, the lags are NaN and there is no exception."""
+    times = np.arange(0, 256, 0.125) + 0.0625
+    lcs = [Lightcurve(times, np.arange(times.size) % n, dt=0.125, gti=[[0, 256]]) for n in (5, 7)]
+    lag = LagSpectrum(lcs, freq_interval=[0.101, 0.102], energy_spec=[1, 2, 3], segment_size=32)
+    assert np.all(np.isnan(lag.spectrum))
 
 
 @pytest.mark.parametrize("kind", ["events", "lightcurves"])

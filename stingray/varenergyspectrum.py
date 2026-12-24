@@ -1115,6 +1115,9 @@ class LagSpectrum(VarEnergySpectrum):
     If ``events2`` is specified, the reference band is chosen from this second
     event list, while the energy bands from ``events``.
 
+    The phase lag is converted to a time lag using the mean frequency of the signal in
+    ``freq_interval``, weighted with the cross spectrum.
+
     The error bars describe the scatter between energy bands, as needed to compare the lags at
     different energies or to fit a model to them (Ingram 2019, MNRAS, 489, 3927). They do not
     include the uncertainty from the noise of the reference band, which is the same for all
@@ -1255,9 +1258,13 @@ class LagSpectrum(VarEnergySpectrum):
             )
 
             # The frequency of these lags is measured from the *weighted* mean of the frequencies
-            # in the cross spectrum. The weight is just the absolute value of the CS
-            csabs = np.abs(cross[good])
-            fmean = np.sum(freq[good] * csabs) / np.sum(csabs)
+            # in the cross spectrum. The weight is the component of the CS along its mean, where
+            # the noise averages to zero (it does not in the absolute value).
+            weights = np.real(cross[good] * np.conj(Cmean)) / np.abs(Cmean)
+            fmean = np.sum(freq[good] * weights) / np.sum(weights)
+            # If the signal is very weak, the noise can bring the mean out of the interval
+            fmin, fmax = self.freq_interval
+            fmean = np.clip(fmean, max(fmin, freq[0]), min(fmax, freq[-1]))
             lag = np.angle(Cmean) / (2 * np.pi * fmean)
 
             lag_e = phi_e / (2 * np.pi * fmean)
