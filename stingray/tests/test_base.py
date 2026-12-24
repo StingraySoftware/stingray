@@ -6,6 +6,7 @@ import warnings
 import pytest
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgba
 from astropy.table import Table
 from stingray.base import StingrayObject, StingrayTimeseries
 from stingray.events import EventList
@@ -1111,6 +1112,22 @@ class TestStingrayTimeseries:
         self.sting_obj.plot("guefus", save=True, filename="lc.png")
         assert os.path.isfile("lc.png")
         os.unlink("lc.png")
+        plt.close("all")
+
+    @pytest.mark.parametrize(("marker", "expected_color"), [("-", "k"), ("r--", "r")])
+    def test_plot_2d_attribute_marker_color(self, marker, expected_color):
+        """A two-dimensional attribute gives one curve per column, all in the color of ``marker``.
+
+        Each column must keep its own line, so that all of them get the color.
+        """
+        plt.close("all")
+        ts = StingrayTimeseries(
+            np.arange(10.0), array_attrs={"m": np.ones((10, 3))}, dt=1, gti=[[-0.5, 9.5]]
+        )
+        ax = ts.plot("m", marker=marker)
+        assert len(ax.lines) == 3
+        for line in ax.lines:
+            assert to_rgba(line.get_color()) == to_rgba(expected_color)
         plt.close("all")
 
 

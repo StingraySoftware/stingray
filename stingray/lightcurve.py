@@ -1863,7 +1863,8 @@ class Lightcurve(StingrayTimeseries):
         marker : str, default '-'
             Line style and color of the plot. Line styles and colors are
             combined in a single format string, as in ``'bo'`` for blue
-            circles. See ``matplotlib.pyplot.plot`` for more options.
+            circles. The curve is black if ``marker`` contains no color.
+            See ``matplotlib.pyplot.plot`` for more options.
 
         save : boolean, optional, default ``False``
             If ``True``, save the figure with specified filename.
