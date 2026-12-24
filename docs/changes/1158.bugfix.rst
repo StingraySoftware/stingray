@@ -1,0 +1,1 @@
+``raw_coherence()``, ``bias_term()``, ``check_powers_for_intrinsic_coherence()`` and ``extract_pds_slice_around_freq()`` no longer crash on extended-precision (``np.longdouble``) inputs, which made ``LombScargleCrossspectrum.time_lag()`` and ``CovarianceSpectrum`` fail on Linux and Intel machines.

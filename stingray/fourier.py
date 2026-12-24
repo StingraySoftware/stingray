@@ -747,7 +747,15 @@ def bias_term(power1, power2, power1_noise, power2_noise, n_ave, intrinsic_coher
         The bias term
     """
 
-    return _bias_term(power1, power2, power1_noise, power2_noise, n_ave, intrinsic_coherence)
+    # The compiled kernel only accepts double precision, so convert the inputs first.
+    return _bias_term(
+        np.asarray(power1, dtype=np.float64),
+        np.asarray(power2, dtype=np.float64),
+        np.asarray(power1_noise, dtype=np.float64),
+        np.asarray(power2_noise, dtype=np.float64),
+        np.asarray(n_ave, dtype=np.float64),
+        np.asarray(intrinsic_coherence, dtype=np.float64),
+    )
 
 
 @lazy_vectorize(
@@ -920,14 +928,16 @@ def raw_coherence(
     .. [#] https://doi.org/10.1093/mnras/stz2409
     """
 
+    # The compiled kernels only accept double precision, so convert the inputs first.
+    n_ave = np.asarray(n_ave, dtype=np.float64)
     coherence = _raw_coherence(
-        cross_power,
-        power1,
-        power2,
-        power1_noise,
-        power2_noise,
+        np.asarray(cross_power, dtype=np.complex128),
+        np.asarray(power1, dtype=np.float64),
+        np.asarray(power2, dtype=np.float64),
+        np.asarray(power1_noise, dtype=np.float64),
+        np.asarray(power2_noise, dtype=np.float64),
         n_ave,
-        intrinsic_coherence,
+        np.asarray(intrinsic_coherence, dtype=np.float64),
     )
     if return_uncertainty:
         min_uncertainty = 1 / n_ave
@@ -977,6 +987,17 @@ def _intrinsic_coherence_uncertainties(
     nopython=True,
     cache=True,
 )
+def _check_powers_for_intrinsic_coherence(
+    power1, power2, power1_noise, power2_noise, n_ave, threshold
+):
+    """Compiled core of :func:`check_powers_for_intrinsic_coherence`. Only takes float64."""
+    # Consider low power when the power is less than 3 sigma above the noise level.
+    # This is somewhat arbitrary, better criteria suggestions are welcome.
+    low_power1 = (power1 - power1_noise) <= threshold * power1_noise / np.sqrt(n_ave)
+    low_power2 = (power2 - power2_noise) <= threshold * power2_noise / np.sqrt(n_ave)
+    return low_power1 or low_power2
+
+
 def check_powers_for_intrinsic_coherence(
     power1, power2, power1_noise, power2_noise, n_ave, threshold
 ):
@@ -1005,11 +1026,13 @@ def check_powers_for_intrinsic_coherence(
         Whether the powers of the second band are below the threshold.
 
     """
-    # Consider low power when the power is less than 3 sigma above the noise level.
-    # This is somewhat arbitrary, better criteria suggestions are welcome.
-    low_power1 = (power1 - power1_noise) <= threshold * power1_noise / np.sqrt(n_ave)
-    low_power2 = (power2 - power2_noise) <= threshold * power2_noise / np.sqrt(n_ave)
-    return low_power1 or low_power2
+    # The compiled core only accepts double precision, so convert the inputs first.
+    return _check_powers_for_intrinsic_coherence(
+        *[
+            np.asarray(x, dtype=np.float64)
+            for x in (power1, power2, power1_noise, power2_noise, n_ave, threshold)
+        ]
+    )
 
 
 @njit
@@ -2050,6 +2073,16 @@ def _safe_array_slice_indices(input_size, input_center_idx, nbins):
 
 
 @njit()
+def _extract_pds_slice_around_freq_core(freqs, powers, f0, nbins):
+    """Compiled core of :func:`extract_pds_slice_around_freq`. Only takes float64."""
+    chunk = np.zeros(nbins) + np.nan
+    start_f_idx = np.searchsorted(freqs, f0)
+
+    input_slice, output_slice = _safe_array_slice_indices(powers.size, start_f_idx, nbins)
+    chunk[output_slice[0] : output_slice[1]] = powers[input_slice[0] : input_slice[1]]
+    return chunk
+
+
 def extract_pds_slice_around_freq(freqs, powers, f0, nbins=100):
     """Extract a slice of PDS around a given frequency.
 
@@ -2080,15 +2113,13 @@ def extract_pds_slice_around_freq(freqs, powers, f0, nbins=100):
     >>> assert np.isnan(p[0])
     >>> assert not np.any(np.isnan(p[48:]))
     """
-    powers = np.asarray(powers)
-    chunk = np.zeros(nbins) + np.nan
-    # fchunk = np.zeros(nbins)
-
-    start_f_idx = np.searchsorted(freqs, f0)
-
-    input_slice, output_slice = _safe_array_slice_indices(powers.size, start_f_idx, nbins)
-    chunk[output_slice[0] : output_slice[1]] = powers[input_slice[0] : input_slice[1]]
-    return chunk
+    # The compiled core only accepts double precision, so convert the inputs first.
+    return _extract_pds_slice_around_freq_core(
+        np.asarray(freqs, dtype=np.float64),
+        np.asarray(powers, dtype=np.float64),
+        float(f0),
+        nbins,
+    )
 
 
 @njit()
