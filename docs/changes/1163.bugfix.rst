@@ -1,0 +1,1 @@
+Printing a Stingray object no longer changes the NumPy print options for the rest of the Python session, so NumPy arrays print in full again.

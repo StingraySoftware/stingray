@@ -1654,3 +1654,12 @@ class TestAnalyzeChunks(object):
 
         assert np.allclose(results_as, results_ag)
         assert np.allclose(results_as, [6, 4])
+
+
+def test_print_leaves_numpy_print_options_unchanged():
+    """Printing a Stingray object does not change the global NumPy print options."""
+    # The outer context manager restores the options when the test ends, even on failure.
+    with np.printoptions():
+        before = np.get_printoptions()
+        print(Lightcurve(np.arange(10), np.ones(10), dt=1, skip_checks=True))
+        assert np.get_printoptions() == before
