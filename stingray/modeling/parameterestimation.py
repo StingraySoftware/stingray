@@ -570,7 +570,7 @@ class OptimizationResults(object):
         except AttributeError:
             self._compute_criteria(lpost)
 
-        self.log.info(" -- Deviance [-2 log L] D = %f.3" % self.deviance)
+        self.log.info(" -- Deviance [-2 log L] D = %.3f" % self.deviance)
         self.log.info(
             " -- The Akaike Information Criterion of the model is: " + str(self.aic) + "."
         )
@@ -586,12 +586,12 @@ class OptimizationResults(object):
 
         self.log.info(
             " -- The figure-of-merit function for this model "
-            + " is: %f.5f" % self.merit
-            + " and the fit for %i dof is %f.3f" % (self.dof, self.merit / self.dof)
+            + " is: %.5f" % self.merit
+            + " and the fit for %i dof is %.3f" % (self.dof, self.merit / self.dof)
         )
 
-        self.log.info(" -- Summed Residuals S = %f.5f" % self.sobs)
-        self.log.info(" -- Expected S ~ %f.5 +/- %f.5" % (self.sexp, self.ssd))
+        self.log.info(" -- Summed Residuals S = %.5f" % self.sobs)
+        self.log.info(" -- Expected S ~ %.5f +/- %.5f" % (self.sexp, self.ssd))
 
         return
 
@@ -1340,7 +1340,7 @@ class SamplingResults(object):
 
         """
 
-        self.log.info("-- The acceptance fraction is: %f.5" % self.acceptance)
+        self.log.info("-- The acceptance fraction is: %.5f" % self.acceptance)
         try:
             self.log.info("-- The autocorrelation time is: {}".format(self.acor))
         except AttributeError:

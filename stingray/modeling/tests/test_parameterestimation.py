@@ -1,6 +1,7 @@
 import numpy as np
 import scipy.stats
 import os
+import re
 import warnings
 import logging
 
@@ -375,6 +376,21 @@ class TestOptimizationResults(object):
         assert "Expected S" in caplog.text
         assert "merit function" in caplog.text
 
+    def test_print_summary_numbers_have_the_intended_decimals(self, caplog):
+        """Each number in the fit summary is printed with 3 or 5 decimals, with no stray text."""
+        self.optres._compute_covariance(self.lpost, None)
+        self.optres.print_summary(self.lpost)
+
+        num = r"-?\d+\.\d{%d}"
+        patterns = [
+            r"Deviance \[-2 log L\] D = " + num % 3 + r"$",
+            r"is: " + num % 5 + r" and the fit for \d+ dof is " + num % 3 + r"$",
+            r"Summed Residuals S = " + num % 5 + r"$",
+            r"Expected S ~ " + num % 5 + r" \+/- " + num % 5 + r"$",
+        ]
+        for pattern in patterns:
+            assert re.search(pattern, caplog.text, flags=re.MULTILINE), pattern
+
 
 if can_sample:
 
@@ -504,6 +520,13 @@ if can_sample:
 
         def test_infer_computes_correct_values(self):
             s = SamplingResults(self.sampler)
+
+        def test_print_results_acceptance_fraction_has_five_decimals(self, caplog):
+            """The acceptance fraction in the MCMC summary is printed with 5 decimals."""
+            res = SamplingResults(self.sampler)
+            res.print_results()
+
+            assert re.search(r"acceptance fraction is: -?\d+\.\d{5}$", caplog.text, re.MULTILINE)
 
 
 @pytest.fixture()
