@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import warnings
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgba
 from numpy.testing import assert_allclose
 import astropy.units as u
 from astropy.time import Time
@@ -1326,6 +1327,33 @@ class TestLightcurve(object):
         assert_allclose(out_time.value, lc.time.value)
         assert_allclose(sr.counts, lc.flux)
         assert_allclose(sr.counts_err, lc.flux_err)
+
+    @pytest.mark.parametrize(
+        ("marker", "expected_color"),
+        [
+            ("-", "k"),  # No color in the format string: black is the default
+            ("--", "k"),  # A line style alone does not change the color
+            ("r", "r"),  # A color alone
+            ("r--", "r"),  # A color and a line style
+            ("C1", "C1"),  # The color-cycle form
+        ],
+    )
+    def test_plot_marker_color(self, marker, expected_color):
+        """The color in ``marker`` sets the color of the curve and of its error bars.
+
+        Without a color in ``marker``, both stay black. Matplotlib must not warn
+        about a redundant color.
+        """
+        plt.close("all")
+        lc = Lightcurve(np.arange(10.0), np.arange(10) + 5, dt=1, err=np.ones(10))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ax = lc.plot(marker=marker, witherrors=True)
+        expected = to_rgba(expected_color)
+        assert to_rgba(ax.lines[0].get_color()) == expected
+        errorbar = ax.containers[0]
+        assert to_rgba(errorbar.lines[2][0].get_edgecolor()[0]) == expected
+        plt.close("all")
 
     def test_plot_simple(self):
         plt.close("all")
