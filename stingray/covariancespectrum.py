@@ -35,7 +35,7 @@ class Covariancespectrum(object):
           be (multiple) pairs of energies, and the light curves for the bands of
           interest and reference bands will be produced dynamically.
 
-          .. deprecated:: 2.4.1
+          .. deprecated:: 2.5
               Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
               removed in Stingray 3.0.
 
@@ -493,7 +493,7 @@ class AveragedCovariancespectrum(Covariancespectrum):
     """
     Compute a covariance spectrum for the data, defined in [covar spectrum]_ Equation 15.
 
-    .. deprecated:: 2.4.1
+    .. deprecated:: 2.5
         Use :class:`stingray.varenergyspectrum.CovarianceSpectrum` instead. This class will be
         removed in Stingray 3.0.
 
