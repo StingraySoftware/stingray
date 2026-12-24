@@ -267,25 +267,27 @@ class StingrayObject(object):
         print("_" * len(self.__class__.__name__))
         items = self.dict()
         results = ""
-        np.set_printoptions(threshold=3, edgeitems=1)
-        for attr in items.keys():
-            if attr in attrs_to_discard:
-                continue
-            value = items[attr]
-            label = f"{attr:<15}: {items[attr]}"
+        # Shorten long arrays only inside this block; the context manager restores
+        # the previous NumPy print options when it ends, even if an error is raised.
+        with np.printoptions(threshold=3, edgeitems=1):
+            for attr in items.keys():
+                if attr in attrs_to_discard:
+                    continue
+                value = items[attr]
+                label = f"{attr:<15}: {items[attr]}"
 
-            if isinstance(value, Iterable) and not isinstance(value, str):
-                size = np.shape(value)
-                if len(size) == 1:
-                    label += f" (size {size[0]})"
-                else:
-                    label += f" (shape {size})"
+                if isinstance(value, Iterable) and not isinstance(value, str):
+                    size = np.shape(value)
+                    if len(size) == 1:
+                        label += f" (size {size[0]})"
+                    else:
+                        label += f" (shape {size})"
 
-            if func_to_apply is not None and attr in attrs_to_apply:
-                new_value, new_label = func_to_apply(items[attr])
-                label += f"\n{attr + ' (' + new_label + ')':<15}: {new_value}"
+                if func_to_apply is not None and attr in attrs_to_apply:
+                    new_value, new_label = func_to_apply(items[attr])
+                    label += f"\n{attr + ' (' + new_label + ')':<15}: {new_value}"
 
-            results += label + "\n"
+                results += label + "\n"
         return results
 
     def __str__(self) -> str:
