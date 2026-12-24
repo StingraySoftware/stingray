@@ -1133,3 +1133,14 @@ def test_covariance_spectrum_accepts_longdouble_bin_time(kind):
     ref = spectrum(0.05)
     assert np.all(np.isfinite(ref))
     assert np.allclose(spectrum(np.longdouble(0.05)), ref)
+
+
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.parametrize("func", [LagSpectrum, CovarianceSpectrum, ComplexCovarianceSpectrum])
+def test_spectrum_without_frequencies_in_interval_is_nan(func):
+    """If no frequency falls in the interval, the spectra are NaN, with and without Numba, and
+    there is no exception."""
+    times = np.arange(0, 256, 0.125) + 0.0625
+    lcs = [Lightcurve(times, np.arange(times.size) % n, dt=0.125, gti=[[0, 256]]) for n in (5, 7)]
+    spec = func(lcs, freq_interval=[0.101, 0.102], energy_spec=[1, 2, 3], segment_size=32)
+    assert np.all(np.isnan(spec.spectrum))

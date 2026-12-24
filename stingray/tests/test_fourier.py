@@ -1843,6 +1843,16 @@ def test_shift_and_add_window_wider_than_spectrum():
     assert np.all(np.isnan(p[:10])) and np.all(np.isnan(p[20:]))
 
 
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+def test_raw_coherence_with_zero_power_is_nan():
+    """A power of zero gives NaN at that frequency only, with and without Numba, and does not
+    raise an exception."""
+    power1, power2 = np.array([0.0, 2.0]), np.array([3.0, 3.0])
+    coh = raw_coherence(np.array([0j, 1 + 0j]), power1, power2, 0.1, 0.1, 10)
+    assert np.isnan(coh[0])
+    assert np.isfinite(coh[1])
+
+
 def test_raw_coherence_float32_computed_in_float64():
     """Same check as test_vectorized_float32_computed_in_float64 in test_stats, for the only
     vectorized function with a complex input.
