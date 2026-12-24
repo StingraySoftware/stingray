@@ -375,6 +375,16 @@ class TestFourier(object):
         assert np.all(d_im == 0)
         assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
 
+    def test_phase_lag_error_stays_nan_when_coherence_is_clearly_above_one(self):
+        """A coherence well above one, outside its uncertainty, means inconsistent inputs: the
+        phase-lag and imaginary errors are kept as NaN, not set to zero."""
+        cross, power = np.array([10.0 + 0j]), np.array([4.0])
+        # Check that the input really gives a coherence well above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 2
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(np.isnan(dphi))
+        assert np.all(np.isnan(d_im))
+
     def test_coherence_uncertainty_at_zero_coherence_is_floor_without_warning(self):
         """At zero coherence the uncertainty is the floor 1/n_ave, and no numpy warning is raised."""
         with warnings.catch_warnings(record=True) as record:

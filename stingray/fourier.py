@@ -1780,26 +1780,33 @@ def error_on_averaged_cross_spectrum(
     else:
         PrPs = ref_power * seg_power
         dRe = np.sqrt((PrPs + cross_power.real**2 - cross_power.imag**2) / two_n_ave)
-        # Same rounding issue as dphi below: for identical signals the numerator is a tiny
-        # negative number, and the correct error is 0.
-        dIm = np.sqrt(
-            np.clip(PrPs - cross_power.real**2 + cross_power.imag**2, 0, None) / two_n_ave
-        )
 
-        gsq = raw_coherence(
-            cross_power,
-            seg_power,
-            ref_power,
-            seg_power_noise,
-            ref_power_noise,
-            n_ave,
-            return_uncertainty=False,
-        )
-        # A coherence of exactly zero gives an infinite error on the phase lag, which is the
-        # correct limit. A coherence a few rounding steps above one (identical signals) gives
-        # a tiny negative number under the square root: clip it, so the error is zero.
-        with np.errstate(divide="ignore"):
-            dphi = np.sqrt(np.clip(1 - gsq, 0, None) / (2 * gsq * n_ave))
+        # With zero power in a band the coherence is 0/0 or x/0 (already warned about in
+        # raw_coherence), and the ratios below are NaN or infinite on purpose: silence those.
+        # The square roots keep their warnings, because a NaN there means inconsistent inputs.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gsq, coh_unc = raw_coherence(
+                cross_power,
+                seg_power,
+                ref_power,
+                seg_power_noise,
+                ref_power_noise,
+                n_ave,
+                return_uncertainty=True,
+            )
+            # If the coherence is above one, but 1 is within its uncertainty, the excess is
+            # rounding (for example, identical signals): clip the negative numerators at zero,
+            # so the errors are zero. Otherwise the inputs are inconsistent: keep the NaN.
+            within_error = (gsq - 1) <= coh_unc
+
+            dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
+            dim_num = np.where(within_error & (dim_num < 0), 0, dim_num)
+            # A coherence of exactly zero gives an infinite error on the phase lag, which is
+            # the correct limit.
+            dphi_num = np.where(within_error & (gsq > 1), 0, 1 - gsq)
+            dphi_ratio = dphi_num / (2 * gsq * n_ave)
+        dIm = np.sqrt(dim_num / two_n_ave)
+        dphi = np.sqrt(dphi_ratio)
         dG = np.sqrt(PrPs / n_ave)
 
     return dRe, dIm, dphi, dG
