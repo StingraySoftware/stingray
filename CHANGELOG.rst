@@ -1,6 +1,12 @@
 v2.5.0 (2026-12-24)
 -------------------
 
+Deprecations
+^^^^^^^^^^^^
+
+- ``Covariancespectrum`` and ``AveragedCovariancespectrum`` are deprecated and will be removed in Stingray 3.0: use ``stingray.varenergyspectrum.CovarianceSpectrum`` instead. (`#1141 <https://github.com/StingraySoftware/stingray/pull/1141>`__)
+
+
 New Features
 ^^^^^^^^^^^^
 
@@ -28,12 +34,15 @@ Bug Fixes
 - ``Multitaper`` with ``lombscargle=True`` no longer overestimates the powers when the data have gaps. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
 - The ``multitaper_norm_power`` attribute of ``Multitaper`` has the same units with ``lombscargle=True`` as without it. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
 - ``Multitaper`` powers are no longer twice as large as those of ``Powerspectrum``, in all normalizations; for example, the Poisson noise level in Leahy normalization is now 2 instead of 4. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
+- ``AveragedCovariancespectrum`` now averages all the segments instead of using only the first one, and accepts a single light curve as reference band. (`#1141 <https://github.com/StingraySoftware/stingray/pull/1141>`__)
+- ``Covariancespectrum`` and ``AveragedCovariancespectrum`` now build correct light curves from event lists, respect the ``ref_band_interest`` energy range, and exclude the upper edge of each energy band. (`#1141 <https://github.com/StingraySoftware/stingray/pull/1141>`__)
+- ``Covariancespectrum.covar_error`` was typically 2 to 4 times too small; it now matches the scatter due to noise, also when the band of interest is as bright as the reference band. (`#1141 <https://github.com/StingraySoftware/stingray/pull/1141>`__)
 - Printing a Stingray object no longer changes the NumPy print options for the rest of the Python session, so NumPy arrays print in full again. (`#1163 <https://github.com/StingraySoftware/stingray/pull/1163>`__)
 - The fit summary and the MCMC summary now print their numbers correctly, instead of appending stray text such as ``.3f`` after deviance, figure of merit, summed residuals and acceptance fraction. (`#1164 <https://github.com/StingraySoftware/stingray/pull/1164>`__)
 - ``histogram3d()`` no longer counts events whose third coordinate lies outside the given range, which previously could place them in a wrong bin. (`#1166 <https://github.com/StingraySoftware/stingray/pull/1166>`__)
 - ``fit_sinc()`` now finds the position of the peak: a wrong derivative made the fit stay close to the starting value of the mean. (`#1167 <https://github.com/StingraySoftware/stingray/pull/1167>`__)
 - ``Lightcurve.plot()`` and ``StingrayTimeseries.plot()`` now draw the curve and its error bars in the color given in ``marker`` (e.g. ``"r--"``), and in black when ``marker`` has no color. (`#1168 <https://github.com/StingraySoftware/stingray/pull/1168>`__)
-- ``raw_coherence()``, ``bias_term()``, ``check_powers_for_intrinsic_coherence()`` and ``extract_pds_slice_around_freq()`` no longer crash on extended-precision (``np.longdouble``) inputs, which made ``LombScargleCrossspectrum.time_lag()`` and ``CovarianceSpectrum`` fail on Linux and Intel machines. (`#1169 <https://github.com/StingraySoftware/stingray/pull/1169>`__)
+- ``raw_coherence()``, ``bias_term()``, ``check_powers_for_intrinsic_coherence()`` and ``extract_pds_slice_around_freq()`` no longer crash on extended-precision (``np.longdouble``) inputs, which made ``CovarianceSpectrum`` fail on Linux and Intel machines. (`#1169 <https://github.com/StingraySoftware/stingray/pull/1169>`__)
 - ``fit_sinc()`` no longer keeps the width fixed after an earlier call with ``obs_length``, and no longer changes the ``fixed`` dictionary passed by the user. (`#1178 <https://github.com/StingraySoftware/stingray/pull/1178>`__)
 
 
