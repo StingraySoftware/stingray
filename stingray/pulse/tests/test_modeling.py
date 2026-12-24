@@ -54,6 +54,22 @@ def test_fit_sinc_recovers_noiseless_peak():
     assert np.isclose(s.width.value, 0.5, rtol=1e-4)
 
 
+def test_fit_sinc_at_peak_gives_no_runtime_warning():
+    """Fitting a sinc-squared with a data point exactly at the mean (x = 0) gives no numpy
+    RuntimeWarning, and still recovers amplitude 2, mean 0 and width 1 from the noiseless data."""
+    x = np.linspace(-5, 5, 101)
+    y = 2 * np.sinc(x / np.pi) ** 2
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        s = fit_sinc(x, y, amp=1.5, mean=0, width=1)
+
+    assert not [w for w in record if issubclass(w.category, RuntimeWarning)]
+    assert np.isclose(s.amplitude.value, 2, rtol=1e-4)
+    assert np.isclose(s.mean.value, 0, atol=1e-4)
+    assert np.isclose(s.width.value, 1, rtol=1e-4)
+
+
 def test_sinc_function():
     x = np.linspace(-5.0, 5.0, 200)
     y = 2 * (np.sin(x) / x) ** 2
