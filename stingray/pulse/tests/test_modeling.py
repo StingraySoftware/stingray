@@ -162,3 +162,21 @@ def test_pickle_SincSquared():
     assert a.amplitude == b.amplitude
     assert a.mean == b.mean
     assert a.width == b.width
+
+
+def test_fit_sinc_obs_length_does_not_affect_later_fits():
+    """Using obs_length fixes the width in that fit only: a later fit without it still fits the
+    width, and the ``fixed`` dictionary passed by the user does not change."""
+    x = np.linspace(-3, 3, 300)
+    y = SincSquareModel(amplitude=2, mean=0, width=0.5)(x)
+
+    user_fixed = {"mean": True}
+    for kwargs in [{}, {"fixed": user_fixed}]:
+        s = fit_sinc(x, y, obs_length=1, **kwargs)
+        assert s.width.fixed
+        assert np.isclose(s.width.value, 1 / np.pi)
+    assert user_fixed == {"mean": True}
+
+    s = fit_sinc(x, y, amp=1.5, width=0.6)
+    assert not s.width.fixed
+    assert np.isclose(s.width.value, 0.5, rtol=1e-4)

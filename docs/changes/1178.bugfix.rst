@@ -1,0 +1,1 @@
+``fit_sinc()`` no longer keeps the width fixed after an earlier call with ``obs_length``, and no longer changes the ``fixed`` dictionary passed by the user.
