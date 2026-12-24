@@ -375,9 +375,19 @@ class TestFourier(object):
         assert np.all(d_im == 0)
         assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
 
+    def test_single_precision_rounding_above_one_gives_zero_error(self):
+        """Single-precision inputs with a coherence above one by a few parts in a million are
+        rounding, so the phase-lag and imaginary errors are 0, not NaN."""
+        cross = np.array([3.0 * (1 + 2e-6) + 0j], dtype=np.complex64)
+        power = np.array([3.0], dtype=np.float32)
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+
     def test_phase_lag_error_stays_nan_when_coherence_is_clearly_above_one(self):
-        """A coherence well above one, outside its uncertainty, means inconsistent inputs: the
-        phase-lag and imaginary errors are kept as NaN, not set to zero."""
+        """A coherence well above one, beyond the rounding tolerance, means inconsistent inputs:
+        the phase-lag and imaginary errors are kept as NaN, not set to zero."""
         cross, power = np.array([10.0 + 0j]), np.array([4.0])
         # Check that the input really gives a coherence well above one
         assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 2

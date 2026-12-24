@@ -1087,6 +1087,11 @@ def check_powers_for_intrinsic_coherence(
     return low_power1 or low_power2
 
 
+# Coherence above one within this many machine epsilons of the input precision is rounding.
+# Measured rounding excesses for identical signals: about 1e-15 in complex128 and 7e-6 in
+# complex64. 1000 eps gives 2e-13 and 1e-4, far from the excesses that noise produces.
+_ROUNDING_TOLERANCE_IN_EPS = 1000
+
 _SCORE_KAPPA = 0.83
 """Solves 2 sinh(k) / e = 0.6827: a band of +-k times the mean around the mean of an
 exponential distribution contains 68.27% of it. Sets the second-order term of the
@@ -1781,33 +1786,32 @@ def error_on_averaged_cross_spectrum(
         PrPs = ref_power * seg_power
         dRe = np.sqrt((PrPs + cross_power.real**2 - cross_power.imag**2) / two_n_ave)
 
-        # With zero power in a band the coherence is 0/0 or x/0 (already warned about in
-        # raw_coherence), and the ratios below are NaN or infinite on purpose: silence those.
-        # The square roots keep their warnings, because a NaN there means inconsistent inputs.
-        with np.errstate(divide="ignore", invalid="ignore"):
-            gsq, coh_unc = raw_coherence(
-                cross_power,
-                seg_power,
-                ref_power,
-                seg_power_noise,
-                ref_power_noise,
-                n_ave,
-                return_uncertainty=True,
-            )
-            # If the coherence is above one, but 1 is within its uncertainty (at least 1/n_ave),
-            # the coherence is compatible with one (for example, identical signals), so the
-            # errors are set to zero by clipping the negative numerators. Otherwise the inputs
-            # are inconsistent: keep the NaN.
-            within_error = (gsq - 1) <= coh_unc
-
-            dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
-            dim_num = np.where(within_error & (dim_num < 0), 0, dim_num)
-            # A coherence of exactly zero gives an infinite error on the phase lag, which is
-            # the correct limit.
-            dphi_num = np.where(within_error & (gsq > 1), 0, 1 - gsq)
-            dphi_ratio = dphi_num / (2 * gsq * n_ave)
+        gsq = raw_coherence(
+            cross_power,
+            seg_power,
+            ref_power,
+            seg_power_noise,
+            ref_power_noise,
+            n_ave,
+            return_uncertainty=False,
+        )
+        # A coherence above one, but only by rounding (within a few machine epsilons of the
+        # input precision), is compatible with one: the errors are set to zero. Anything larger
+        # is kept as it is: NaN for inconsistent inputs (for example, noise bins where the bias
+        # correction gives a coherence above one).
+        eps = np.finfo(np.result_type(cross_power, seg_power, ref_power, np.float32)).eps
+        tol = _ROUNDING_TOLERANCE_IN_EPS * eps
+        rounding_above_one = (gsq > 1) & (gsq - 1 <= tol)
+        dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
+        rounding_negative = (dim_num < 0) & (-dim_num <= tol * PrPs)
+        dim_num = np.where(rounding_negative, 0, dim_num)
         dIm = np.sqrt(dim_num / two_n_ave)
-        dphi = np.sqrt(dphi_ratio)
+
+        # A coherence of exactly zero gives an infinite error on the phase lag, which is the
+        # correct limit. Zero power in a band gives NaN or infinite values on purpose.
+        dphi_num = np.where(rounding_above_one, 0, 1 - gsq)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            dphi = np.sqrt(dphi_num / (2 * gsq * n_ave))
         dG = np.sqrt(PrPs / n_ave)
 
     return dRe, dIm, dphi, dG
