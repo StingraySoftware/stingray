@@ -1,0 +1,1 @@
+``histogram3d()`` no longer counts events whose third coordinate lies outside the given range, which previously could place them in a wrong bin.

@@ -1998,7 +1998,7 @@ def _hist3d_numba_seq(H, tracks, bins, ranges):
         i = (tracks[0, t] - ranges[0, 0]) * delta[0]
         j = (tracks[1, t] - ranges[1, 0]) * delta[1]
         k = (tracks[2, t] - ranges[2, 0]) * delta[2]
-        if 0 <= i < bins[0] and 0 <= j < bins[1]:
+        if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
             H[int(i), int(j), int(k)] += 1
 
     return H
@@ -2207,7 +2207,7 @@ def _hist3d_numba_seq_weight(H, tracks, weights, bins, ranges):
         i = (tracks[0, t] - ranges[0, 0]) * delta[0]
         j = (tracks[1, t] - ranges[1, 0]) * delta[1]
         k = (tracks[2, t] - ranges[2, 0]) * delta[2]
-        if 0 <= i < bins[0] and 0 <= j < bins[1]:
+        if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
             H[int(i), int(j), int(k)] += weights[t]
 
     return H
