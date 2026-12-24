@@ -1743,7 +1743,11 @@ def error_on_averaged_cross_spectrum(
             n_ave,
             return_uncertainty=False,
         )
-        dphi = np.sqrt((1 - gsq) / (2 * gsq * n_ave))
+        # A coherence of exactly zero gives an infinite error on the phase lag, which is the
+        # correct limit. A coherence a few rounding steps above one (identical signals) gives
+        # a tiny negative number under the square root: clip it, so the error is zero.
+        with np.errstate(divide="ignore"):
+            dphi = np.sqrt(np.clip(1 - gsq, 0, None) / (2 * gsq * n_ave))
         dG = np.sqrt(PrPs / n_ave)
 
     return dRe, dIm, dphi, dG

@@ -352,6 +352,24 @@ class TestFourier(object):
             )
         assert np.any(["n_ave is below 30." in str(r.message) for r in record]) == warns
 
+    def test_phase_lag_error_is_infinite_without_coherence(self):
+        """With zero coherence the phase-lag error is infinite, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, _, dphi, _ = error_on_averaged_cross_spectrum(
+                np.array([0.0 + 0.0j]), np.array([4.0]), np.array([4.0]), 1000, 0.0, 0.0
+            )
+        assert np.isinf(dphi).all()
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_phase_lag_error_is_zero_when_coherence_rounds_above_one(self):
+        """Identical signals have coherence 1, so the phase-lag error is 0 even if rounding gives 1+e."""
+        cross, power = np.array([3.0 * (1 + 2.0**-52) + 0j]), np.array([3.0])
+        # Check that the input really gives a coherence above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        _, _, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
 
