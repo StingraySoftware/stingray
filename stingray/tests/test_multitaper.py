@@ -108,6 +108,33 @@ class TestMultitaper(object):
         with pytest.raises(TypeError, match="single Good Time Interval"):
             Multitaper(self.lc, gti=[[0.0, 0.7], [0.8, 1.4]])
 
+    def test_init_with_explicit_gti_filters_lightcurve(self):
+        """Passing ``gti`` restricts the spectrum to that interval."""
+        rng = np.random.default_rng(42)
+        lc = Lightcurve(
+            np.arange(0.5, 20.5, 1.0), rng.poisson(10, 20), dt=1.0, gti=[[0.0, 20.0]]
+        )
+        sub_gti = [[2.0, 12.0]]
+        mtp = Multitaper(lc, gti=sub_gti)
+        expected = Multitaper(lc.split_by_gti(gti=sub_gti)[0])
+        assert mtp.n == 10
+        assert np.isclose(mtp.df, 0.1)
+        assert np.allclose(mtp.power, expected.power)
+
+    def test_init_with_explicit_gti_on_multi_gti_lightcurve(self):
+        """Passing a single ``gti`` selects that segment on a multi-GTI lightcurve."""
+        counts = np.concatenate([np.full(10, 5.0), np.full(10, 20.0)])
+        times = np.concatenate([np.arange(0.5, 10.5, 1.0), np.arange(12.5, 22.5, 1.0)])
+        lc = Lightcurve(times, counts, dt=1.0, gti=[[0.0, 10.0], [12.0, 22.0]], skip_checks=True)
+        mtp = Multitaper(lc, gti=[[12.0, 22.0]])
+        assert mtp.n == 10
+        assert np.isclose(mtp.nphots, 200.0)
+
+    def test_init_with_empty_gti_raises(self):
+        """Raise ValueError when no lightcurve segment matches the requested GTI."""
+        with pytest.raises(ValueError, match="Invalid time interval|No data points"):
+            Multitaper(self.lc, gti=[[100.0, 101.0]])
+
     def test_init_with_wrong_norm_type(self):
         nonsense_norm = 1.0
         with pytest.raises(TypeError):
