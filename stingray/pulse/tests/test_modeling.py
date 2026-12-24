@@ -1,8 +1,73 @@
 import numpy as np
+import pytest
 import warnings
-from stingray.pulse.modeling import fit_sinc, fit_gaussian, SincSquareModel
+from stingray.pulse.modeling import (
+    fit_sinc,
+    fit_gaussian,
+    SincSquareModel,
+    sinc_square_model,
+    sinc_square_deriv,
+)
 
 np.random.seed(0)
+
+
+@pytest.mark.parametrize("mean, width", [(0.0, 1.0), (14.8, 0.5), (-3.0, 2.5)])
+def test_sinc_square_deriv_matches_numerical(mean, width):
+    """The analytic partial derivatives of sinc-squared agree with central finite differences.
+
+    Points are taken on both sides of the peak and at its centre (x = mean), for several
+    values of mean and width. The centre is where the 0/0 warning shows up; that is
+    silenced here on purpose, because it is tracked in a separate issue.
+    """
+    amplitude = 3.0
+    h = 1e-6
+    x = np.concatenate([mean + np.array([-2.7, -0.9, 0.4, 1.3, 3.1]) * width, [mean]])
+    params = {"amplitude": amplitude, "mean": mean, "width": width}
+
+    numerical = []
+    for name in ["amplitude", "mean", "width"]:
+        plus = dict(params, **{name: params[name] + h})
+        minus = dict(params, **{name: params[name] - h})
+        numerical.append((sinc_square_model(x, **plus) - sinc_square_model(x, **minus)) / (2 * h))
+
+    with np.errstate(invalid="ignore", divide="ignore"):
+        analytic = sinc_square_deriv(x, **params)
+
+    for a, n in zip(analytic, numerical):
+        assert np.allclose(a, n, rtol=1e-6, atol=1e-6)
+
+
+def test_fit_sinc_recovers_noiseless_peak():
+    """fit_sinc moves from a start 0.2 away from the peak and recovers the true parameters.
+
+    The data are noiseless, so the fit should find amplitude 100, mean 14.8 and width 0.5
+    almost exactly. Before the derivative fix, the mean stayed at the starting value 15.
+    """
+    x = np.linspace(10, 20, 500)
+    y = sinc_square_model(x, amplitude=100, mean=14.8, width=0.5)
+
+    s = fit_sinc(x, y, amp=100, mean=15.0, width=0.5)
+
+    assert np.isclose(s.amplitude.value, 100, rtol=1e-4)
+    assert np.isclose(s.mean.value, 14.8, rtol=1e-4)
+    assert np.isclose(s.width.value, 0.5, rtol=1e-4)
+
+
+def test_fit_sinc_at_peak_gives_no_runtime_warning():
+    """Fitting a sinc-squared with a data point exactly at the mean (x = 0) gives no numpy
+    RuntimeWarning, and still recovers amplitude 2, mean 0 and width 1 from the noiseless data."""
+    x = np.linspace(-5, 5, 101)
+    y = 2 * np.sinc(x / np.pi) ** 2
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        s = fit_sinc(x, y, amp=1.5, mean=0, width=1)
+
+    assert not [w for w in record if issubclass(w.category, RuntimeWarning)]
+    assert np.isclose(s.amplitude.value, 2, rtol=1e-4)
+    assert np.isclose(s.mean.value, 0, atol=1e-4)
+    assert np.isclose(s.width.value, 1, rtol=1e-4)
 
 
 def test_sinc_function():

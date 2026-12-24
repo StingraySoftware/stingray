@@ -2,6 +2,7 @@ import os
 import importlib
 import copy
 import operator
+import warnings
 import pytest
 import numpy as np
 import matplotlib.pyplot as plt
@@ -1852,3 +1853,18 @@ def test_write_to_subdirectory_leaves_no_probe_files(tmp_path, monkeypatch):
     EventList([1.0, 2.0, 3.0]).write("out/e.hdf5", fmt="hdf5")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["e.hdf5"]
+
+
+@pytest.mark.skipif("not _HAS_H5PY")
+@pytest.mark.parametrize("fmt", ["hdf5", None])
+def test_hdf5_write_gives_no_astropy_table_path_warning(tmp_path, fmt):
+    """Writing an HDF5 file, with or without ``fmt``, raises no Astropy warning about the table
+    path, and the file can still be read back with the format given."""
+    ev = EventList(np.sort(np.random.default_rng(0).uniform(0, 10, 100)), gti=[[0, 10]])
+    fname = str(tmp_path / "events.hdf5")
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        ev.write(fname, fmt=fmt)
+    assert not [r for r in record if "table path" in str(r.message)]
+    back = EventList.read(fname, fmt="hdf5")
+    assert np.allclose(back.time, ev.time)

@@ -1926,13 +1926,35 @@ def hist1d_numba_seq(a, bins, range, use_memmap=False, tmp=None):
     return _hist1d_numba_seq(hist_arr, a, bins, np.asanyarray(range))
 
 
+def _as_numba_tracks(*arrays):
+    """Prepare the coordinate arrays of a histogram for the compiled functions.
+
+    The compiled functions take the coordinates one by one, instead of a stacked copy
+    (which costs time and memory at every call). Integer and ``float32`` arrays are
+    converted to double precision, which is exact for ``float32`` and is what the compiled
+    code does anyway. Double precision arrays are returned without a copy. Anything else
+    (e.g. ``longdouble``) is returned untouched: converting it would round the values, and
+    the compiled code cannot read it, so the caller falls back to NumPy as before.
+
+    Raises ``ValueError`` if the arrays do not all have the same shape.
+    """
+    arrays = [np.asarray(a) for a in arrays]
+    arrays = [
+        a.astype(np.float64) if a.dtype != np.float64 and np.can_cast(a.dtype, np.float64) else a
+        for a in arrays
+    ]
+    if any(a.shape != arrays[0].shape for a in arrays):
+        raise ValueError("All coordinate arrays must have the same shape")
+    return arrays
+
+
 @njit(nogil=True, parallel=False)
-def _hist2d_numba_seq(H, tracks, bins, ranges):
+def _hist2d_numba_seq(H, x, y, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
+    for t in range(x.size):
+        i = (x[t] - ranges[0, 0]) * delta[0]
+        j = (y[t] - ranges[1, 0]) * delta[1]
         if 0 <= i < bins[0] and 0 <= j < bins[1]:
             H[int(i), int(j)] += 1
 
@@ -1986,18 +2008,20 @@ def hist2d_numba_seq(x, y, bins, range, use_memmap=False, tmp=None):
     >>> assert np.all(H == Hn)
     """
 
+    x, y = _as_numba_tracks(x, y)
+
     H = _allocate_array_or_memmap(bins, np.uint64, use_memmap=use_memmap, tmp=tmp)
-    return _hist2d_numba_seq(H, np.array([x, y]), np.asanyarray(list(bins)), np.asanyarray(range))
+    return _hist2d_numba_seq(H, x, y, np.asanyarray(list(bins)), np.asanyarray(range))
 
 
 @njit(nogil=True, parallel=False)
-def _hist3d_numba_seq(H, tracks, bins, ranges):
+def _hist3d_numba_seq(H, x, y, z, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
-        k = (tracks[2, t] - ranges[2, 0]) * delta[2]
+    for t in range(x.size):
+        i = (x[t] - ranges[0, 0]) * delta[0]
+        j = (y[t] - ranges[1, 0]) * delta[1]
+        k = (z[t] - ranges[2, 0]) * delta[2]
         if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
             H[int(i), int(j), int(k)] += 1
 
@@ -2048,11 +2072,11 @@ def hist3d_numba_seq(tracks, bins, range, use_memmap=False, tmp=None):
     ...                       range=[[0., 1.], [2., 3.], [4., 5.]])
     >>> assert np.all(H == Hn)
     """
+    x, y, z = _as_numba_tracks(tracks[0], tracks[1], tracks[2])
+
     H = _allocate_array_or_memmap(bins, np.uint64, use_memmap=use_memmap, tmp=tmp)
 
-    return _hist3d_numba_seq(
-        H, np.asanyarray(tracks), np.asanyarray(list(bins)), np.asanyarray(range)
-    )
+    return _hist3d_numba_seq(H, x, y, z, np.asanyarray(list(bins)), np.asanyarray(range))
 
 
 @njit(nogil=True, parallel=False)
@@ -2129,12 +2153,12 @@ def hist1d_numba_seq_weight(a, weights, bins, range, use_memmap=False, tmp=None)
 
 
 @njit(nogil=True, parallel=False)
-def _hist2d_numba_seq_weight(H, tracks, weights, bins, ranges):
+def _hist2d_numba_seq_weight(H, x, y, weights, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
+    for t in range(x.size):
+        i = (x[t] - ranges[0, 0]) * delta[0]
+        j = (y[t] - ranges[1, 0]) * delta[1]
         if 0 <= i < bins[0] and 0 <= j < bins[1]:
             H[int(i), int(j)] += weights[t]
 
@@ -2188,11 +2212,14 @@ def hist2d_numba_seq_weight(x, y, weights, bins, range, use_memmap=False, tmp=No
     ...                              weights=weight)
     >>> assert np.all(H == Hn)
     """
+    x, y = _as_numba_tracks(x, y)
+
     H = _allocate_array_or_memmap(bins, np.double, use_memmap=use_memmap, tmp=tmp)
 
     return _hist2d_numba_seq_weight(
         H,
-        np.array([x, y]),
+        x,
+        y,
         weights,
         np.asanyarray(list(bins)),
         np.asanyarray(range),
@@ -2200,13 +2227,13 @@ def hist2d_numba_seq_weight(x, y, weights, bins, range, use_memmap=False, tmp=No
 
 
 @njit(nogil=True, parallel=False)
-def _hist3d_numba_seq_weight(H, tracks, weights, bins, ranges):
+def _hist3d_numba_seq_weight(H, x, y, z, weights, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
-    for t in range(tracks.shape[1]):
-        i = (tracks[0, t] - ranges[0, 0]) * delta[0]
-        j = (tracks[1, t] - ranges[1, 0]) * delta[1]
-        k = (tracks[2, t] - ranges[2, 0]) * delta[2]
+    for t in range(x.size):
+        i = (x[t] - ranges[0, 0]) * delta[0]
+        j = (y[t] - ranges[1, 0]) * delta[1]
+        k = (z[t] - ranges[2, 0]) * delta[2]
         if 0 <= i < bins[0] and 0 <= j < bins[1] and 0 <= k < bins[2]:
             H[int(i), int(j), int(k)] += weights[t]
 
@@ -2260,10 +2287,14 @@ def hist3d_numba_seq_weight(tracks, weights, bins, range, use_memmap=False, tmp=
     >>> assert np.all(H == Hn)
     """
 
+    x, y, z = _as_numba_tracks(tracks[0], tracks[1], tracks[2])
+
     H = _allocate_array_or_memmap(bins, np.double, use_memmap=use_memmap, tmp=tmp)
     return _hist3d_numba_seq_weight(
         H,
-        np.asanyarray(tracks),
+        x,
+        y,
+        z,
         weights,
         np.asanyarray(list(bins)),
         np.asanyarray(range),

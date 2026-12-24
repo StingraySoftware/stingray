@@ -30,6 +30,7 @@ from ..gti import create_gti_mask
 __all__ = [
     "accelsearch",
     "interbin_fft",
+    "create_responses",
 ]
 
 
@@ -83,22 +84,37 @@ def pds_from_fft(spectr, nph):
     return (spectr * spectr.conj()).real * 2 / nph
 
 
-def _create_responses(range_z):
-    """Create responses corresponding to different accelerations.
+def create_responses(range_z):
+    r"""Create the responses of the Fourier transform to different accelerations.
 
-    This is the implementation of Eq. 39 in Ransom, Eikenberry &
-    Middleditch 2002. See that paper for details
+    A pulsar whose frequency drifts at a constant rate (a constant
+    acceleration) spreads its power over neighbouring Fourier bins. Each
+    response describes that spread for one acceleration. This is the
+    implementation of Eq. 39 in Ransom, Eikenberry & Middleditch 2002. See
+    that paper for details.
 
     Parameters
     ----------
-    range_z : int
-        List of z values to be used for the calculation.
+    range_z : array of floats
+        Accelerations to use, in Fourier bins drifted over the observation,
+        :math:`z = \dot{f} T^2`, where :math:`T` is the length of the
+        observation.
 
     Returns
     -------
     responses : list
-        List of arrays describing the shape of the response function
-        corresponding to each value of ``range_z``.
+        One entry per value of ``range_z``. Each entry is a complex array with
+        the response, or the integer ``0`` when the acceleration is very close
+        to zero (``|z| < 0.01``), meaning that no convolution is needed. Check
+        for this case with ``np.size(response) == 1``.
+
+    Examples
+    --------
+    >>> responses = create_responses([0, 2.5])
+    >>> np.size(responses[0])
+    1
+    >>> np.size(responses[1]) > 1
+    True
     """
     logger.info("Creating responses")
     responses = []
@@ -125,6 +141,19 @@ def _create_responses(range_z):
         weights = SZs - SYs + 1j * (CYs - CZs)
         responses.append(weights * exponentials * factor)
     return responses
+
+
+def _create_responses(range_z):
+    """Old private name of :func:`create_responses`, kept for a while.
+
+    Emits a DeprecationWarning. Use :func:`create_responses` instead.
+    """
+    warnings.warn(
+        "_create_responses is deprecated; use create_responses instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return create_responses(range_z)
 
 
 def _convolve_with_response(
@@ -468,7 +497,7 @@ def accelsearch(
 
     detlev = pds_detection_level(ntrial=freqs_to_search.size, epsilon=det_p_value)
 
-    responses = _create_responses(range_z)
+    responses = create_responses(range_z)
 
     candidate_rs, candidate_js, candidate_powers = _calculate_all_convolutions(
         spectr, responses, freq_intv_to_search, detlev, debug=debug, interbin=interbin, nproc=nproc
