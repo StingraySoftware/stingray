@@ -2486,3 +2486,60 @@ def test_negative_mean_flux(norm, use_common_mean):
     assert np.allclose(negative.power_err, positive.power_err)
     assert np.allclose(negative.to_norm("abs").power, -positive.to_norm("abs").power)
     assert np.allclose(negative.to_norm("frac").power, -positive.to_norm("frac").power)
+
+
+def test_dynamical_cross_of_constant_light_curves_has_zero_power_and_nan_conversion():
+    """Two light curves with no variation have zero cross power in every bin, and the
+    conversion factor is NaN. (The coherence step of the error bars still warns about the
+    zero power: that is not covered here.)"""
+    dt = 1 / 64
+    times = np.arange(0, 20, dt)
+    lc1 = Lightcurve(times, np.full(times.size, 3.0), dt=dt, skip_checks=True)
+    lc2 = Lightcurve(times, np.full(times.size, 5.0), dt=dt, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        dcs = DynamicalCrossspectrum(lc1, lc2, segment_size=1, norm="leahy", sample_time=dt)
+    assert np.all(dcs.dyn_ps == 0)
+    assert np.isnan(dcs.unnorm_conversion)
+    messages = [str(r.message) for r in record]
+    # The warning from the coherence step names the function, or a scalar without numba
+    coherence_step = ("_raw_coherence", "scalar divide")
+    assert not [m for m in messages if "divide" in m and not any(c in m for c in coherence_step)]
+    assert not [m for m in messages if "Mean of empty slice" in m]
+
+
+def test_identical_light_curves_give_zero_imaginary_error_without_fallback():
+    """Identical light curves have a real cross spectrum, so the imaginary error is 0 (not
+    invalid), the fallback error bars are not used, and no numpy warning is raised."""
+    dt = 0.01
+    times = np.arange(0, 2000, dt)
+    counts = np.random.default_rng(11).poisson(50 * dt, times.size).astype(float)
+    lc = Lightcurve(times, counts, dt=dt, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="leahy", silent=True)
+    messages = [str(r.message) for r in record]
+    assert not [m for m in messages if "error bars" in m]
+    assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+    assert np.all(np.isfinite(cs.power_err))
+
+
+def test_noise_bins_above_one_have_nan_lag_error_not_zero():
+    """With one segment of independent noise, some bins have a raw coherence above one, from
+    the noise bias correction. Their lag error is NaN, never zero, and both the "n_ave is below
+    30" warning and the numpy one for the NaNs are raised."""
+    rng = np.random.default_rng(42)
+    n = 100000
+    times = np.arange(n, dtype=float)
+    lc1 = Lightcurve(times, rng.poisson(20, n).astype(float), dt=1.0, skip_checks=True)
+    lc2 = Lightcurve(times, rng.poisson(20, n).astype(float), dt=1.0, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        cs = AveragedCrossspectrum(lc1, lc2, segment_size=float(n), norm="leahy", silent=True)
+    messages = [str(r.message) for r in record]
+    assert any("n_ave is below 30" in m for m in messages)
+    assert any("invalid value" in m for m in messages)
+    above = cs.raw_coherence()[0] > 1
+    assert np.sum(above) > 10
+    assert np.all(np.isnan(cs.lag_err[above]))
+    assert np.all(cs.lag_err != 0)

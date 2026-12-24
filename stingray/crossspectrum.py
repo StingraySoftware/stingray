@@ -18,7 +18,7 @@ from .fourier import avg_cs_from_timeseries, _unnormalized_noise_level, FT_METHO
 from .fourier import normalize_periodograms
 from .fourier import get_flux_iterable_from_segments
 from .fourier import get_rms_from_unnorm_periodogram
-from .fourier import intrinsic_coherence, raw_coherence
+from .fourier import intrinsic_coherence, raw_coherence, _mean_conversion_factor
 from .power_colors import power_color
 
 
@@ -2451,11 +2451,9 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
             save_all=True,
         )
         self.dyn_ps = np.array(avg.cs_all).T
-        conv = np.asanyarray(avg.cs_all) / np.asanyarray(avg.unnorm_cs_all)
-        if self.use_common_mean:
-            self.unnorm_conversion = np.nanmean(conv)
-        else:
-            self.unnorm_conversion = np.nanmean(conv, axis=1)
+        self.unnorm_conversion = _mean_conversion_factor(
+            avg.cs_all, avg.unnorm_cs_all, axis=None if self.use_common_mean else 1
+        )
         self.freq = avg.freq
         current_gti = avg.gti
         self.nphots1 = avg.nphots1

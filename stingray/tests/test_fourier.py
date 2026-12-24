@@ -352,6 +352,81 @@ class TestFourier(object):
             )
         assert np.any(["n_ave is below 30." in str(r.message) for r in record]) == warns
 
+    def test_phase_lag_error_is_infinite_without_coherence(self):
+        """With zero coherence the phase-lag error is infinite, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, _, dphi, _ = error_on_averaged_cross_spectrum(
+                np.array([0.0 + 0.0j]), np.array([4.0]), np.array([4.0]), 1000, 0.0, 0.0
+            )
+        assert np.isinf(dphi).all()
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_phase_lag_error_is_zero_when_coherence_rounds_above_one(self):
+        """Identical signals have coherence 1, so the phase-lag and imaginary errors are 0 even if
+        rounding gives 1+e, and no numpy warning is raised."""
+        cross, power = np.array([3.0 * (1 + 2.0**-52) + 0j]), np.array([3.0])
+        # Check that the input really gives a coherence above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_single_precision_rounding_above_one_gives_zero_error(self):
+        """Single-precision inputs with a coherence above one by a few parts in a million are
+        rounding, so the phase-lag and imaginary errors are 0, not NaN."""
+        cross = np.array([3.0 * (1 + 2e-6) + 0j], dtype=np.complex64)
+        power = np.array([3.0], dtype=np.float32)
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+
+    def test_phase_lag_error_stays_nan_when_coherence_is_clearly_above_one(self):
+        """A coherence well above one, beyond the rounding tolerance, means inconsistent inputs:
+        the phase-lag and imaginary errors are kept as NaN, not set to zero."""
+        cross, power = np.array([10.0 + 0j]), np.array([4.0])
+        # Check that the input really gives a coherence well above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 2
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(np.isnan(dphi))
+        assert np.all(np.isnan(d_im))
+
+    def test_coherence_uncertainty_at_zero_coherence_is_floor_without_warning(self):
+        """At zero coherence the uncertainty is the floor 1/n_ave, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            coh, unc = raw_coherence(
+                np.array([0.0 + 0.0j]),
+                np.array([4.0]),
+                np.array([4.0]),
+                0.0,
+                0.0,
+                100,
+                return_uncertainty=True,
+            )
+        assert coh[0] == 0
+        assert unc[0] == pytest.approx(0.01)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_coherence_uncertainty_is_nan_when_coherence_is_undefined(self):
+        """With zero power in a band the coherence is 0/0, so the coherence and its uncertainty
+        are NaN, not the floor 1/n_ave that would look like a measurement."""
+        coh, unc = raw_coherence(
+            np.array([0.0 + 0.0j]),
+            np.array([0.0]),
+            np.array([0.0]),
+            0.0,
+            0.0,
+            100,
+            return_uncertainty=True,
+        )
+        assert np.isnan(coh[0])
+        assert np.isnan(unc[0])
+
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
 

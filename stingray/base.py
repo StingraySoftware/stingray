@@ -17,6 +17,7 @@ from astropy.units import Quantity
 from stingray.loggingconfig import setup_logger
 
 from .io import _can_serialize_meta, from_portable_table, to_portable_table
+from .io import _table_write_kwargs
 from .utils import (
     sqsum,
     assign_value_if_none,
@@ -776,10 +777,11 @@ class StingrayObject(object):
                     ts[f"{col}.imag"] = ts[col].imag
                     ts.remove_column(col)
 
+        table_kwargs = _table_write_kwargs(filename, fmt)
         if CAN_SERIALIZE_META:
-            ts.write(filename, format=fmt, overwrite=True, serialize_meta=True)
+            ts.write(filename, format=fmt, overwrite=True, serialize_meta=True, **table_kwargs)
         else:
-            ts.write(filename, format=fmt, overwrite=True)
+            ts.write(filename, format=fmt, overwrite=True, **table_kwargs)
 
     def apply_mask(self, mask: npt.ArrayLike, inplace: bool = False, filtered_attrs: list = None):
         """Apply a mask to all array attributes of the object

@@ -49,6 +49,37 @@ import pickle
 _H5PY_INSTALLED = importlib.util.find_spec("h5py") is not None
 DEFAULT_FORMAT = "hdf5" if _H5PY_INSTALLED else "pickle"
 
+
+# Name of the table inside HDF5 files. Astropy warns if the table is written to its default
+# name, ``__astropy_table__``, even when that name is given explicitly.
+HDF5_TABLE_PATH = "stingray"
+
+
+def _table_write_kwargs(filename: str, fmt: str = None) -> dict:
+    """Extra arguments for ``astropy.table.Table.write``, depending on the format.
+
+    HDF5 files get the table name ``HDF5_TABLE_PATH``. Other formats do not accept a
+    ``path`` argument. If ``fmt`` is None, the format is guessed from the file extension.
+
+    Parameters
+    ----------
+    filename : str
+        The name of the file to be written
+    fmt : str, optional
+        The format passed to ``Table.write``
+
+    Returns
+    -------
+    kwargs : dict
+        ``{"path": HDF5_TABLE_PATH}`` for HDF5 files, an empty dict otherwise
+    """
+    if fmt is None:
+        is_hdf5 = os.path.splitext(filename)[1].lower() in (".hdf5", ".h5")
+    else:
+        is_hdf5 = fmt.lower() == "hdf5"
+    return {"path": HDF5_TABLE_PATH} if is_hdf5 else {}
+
+
 __all__ = [
     "EventReadOutput",
     "FITSTimeseriesReader",
@@ -1706,7 +1737,13 @@ def _can_serialize_meta(probe_file: str, fmt: str) -> bool:
     from astropy.table import Table
 
     try:
-        Table({"a": [3]}).write(probe_file, overwrite=True, format=fmt, serialize_meta=True)
+        Table({"a": [3]}).write(
+            probe_file,
+            overwrite=True,
+            format=fmt,
+            serialize_meta=True,
+            **_table_write_kwargs(probe_file, fmt),
+        )
 
         os.unlink(probe_file)
         yes_it_can = True
