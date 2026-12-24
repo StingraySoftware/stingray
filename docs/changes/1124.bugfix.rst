@@ -1,1 +1,0 @@
-Fits in ``stingray.modeling`` report correct error bars with all fitting methods, respect the parameter bounds, and raise an error if they fail; failed simulations no longer count in the p-values of ``calibrate_lrt()`` and ``calibrate_highest_outlier()``.

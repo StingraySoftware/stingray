@@ -1,1 +1,0 @@
-``fit_sinc()`` now finds the position of the peak: a wrong derivative made the fit stay close to the starting value of the mean.

@@ -1,1 +1,0 @@
-MCMC walkers that start outside the prior can no longer drift away and contaminate the results of ``ParameterEstimation.sample()``.

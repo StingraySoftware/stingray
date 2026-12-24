@@ -1,1 +1,0 @@
-The Gelman-Rubin convergence statistic (``rhat``) of ``SamplingResults`` follows its definition, being close to 1 when the chains have converged, and ``nwalkers`` and ``niter`` are no longer swapped.

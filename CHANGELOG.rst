@@ -1,3 +1,48 @@
+v2.5.0 (2026-12-24)
+-------------------
+
+New Features
+^^^^^^^^^^^^
+
+- Model parameters can be passed to likelihoods, posteriors, and fitting functions in ``stingray.modeling`` as a dictionary, ``{"parameter name": value}``, without keeping track of which ones are frozen or tied. (`#1122 <https://github.com/StingraySoftware/stingray/pull/1122>`__)
+
+
+Bug Fixes
+^^^^^^^^^
+
+- ``Crossspectrum`` and ``AveragedCrossspectrum`` are no longer zero for light curves created with ``input_counts=False``. (`#978 <https://github.com/StingraySoftware/stingray/pull/978>`__)
+- ``Lightcurve.rebin()``, ``join()`` and arithmetic between light curves keep ``err_dist``, which previously reset Gaussian light curves to Poisson and broke the normalization of their power spectra. (`#1079 <https://github.com/StingraySoftware/stingray/pull/1079>`__)
+- ``estimate_segment_size()`` no longer fails when only ``min_counts`` is given. (`#1081 <https://github.com/StingraySoftware/stingray/pull/1081>`__)
+- fill_bad_time_intervals no longer fails with "Empty GTIs" when every gap is longer than max_length; it returns a copy of the data, as when there are no gaps. (`#1092 <https://github.com/StingraySoftware/stingray/pull/1092>`__)
+- ``unnormalize_periodograms()`` now uses ``n_bin`` instead of ``n_ph`` for Leahy normalization with ``variance``, matching ``normalize_leahy_from_variance()``. (`#1118 <https://github.com/StingraySoftware/stingray/pull/1118>`__)
+- Fits of averaged or rebinned power spectra (``m > 1``) with ``PSDLogLikelihood`` and ``PSDPosterior`` used twice the correct log-likelihood: error bars were underestimated by a factor of about 1.4, and likelihood ratios overestimated by a factor of 2. (`#1121 <https://github.com/StingraySoftware/stingray/pull/1121>`__)
+- Tied parameters are no longer counted as free by Gaussian and Poisson likelihoods, posteriors, and priors. (`#1122 <https://github.com/StingraySoftware/stingray/pull/1122>`__)
+- MCMC walkers that start outside the prior can no longer drift away and contaminate the results of ``ParameterEstimation.sample()``. (`#1123 <https://github.com/StingraySoftware/stingray/pull/1123>`__)
+- Fits in ``stingray.modeling`` report correct error bars with all fitting methods, respect the parameter bounds, and raise an error if they fail; failed simulations no longer count in the p-values of ``calibrate_lrt()`` and ``calibrate_highest_outlier()``. (`#1124 <https://github.com/StingraySoftware/stingray/pull/1124>`__)
+- The Akaike and Bayesian information criteria (``aic`` and ``bic``) of fits in ``stingray.modeling`` now follow their definitions, instead of using half of the ``-2 log(likelihood)`` term. (`#1125 <https://github.com/StingraySoftware/stingray/pull/1125>`__)
+- The Gelman-Rubin convergence statistic (``rhat``) of ``SamplingResults`` follows its definition, being close to 1 when the chains have converged, and ``nwalkers`` and ``niter`` are no longer swapped. (`#1126 <https://github.com/StingraySoftware/stingray/pull/1126>`__)
+- ``fit_crossspectrum()`` fits the real part of the cross spectrum instead of its modulus, and no longer underestimates the amplitude of the signal when averaging few cross spectra. (`#1127 <https://github.com/StingraySoftware/stingray/pull/1127>`__)
+- Fits in ``stingray.modeling`` find the best fit whatever the units of the power spectrum. Before, ``L-BFGS-B`` in particular could stop far from it if the powers were very small or very large. (`#1130 <https://github.com/StingraySoftware/stingray/pull/1130>`__)
+- ``EventList.simulate_times()`` and ``simulator.base.simulate_times()`` no longer stretch the photon times, which slightly changed the frequency of pulsations, when good time intervals do not start and end at the edges of the light curve bins or some bins are missing. (`#1131 <https://github.com/StingraySoftware/stingray/pull/1131>`__)
+- Fits warn that errors are not reliable also when the data cannot constrain all the parameters but numerical noise gives them a finite error, as in a power law with ``x_0`` free. (`#1137 <https://github.com/StingraySoftware/stingray/pull/1137>`__)
+- ``Multitaper`` with ``lombscargle=True`` no longer overestimates the powers when the data have gaps. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
+- The ``multitaper_norm_power`` attribute of ``Multitaper`` has the same units with ``lombscargle=True`` as without it. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
+- ``Multitaper`` powers are no longer twice as large as those of ``Powerspectrum``, in all normalizations; for example, the Poisson noise level in Leahy normalization is now 2 instead of 4. (`#1140 <https://github.com/StingraySoftware/stingray/pull/1140>`__)
+- Printing a Stingray object no longer changes the NumPy print options for the rest of the Python session, so NumPy arrays print in full again. (`#1163 <https://github.com/StingraySoftware/stingray/pull/1163>`__)
+- The fit summary and the MCMC summary now print their numbers correctly, instead of appending stray text such as ``.3f`` after deviance, figure of merit, summed residuals and acceptance fraction. (`#1164 <https://github.com/StingraySoftware/stingray/pull/1164>`__)
+- ``histogram3d()`` no longer counts events whose third coordinate lies outside the given range, which previously could place them in a wrong bin. (`#1166 <https://github.com/StingraySoftware/stingray/pull/1166>`__)
+- ``fit_sinc()`` now finds the position of the peak: a wrong derivative made the fit stay close to the starting value of the mean. (`#1167 <https://github.com/StingraySoftware/stingray/pull/1167>`__)
+- ``Lightcurve.plot()`` and ``StingrayTimeseries.plot()`` now draw the curve and its error bars in the color given in ``marker`` (e.g. ``"r--"``), and in black when ``marker`` has no color. (`#1168 <https://github.com/StingraySoftware/stingray/pull/1168>`__)
+- ``raw_coherence()``, ``bias_term()``, ``check_powers_for_intrinsic_coherence()`` and ``extract_pds_slice_around_freq()`` no longer crash on extended-precision (``np.longdouble``) inputs, which made ``LombScargleCrossspectrum.time_lag()`` and ``CovarianceSpectrum`` fail on Linux and Intel machines. (`#1169 <https://github.com/StingraySoftware/stingray/pull/1169>`__)
+- ``fit_sinc()`` no longer keeps the width fixed after an earlier call with ``obs_length``, and no longer changes the ``fixed`` dictionary passed by the user. (`#1178 <https://github.com/StingraySoftware/stingray/pull/1178>`__)
+
+
+Internal Changes
+^^^^^^^^^^^^^^^^
+
+- Maintainers can backport a merged pull request to a maintenance branch by adding the label ``backport <branch>``, e.g. ``backport v2.4.x``. (`#1113 <https://github.com/StingraySoftware/stingray/pull/1113>`__)
+
+
 v2.4.0 (2026-12-21)
 -------------------
 
