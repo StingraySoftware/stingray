@@ -1,0 +1,1 @@
+The errors returned by power_color with return_log=True are now the errors on the base-10 logarithm, instead of being too large by a factor of ln(10).
