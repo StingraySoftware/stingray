@@ -213,7 +213,9 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         self.return_complex = return_complex
         self.freq_interval = freq_interval
         self.use_pi = use_pi
-        self.bin_time = bin_time
+        # Store as float64: a longdouble bin time shifts the frequency grid by a rounding error,
+        # which moves the bins at the edges of freq_interval (see issue 1147).
+        self.bin_time = float(bin_time)
         self.min_phot_per_segment = min_phot_per_segment
         if energy_spec is not None:
             self.energy_intervals = list(zip(energies[0:-1], energies[1:]))
