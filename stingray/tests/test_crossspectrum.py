@@ -2524,13 +2524,15 @@ def test_identical_light_curves_give_zero_imaginary_error_without_fallback():
 
 def test_noise_bins_above_one_have_nan_lag_error_not_zero():
     """With one segment of independent noise, some bins have a raw coherence above one, from
-    the noise bias correction. Their lag error is NaN (the inputs are inconsistent), never zero."""
+    the noise bias correction. Their lag error is NaN (the inputs are inconsistent), never zero,
+    and the "n_ave is below 30" warning is raised."""
     rng = np.random.default_rng(42)
     n = 100000
     times = np.arange(n, dtype=float)
     lc1 = Lightcurve(times, rng.poisson(20, n).astype(float), dt=1.0, skip_checks=True)
     lc2 = Lightcurve(times, rng.poisson(20, n).astype(float), dt=1.0, skip_checks=True)
-    cs = AveragedCrossspectrum(lc1, lc2, segment_size=float(n), norm="leahy", silent=True)
+    with pytest.warns(UserWarning, match="n_ave is below 30"):
+        cs = AveragedCrossspectrum(lc1, lc2, segment_size=float(n), norm="leahy", silent=True)
     above = cs.raw_coherence()[0] > 1
     assert np.sum(above) > 10
     assert np.all(np.isnan(cs.lag_err[above]))

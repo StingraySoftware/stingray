@@ -1727,7 +1727,8 @@ def error_on_averaged_cross_spectrum(
     use ``common_ref=False``.
 
     Note: this is only valid for a very large number of averaged powers.
-    Beware if n_ave < 50 or so.
+    Beware if n_ave < 50 or so. With few averaged powers, noise can push the coherence above
+    one; the phase-lag and imaginary-part errors in those bins are NaN.
 
     Parameters
     ----------
