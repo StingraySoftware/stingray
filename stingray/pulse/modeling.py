@@ -115,7 +115,9 @@ class SincSquareModel(_SincSquareModel):
         return (type(cls), (), members)
 
 
-def fit_sinc(x, y, amp=1.5, mean=0.0, width=1.0, tied={}, fixed={}, bounds={}, obs_length=None):
+def fit_sinc(
+    x, y, amp=1.5, mean=0.0, width=1.0, tied=None, fixed=None, bounds=None, obs_length=None
+):
     """
     Fit a sinc function to x,y values.
 
@@ -158,6 +160,11 @@ def fit_sinc(x, y, amp=1.5, mean=0.0, width=1.0, tied={}, fixed={}, bounds={}, o
     ----------
     .. [astropy models] https://docs.astropy.org/en/stable/api/astropy.modeling.functional_models.Gaussian1D.html
     """
+    tied = {} if tied is None else tied
+    # Copy, so that the dictionary passed by the user does not change below
+    fixed = {} if fixed is None else dict(fixed)
+    bounds = {} if bounds is None else bounds
+
     if obs_length is not None:
         width = 1 / (np.pi * obs_length)
         fixed["width"] = True
@@ -170,7 +177,7 @@ def fit_sinc(x, y, amp=1.5, mean=0.0, width=1.0, tied={}, fixed={}, bounds={}, o
     return sincfit
 
 
-def fit_gaussian(x, y, amplitude=1.5, mean=0.0, stddev=2.0, tied={}, fixed={}, bounds={}):
+def fit_gaussian(x, y, amplitude=1.5, mean=0.0, stddev=2.0, tied=None, fixed=None, bounds=None):
     """
     Fit a gaussian function to x,y values.
 
@@ -198,6 +205,10 @@ def fit_gaussian(x, y, amplitude=1.5, mean=0.0, stddev=2.0, tied={}, fixed={}, b
         The best-fit function, accepting x as input
         and returning the best-fit model as output
     """
+    tied = {} if tied is None else tied
+    fixed = {} if fixed is None else fixed
+    bounds = {} if bounds is None else bounds
+
     g_in = models.Gaussian1D(
         amplitude=amplitude, mean=mean, stddev=stddev, tied=tied, fixed=fixed, bounds=bounds
     )
