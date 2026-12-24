@@ -419,7 +419,7 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
         if not self.same_events:
             self.events2 = np.empty(len(lcs2), dtype=object)
             self.events2[:] = lcs2
-        self.bin_time = first.dt
+        self.bin_time = float(first.dt)
         self.gti = cross_gtis([lc.gti for lc in lcs1 + lcs2])
         self._is_poisson = all(lc._gaussian_counts_err() is None for lc in lcs1 + lcs2)
 

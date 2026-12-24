@@ -1099,22 +1099,37 @@ class TestLagEnergySpectrum(object):
         assert np.all(np.isnan(lag.spectrum_error))
 
 
-def test_covariance_spectrum_accepts_longdouble_bin_time():
-    """CovarianceSpectrum gives the double-precision result when bin_time is np.longdouble.
+@pytest.mark.parametrize("kind", ["events", "lightcurves"])
+def test_covariance_spectrum_accepts_longdouble_bin_time(kind):
+    """CovarianceSpectrum gives the double-precision result when bin_time is np.longdouble,
+    from event lists and from light curves.
 
     A longdouble bin time makes the powers longdouble, which reach the bias term code that
-    only accepts double precision. The histogram step falls back to numpy with a warning
-    for longdouble times, which is ignored here.
+    only accepts double precision, and shifts the frequency grid by a rounding error, which
+    moves the bins at the band edges (issue 1147). The histogram step falls back to numpy with
+    a warning for longdouble times, which is ignored here.
     """
     rng = np.random.default_rng(1)
     times = np.sort(rng.uniform(0, 200, 20000))
     times = times[rng.uniform(0, 2, times.size) < 1 + np.sin(2 * np.pi * times)]
     energy = rng.uniform(3, 10, times.size)
-    events = EventList(times, gti=[[0, 200]], energy=energy)
+    gti = [[0, 200]]
     kwargs = dict(freq_interval=[0.5, 1.5], energy_spec=(3, 10, 2, "lin"), segment_size=20)
-    ref = CovarianceSpectrum(events, bin_time=0.05, **kwargs)
-    assert np.all(np.isfinite(ref.spectrum))
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message="Cannot calculate the histogram")
-        res = CovarianceSpectrum(events, bin_time=np.longdouble(0.05), **kwargs)
-    assert np.allclose(res.spectrum, ref.spectrum)
+
+    def spectrum(bin_time):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Cannot calculate the histogram")
+            if kind == "events":
+                events = EventList(times, gti=gti, energy=energy)
+                return CovarianceSpectrum(events, bin_time=bin_time, **kwargs).spectrum
+            lcs = []
+            for emin, emax in zip([3, 6.5], [6.5, 10]):
+                good = (energy >= emin) & (energy < emax)
+                lcs.append(
+                    Lightcurve.make_lightcurve(times[good], bin_time, tstart=0, tseg=200, gti=gti)
+                )
+            return CovarianceSpectrum(lcs, **kwargs).spectrum
+
+    ref = spectrum(0.05)
+    assert np.all(np.isfinite(ref))
+    assert np.allclose(spectrum(np.longdouble(0.05)), ref)
