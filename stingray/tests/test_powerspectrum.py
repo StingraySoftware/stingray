@@ -2090,3 +2090,17 @@ class TestGaussianNoiseLevel:
         )
         # 5-sigma interval
         assert np.isclose(np.mean(spec.power), 2, atol=10 / np.sqrt(spec.m * spec.freq.size))
+
+
+def test_dynamical_power_of_constant_light_curve_is_zero_without_warnings():
+    """A light curve with no variation has zero power in every bin: the spectrum is zero,
+    the conversion factor is NaN, and no numpy warning is raised."""
+    dt = 1 / 64
+    times = np.arange(0, 20, dt)
+    lc = Lightcurve(times, np.full(times.size, 3.0), dt=dt, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        dps = DynamicalPowerspectrum(lc, sample_time=dt, segment_size=1, norm="leahy")
+    assert np.all(dps.dyn_ps == 0)
+    assert np.isnan(dps.unnorm_conversion)
+    assert not [r for r in record if issubclass(r.category, RuntimeWarning)]

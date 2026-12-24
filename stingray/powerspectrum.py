@@ -15,7 +15,7 @@ from .lightcurve import Lightcurve
 from .fourier import avg_pds_from_iterable, unnormalize_periodograms, normalize_periodograms
 from .fourier import avg_pds_from_timeseries, FT_METHODS
 from .fourier import get_flux_iterable_from_segments
-from .fourier import poisson_level, _unnormalized_noise_level
+from .fourier import poisson_level, _unnormalized_noise_level, _mean_conversion_factor
 from .fourier import get_rms_from_unnorm_periodogram
 
 
@@ -1189,11 +1189,9 @@ class DynamicalPowerspectrum(DynamicalCrossspectrum):
             use_common_mean=self.use_common_mean,
             save_all=True,
         )
-        conv = np.asanyarray(avg.cs_all) / np.asanyarray(avg.unnorm_cs_all)
-        if self.use_common_mean:
-            self.unnorm_conversion = np.nanmean(conv)
-        else:
-            self.unnorm_conversion = np.nanmean(conv, axis=1)
+        self.unnorm_conversion = _mean_conversion_factor(
+            avg.cs_all, avg.unnorm_cs_all, axis=None if self.use_common_mean else 1
+        )
         self.dyn_ps = np.array(avg.cs_all).T
         self.freq = avg.freq
         current_gti = avg.gti

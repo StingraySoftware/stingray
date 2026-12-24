@@ -644,6 +644,48 @@ def normalize_periodograms(
     raise ValueError("Unrecognized power type")
 
 
+def _mean_conversion_factor(norm_powers, unnorm_powers, axis=None):
+    """Average of ``norm_powers / unnorm_powers``, skipping the bins with no unnormalized power.
+
+    Where the unnormalized power is zero the ratio is 0/0, so that bin has no conversion
+    factor and is left out of the average. A slice with no valid bins gives NaN, and no
+    numpy warning is raised. The result is the same as ``np.nanmean`` of the ratio.
+
+    Parameters
+    ----------
+    norm_powers : float or complex ``np.array``
+        normalized powers
+    unnorm_powers : float or complex ``np.array``
+        unnormalized powers, same shape as ``norm_powers``
+
+    Other Parameters
+    ----------------
+    axis : int or None, default None
+        Axis along which to average. None averages over all the bins.
+
+    Returns
+    -------
+    conversion : float or complex ``np.array``
+        The average conversion factor
+    """
+    norm_powers = np.asanyarray(norm_powers)
+    unnorm_powers = np.asanyarray(unnorm_powers)
+    dtype = np.result_type(norm_powers, unnorm_powers, np.float64)
+    ratio = np.divide(
+        norm_powers,
+        unnorm_powers,
+        out=np.full(norm_powers.shape, np.nan, dtype=dtype),
+        where=unnorm_powers != 0,
+    )
+    valid = ~np.isnan(ratio)
+    counts = valid.sum(axis=axis)
+    sums = np.where(valid, ratio, 0).sum(axis=axis)
+    mean = np.divide(
+        sums, counts, out=np.full(np.shape(sums), np.nan, dtype=dtype), where=counts > 0
+    )
+    return mean[()]
+
+
 def _unnormalized_noise_level(n_ph, n_bin, variance=None):
     """White noise level of an unnormalized periodogram.
 

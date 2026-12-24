@@ -2486,3 +2486,21 @@ def test_negative_mean_flux(norm, use_common_mean):
     assert np.allclose(negative.power_err, positive.power_err)
     assert np.allclose(negative.to_norm("abs").power, -positive.to_norm("abs").power)
     assert np.allclose(negative.to_norm("frac").power, -positive.to_norm("frac").power)
+
+
+def test_dynamical_cross_of_constant_light_curves_has_zero_power_and_nan_conversion():
+    """Two light curves with no variation have zero cross power in every bin, and the
+    conversion factor is NaN. (The coherence step of the error bars still warns about the
+    zero power: that is not covered here.)"""
+    dt = 1 / 64
+    times = np.arange(0, 20, dt)
+    lc1 = Lightcurve(times, np.full(times.size, 3.0), dt=dt, skip_checks=True)
+    lc2 = Lightcurve(times, np.full(times.size, 5.0), dt=dt, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        dcs = DynamicalCrossspectrum(lc1, lc2, segment_size=1, norm="leahy", sample_time=dt)
+    assert np.all(dcs.dyn_ps == 0)
+    assert np.isnan(dcs.unnorm_conversion)
+    messages = [str(r.message) for r in record]
+    assert not [m for m in messages if "divide" in m and "_raw_coherence" not in m]
+    assert not [m for m in messages if "Mean of empty slice" in m]
