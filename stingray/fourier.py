@@ -1794,9 +1794,10 @@ def error_on_averaged_cross_spectrum(
                 n_ave,
                 return_uncertainty=True,
             )
-            # If the coherence is above one, but 1 is within its uncertainty, the excess is
-            # rounding (for example, identical signals): clip the negative numerators at zero,
-            # so the errors are zero. Otherwise the inputs are inconsistent: keep the NaN.
+            # If the coherence is above one, but 1 is within its uncertainty (at least 1/n_ave),
+            # the coherence is compatible with one (for example, identical signals), so the
+            # errors are set to zero by clipping the negative numerators. Otherwise the inputs
+            # are inconsistent: keep the NaN.
             within_error = (gsq - 1) <= coh_unc
 
             dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
