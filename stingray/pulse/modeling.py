@@ -100,7 +100,7 @@ def sinc_square_deriv(x, amplitude=1.0, mean=0.0, width=1.0):
         2
         * amplitude
         * sinc((x - mean) / width)
-        * (x * np.cos((x - mean) / width) - np.sin((x - mean) / width))
+        * ((x - mean) / width * np.cos((x - mean) / width) - np.sin((x - mean) / width))
         / ((x - mean) / width) ** 2
     )
     d_x = np.asanyarray(d_x)
