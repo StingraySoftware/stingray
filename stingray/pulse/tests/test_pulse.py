@@ -5,7 +5,8 @@ from stingray.pulse import pdm_profile_stat
 from stingray.pulse import z_n_events, z_n_binned_events, z_n_gauss, htest
 from stingray.pulse import z_n_events_all, z_n_binned_events_all, z_n_gauss_all
 from stingray.pulse import get_orbital_correction_from_ephemeris_file, p_to_f
-from stingray.pulse import HAS_PINT
+from stingray.pulse import HAS_PINT, load_and_prepare_TOAs
+from stingray.pulse.pulsar import _load_and_prepare_TOAs
 import pytest
 import os
 import warnings
@@ -732,3 +733,31 @@ class TestWeightedZandH:
             z_n_events_all(self.phases, 2, weights=[1, 2, 3])
         with pytest.raises(ValueError, match="must be finite"):
             z_n_events_all(self.phases, 2, weights=np.full(self.phases.size, np.inf))
+
+
+@pytest.mark.skipif("not HAS_PINT")
+def test_load_and_prepare_TOAs_with_pint():
+    """The public TOA loader returns one PINT TOA per time, with TDB times and solar-system positions."""
+    toalist = load_and_prepare_TOAs(np.array([55000.0, 55000.5, 55001.0]))
+    assert len(toalist.table) == 3
+    assert "tdb" in toalist.table.colnames
+    assert "ssb_obs_pos" in toalist.table.colnames
+
+
+@pytest.mark.skipif("HAS_PINT")
+def test_load_and_prepare_TOAs_without_pint_raises():
+    """Without the optional PINT package, the public TOA loader raises ImportError."""
+    with pytest.raises(ImportError):
+        load_and_prepare_TOAs(np.array([55000.0]))
+
+
+def test_load_and_prepare_TOAs_old_name_warns():
+    """The old private name still works, with a DeprecationWarning, with or without PINT."""
+    mjds = np.array([55000.0])
+    if HAS_PINT:
+        with pytest.warns(DeprecationWarning):
+            toalist = _load_and_prepare_TOAs(mjds)
+        assert len(toalist.table) == 1
+    else:
+        with pytest.warns(DeprecationWarning), pytest.raises(ImportError):
+            _load_and_prepare_TOAs(mjds)

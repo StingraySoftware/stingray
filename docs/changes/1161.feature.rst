@@ -1,0 +1,1 @@
+``create_responses`` in ``stingray.pulse.accelsearch`` and ``load_and_prepare_TOAs`` in ``stingray.pulse`` are now public and documented, so code no longer needs to use private functions for them.
