@@ -1,0 +1,1 @@
+The fit summary and the MCMC summary now print their numbers correctly, instead of appending stray text such as ``.3f`` after deviance, figure of merit, summed residuals and acceptance fraction.
