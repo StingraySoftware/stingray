@@ -1141,9 +1141,10 @@ def load_and_prepare_TOAs(mjds, ephem="DE405"):
 
     The times are taken as already corrected to the solar-system barycentre
     (the centre of mass of the Solar System), in the barycentric dynamical
-    time scale (TDB). PINT, the optional pulsar-timing package, then computes
-    the TDB times and the position of the barycentre with respect to the
-    Solar System, using the JPL planetary ephemeris ``ephem``.
+    time scale (TDB). PINT, the optional pulsar-timing package, then fills in
+    the TDB times and the position of the observatory with respect to the
+    barycentre (zero here, as the times are already barycentred), using the
+    JPL planetary ephemeris ``ephem``.
 
     Parameters
     ----------
