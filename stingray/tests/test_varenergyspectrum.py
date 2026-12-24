@@ -14,6 +14,7 @@ from stingray.varenergyspectrum import RmsSpectrum, RmsEnergySpectrum, CountSpec
 from stingray.varenergyspectrum import LagSpectrum, LagEnergySpectrum
 from stingray.varenergyspectrum import ExcessVarianceSpectrum
 from stingray.lightcurve import Lightcurve
+from stingray.utils import HAS_NUMBA
 
 import pytest
 from astropy.table import Table
@@ -1135,6 +1136,7 @@ def test_lag_errors_are_positive_without_signal():
     assert np.all(lag.spectrum_error > 0)
 
 
+@pytest.mark.skipif("not HAS_NUMBA")
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_lag_is_nan_without_frequencies_in_interval():
     """If no frequency falls in the interval, the lags are NaN and there is no exception."""
