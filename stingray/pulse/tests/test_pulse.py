@@ -738,7 +738,8 @@ class TestWeightedZandH:
 @pytest.mark.skipif("not HAS_PINT")
 def test_load_and_prepare_TOAs_with_pint():
     """The public TOA loader returns one PINT TOA per time, with TDB times and solar-system positions."""
-    toalist = load_and_prepare_TOAs(np.array([55000.0, 55000.5, 55001.0]))
+    # The built-in ephemeris of Astropy does not need to be downloaded
+    toalist = load_and_prepare_TOAs(np.array([55000.0, 55000.5, 55001.0]), ephem="builtin")
     assert len(toalist.table) == 3
     assert "tdb" in toalist.table.colnames
     assert "ssb_obs_pos" in toalist.table.colnames
@@ -764,7 +765,7 @@ def test_load_and_prepare_TOAs_old_name_warns():
     mjds = np.array([55000.0])
     if HAS_PINT:
         with pytest.warns(DeprecationWarning):
-            toalist = _load_and_prepare_TOAs(mjds)
+            toalist = _load_and_prepare_TOAs(mjds, ephem="builtin")
         assert len(toalist.table) == 1
     else:
         with pytest.warns(DeprecationWarning), pytest.raises(ImportError):

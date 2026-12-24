@@ -1,0 +1,1 @@
+The tests of ``load_and_prepare_TOAs`` no longer need to download a JPL ephemeris, so they also pass without an internet connection.
