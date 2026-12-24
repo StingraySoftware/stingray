@@ -270,12 +270,22 @@ def pi_to_energy(pis, rmf_file):
         The rmf file used to read the calibration.
     """
     calp, cal_emin, cal_emax = read_rmf(rmf_file)
+    pis = np.asarray(pis)
     es = np.zeros(len(pis), dtype=float)
-    for ic, c in enumerate(calp):
-        good = pis == c
-        if not np.any(good):
-            continue
-        es[good] = (cal_emin[ic] + cal_emax[ic]) / 2
+    if len(calp) == 0:
+        return es
+
+    # Sort the RMF channels once. The sort is stable, so repeated channels keep their RMF order.
+    order = np.argsort(calp, kind="stable")
+    channels = calp[order]
+    energies = (cal_emin[order] + cal_emax[order]) / 2
+
+    # One binary search per event: the last RMF channel that is <= each PI.
+    # side="right" makes a repeated channel pick its last RMF entry, as the old loop did.
+    positions = np.searchsorted(channels, pis, side="right") - 1
+    safe_positions = np.maximum(positions, 0)
+    found = (positions >= 0) & (channels[safe_positions] == pis)
+    es[found] = energies[safe_positions[found]]
 
     return es
 
