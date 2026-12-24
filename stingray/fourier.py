@@ -1728,7 +1728,7 @@ def error_on_averaged_cross_spectrum(
 
     Note: this is only valid for a very large number of averaged powers.
     Beware if n_ave < 50 or so. With few averaged powers, noise can push the coherence above
-    one; the phase-lag and imaginary-part errors in those bins are NaN.
+    one; the phase-lag errors in those bins are NaN.
 
     Parameters
     ----------
@@ -1798,10 +1798,11 @@ def error_on_averaged_cross_spectrum(
         )
         # A coherence above one, but only by rounding (within a few machine epsilons of the
         # input precision), is compatible with one: the errors are set to zero. Anything larger
-        # is kept as it is: NaN for inconsistent inputs (for example, noise bins where the bias
-        # correction gives a coherence above one).
+        # gives NaN: noise bins where the bias correction pushes the coherence above one, or
+        # inconsistent inputs.
         eps = np.finfo(np.result_type(cross_power, seg_power, ref_power, np.float32)).eps
-        tol = _ROUNDING_TOLERANCE_IN_EPS * eps
+        # The coherence is calculated in double precision, even if the inputs have more
+        tol = _ROUNDING_TOLERANCE_IN_EPS * max(eps, np.finfo(np.float64).eps)
         rounding_above_one = (gsq > 1) & (gsq - 1 <= tol)
         dim_num = PrPs - cross_power.real**2 + cross_power.imag**2
         rounding_negative = (dim_num < 0) & (-dim_num <= tol * PrPs)
@@ -1810,9 +1811,11 @@ def error_on_averaged_cross_spectrum(
 
         # A coherence of exactly zero gives an infinite error on the phase lag, which is the
         # correct limit. Zero power in a band gives NaN or infinite values on purpose.
+        # The square root keeps its warning, for the coherences above one.
         dphi_num = np.where(rounding_above_one, 0, 1 - gsq)
         with np.errstate(divide="ignore", invalid="ignore"):
-            dphi = np.sqrt(dphi_num / (2 * gsq * n_ave))
+            dphi_ratio = dphi_num / (2 * gsq * n_ave)
+        dphi = np.sqrt(dphi_ratio)
         dG = np.sqrt(PrPs / n_ave)
 
     return dRe, dIm, dphi, dG
