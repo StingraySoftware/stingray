@@ -482,3 +482,24 @@ def test_compute_rms_from_lightcurve():
     with pytest.warns(UserWarning, match="All power spectral bins have M<30."):
         rms_cs, rmse_cs = cs.compute_rms(0.1, 1.0, poisson_noise_level=0)
     assert np.isfinite(rms_cs) and np.isfinite(rmse_cs)
+
+
+def test_time_lag_accepts_longdouble_event_times():
+    """time_lag() gives the double-precision result when the event times are np.longdouble.
+
+    The phase lag passes through the coherence code, which only accepts double precision.
+    """
+    rng = np.random.default_rng(7)
+    times = np.sort(rng.uniform(0, 200, 4000))
+    gti = [[0, 200]]
+    kwargs = dict(dt=0.1, max_freq=2, norm="leahy")
+    ref = LombScargleCrossspectrum(
+        EventList(times, gti=gti), EventList(times[::2], gti=gti), **kwargs
+    )
+    ld_gti = np.longdouble(gti)
+    ld = LombScargleCrossspectrum(
+        EventList(times.astype(np.longdouble), gti=ld_gti),
+        EventList(times[::2].astype(np.longdouble), gti=ld_gti),
+        **kwargs,
+    )
+    assert np.allclose(np.asarray(ld.time_lag()), np.asarray(ref.time_lag()))

@@ -839,3 +839,24 @@ class TestLagEnergySpectrum(object):
 
         assert np.all(np.isnan(lag.spectrum))
         assert np.all(np.isnan(lag.spectrum_error))
+
+
+def test_covariance_spectrum_accepts_longdouble_bin_time():
+    """CovarianceSpectrum gives the double-precision result when bin_time is np.longdouble.
+
+    A longdouble bin time makes the powers longdouble, which reach the bias term code that
+    only accepts double precision. The histogram step falls back to numpy with a warning
+    for longdouble times, which is ignored here.
+    """
+    rng = np.random.default_rng(1)
+    times = np.sort(rng.uniform(0, 200, 20000))
+    times = times[rng.uniform(0, 2, times.size) < 1 + np.sin(2 * np.pi * times)]
+    energy = rng.uniform(3, 10, times.size)
+    events = EventList(times, gti=[[0, 200]], energy=energy)
+    kwargs = dict(freq_interval=[0.5, 1.5], energy_spec=(3, 10, 2, "lin"), segment_size=20)
+    ref = CovarianceSpectrum(events, bin_time=0.05, **kwargs)
+    assert np.all(np.isfinite(ref.spectrum))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Cannot calculate the histogram")
+        res = CovarianceSpectrum(events, bin_time=np.longdouble(0.05), **kwargs)
+    assert np.allclose(res.spectrum, ref.spectrum)
