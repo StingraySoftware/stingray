@@ -37,6 +37,15 @@ class TestCrossCorrelationBase(object):
         assert np.isclose(np.max(cr.corr), 1, atol=0.01)
         assert np.isclose(np.min(cr.corr), -1, atol=0.01)
 
+    def test_crosscorr_variance_norm_nonpositive_excess_variance(self):
+        """Check that non-positive excess variance raises ValueError instead of returning bogus values."""
+        times = np.arange(10, dtype=float)
+        counts = np.array([10.0, 20.0] * 5)
+        err = np.full(10, 10.0)
+        lc = Lightcurve(times, counts, err=err, err_dist="gauss", dt=1.0, skip_checks=True)
+        with pytest.raises(ValueError, match="excess variance"):
+            CrossCorrelation(lc, lc, norm="variance")
+
 
 class TestCrossCorrelation(object):
     @classmethod
