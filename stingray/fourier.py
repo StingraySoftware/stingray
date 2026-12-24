@@ -1081,7 +1081,7 @@ def _intrinsic_coherence(
         1997, ApJ 474, L43, eq. 8.
     """
 
-    if check_powers_for_intrinsic_coherence(power1, power2, power1_noise, power2_noise, n_ave, 3):
+    if _check_powers_for_intrinsic_coherence(power1, power2, power1_noise, power2_noise, n_ave, 3):
         # If the powers are too close to the noise level, the coherence is not well defined.
         return np.nan, np.nan
 
@@ -1159,7 +1159,7 @@ def _intrinsic_coherence_with_adjusted_bias(
 
     """
 
-    if check_powers_for_intrinsic_coherence(power1, power2, power1_noise, power2_noise, n_ave, 3):
+    if _check_powers_for_intrinsic_coherence(power1, power2, power1_noise, power2_noise, n_ave, 3):
         # If the powers are too close to the noise level, the coherence is not well defined.
         return np.nan, np.nan, False
 
