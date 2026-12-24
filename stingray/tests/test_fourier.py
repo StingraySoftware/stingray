@@ -370,6 +370,23 @@ class TestFourier(object):
         _, _, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
         assert np.all(dphi == 0)
 
+    def test_coherence_uncertainty_at_zero_coherence_is_floor_without_warning(self):
+        """At zero coherence the uncertainty is the floor 1/n_ave, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            coh, unc = raw_coherence(
+                np.array([0.0 + 0.0j]),
+                np.array([4.0]),
+                np.array([4.0]),
+                0.0,
+                0.0,
+                100,
+                return_uncertainty=True,
+            )
+        assert coh[0] == 0
+        assert unc[0] == pytest.approx(0.01)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
 

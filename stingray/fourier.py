@@ -991,7 +991,13 @@ def raw_coherence(
     )
     if return_uncertainty:
         min_uncertainty = 1 / n_ave
-        uncertainty = (2**0.5 * coherence * (1 - coherence)) / (np.sqrt(coherence) * n_ave**0.5)
+        # At zero coherence the formula is 0/0. Its limit is 0, and the low limit below
+        # replaces it with min_uncertainty anyway, so leave those entries at 0 here.
+        numerator = 2**0.5 * coherence * (1 - coherence)
+        denominator = np.sqrt(coherence) * n_ave**0.5
+        uncertainty = np.divide(
+            numerator, denominator, out=np.zeros_like(numerator), where=coherence > 0
+        )
         uncertainty = _apply_low_lim_to_coherence_uncertainty(
             coherence, uncertainty, min_uncertainty
         )
