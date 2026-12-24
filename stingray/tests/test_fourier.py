@@ -21,7 +21,7 @@ from stingray.fourier import impose_symmetry_lsft, lsft_slow, lsft_fast
 from stingray.fourier import get_average_ctrate, normalize_leahy_from_variance
 from stingray.fourier import integrate_power_in_frequency_range
 from stingray.fourier import get_rms_from_rms_norm_periodogram, get_rms_from_unnorm_periodogram
-from stingray.fourier import check_powers_for_intrinsic_coherence
+from stingray.fourier import check_powers_for_intrinsic_coherence, extract_pds_slice_around_freq
 from stingray.fourier import _ft_iterable_from_events, _ft_iterable_from_fluxes
 from stingray.fourier import cross_detector_coherence, _cross_coherence_score_variance
 from stingray.fourier import _best_track, _drift_from_peaks
@@ -351,6 +351,81 @@ class TestFourier(object):
                 np.array([4 + 1.0j, 4 + 1.0j]), 2, 4, np.array(n_ave), 2, 2
             )
         assert np.any(["n_ave is below 30." in str(r.message) for r in record]) == warns
+
+    def test_phase_lag_error_is_infinite_without_coherence(self):
+        """With zero coherence the phase-lag error is infinite, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, _, dphi, _ = error_on_averaged_cross_spectrum(
+                np.array([0.0 + 0.0j]), np.array([4.0]), np.array([4.0]), 1000, 0.0, 0.0
+            )
+        assert np.isinf(dphi).all()
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_phase_lag_error_is_zero_when_coherence_rounds_above_one(self):
+        """Identical signals have coherence 1, so the phase-lag and imaginary errors are 0 even if
+        rounding gives 1+e, and no numpy warning is raised."""
+        cross, power = np.array([3.0 * (1 + 2.0**-52) + 0j]), np.array([3.0])
+        # Check that the input really gives a coherence above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_single_precision_rounding_above_one_gives_zero_error(self):
+        """Single-precision inputs with a coherence above one by a few parts in a million are
+        rounding, so the phase-lag and imaginary errors are 0, not NaN."""
+        cross = np.array([3.0 * (1 + 2e-6) + 0j], dtype=np.complex64)
+        power = np.array([3.0], dtype=np.float32)
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+
+    def test_phase_lag_error_stays_nan_when_coherence_is_clearly_above_one(self):
+        """A coherence well above one, beyond the rounding tolerance, means inconsistent inputs:
+        the phase-lag and imaginary errors are kept as NaN, not set to zero."""
+        cross, power = np.array([10.0 + 0j]), np.array([4.0])
+        # Check that the input really gives a coherence well above one
+        assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 2
+        _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        assert np.all(np.isnan(dphi))
+        assert np.all(np.isnan(d_im))
+
+    def test_coherence_uncertainty_at_zero_coherence_is_floor_without_warning(self):
+        """At zero coherence the uncertainty is the floor 1/n_ave, and no numpy warning is raised."""
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            coh, unc = raw_coherence(
+                np.array([0.0 + 0.0j]),
+                np.array([4.0]),
+                np.array([4.0]),
+                0.0,
+                0.0,
+                100,
+                return_uncertainty=True,
+            )
+        assert coh[0] == 0
+        assert unc[0] == pytest.approx(0.01)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+    def test_coherence_uncertainty_is_nan_when_coherence_is_undefined(self):
+        """With zero power in a band the coherence is 0/0, so the coherence and its uncertainty
+        are NaN, not the floor 1/n_ave that would look like a measurement."""
+        coh, unc = raw_coherence(
+            np.array([0.0 + 0.0j]),
+            np.array([0.0]),
+            np.array([0.0]),
+            0.0,
+            0.0,
+            100,
+            return_uncertainty=True,
+        )
+        assert np.isnan(coh[0])
+        assert np.isnan(unc[0])
 
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
@@ -1791,6 +1866,63 @@ def test_raw_coherence_float32_computed_in_float64():
     )
     assert res32.dtype == np.float64
     assert np.array_equal(res32, expected)
+
+
+def test_coherence_accepts_longdouble_inputs():
+    """bias_term and raw_coherence accept np.longdouble inputs and return the double-precision
+    results, including the uncertainty on the coherence.
+
+    The compiled kernels only take float64 and complex128, so the public functions must convert
+    their inputs first. The values are exactly representable in double, so results must match.
+    """
+    rng = np.random.default_rng(2)
+    power1 = rng.uniform(3, 10, 10)
+    power2 = rng.uniform(3, 10, 10)
+    cross = np.sqrt(power1 * power2) * 0.9 * np.exp(1j * rng.uniform(0, 1, 10))
+    ld = np.longdouble
+
+    bias = bias_term(power1.astype(ld), power2.astype(ld), 2.0, 2.0, 10)
+    assert np.array_equal(bias, bias_term(power1, power2, 2.0, 2.0, 10))
+
+    coh, err = raw_coherence(
+        cross.astype(np.clongdouble),
+        power1.astype(ld),
+        power2.astype(ld),
+        2.0,
+        2.0,
+        10,
+        return_uncertainty=True,
+    )
+    coh_ref, err_ref = raw_coherence(cross, power1, power2, 2.0, 2.0, 10, return_uncertainty=True)
+    assert coh.dtype == np.float64
+    assert np.array_equal(coh, coh_ref)
+    assert np.array_equal(err, err_ref)
+
+
+def test_compiled_power_helpers_accept_longdouble_inputs():
+    """check_powers_for_intrinsic_coherence and extract_pds_slice_around_freq accept np.longdouble
+    inputs and return the double-precision results (NaNs in the slice count as equal).
+
+    Both wrap compiled code that only takes float64, so the public functions convert first.
+    """
+    rng = np.random.default_rng(4)
+    power1 = rng.uniform(3, 10, 20)
+    power2 = rng.uniform(3, 10, 20)
+    ld = np.longdouble
+
+    low = check_powers_for_intrinsic_coherence(
+        power1.astype(ld), power2.astype(ld), 2.0, 2.0, 10, 3.0
+    )
+    np.testing.assert_array_equal(
+        low, check_powers_for_intrinsic_coherence(power1, power2, 2.0, 2.0, 10, 3.0)
+    )
+
+    freqs = np.arange(1, 50) * 0.1
+    powers = 10 / freqs
+    chunk = extract_pds_slice_around_freq(freqs.astype(ld), powers.astype(ld), ld(0.3), nbins=10)
+    np.testing.assert_array_equal(
+        chunk, extract_pds_slice_around_freq(freqs, powers, 0.3, nbins=10)
+    )
 
 
 def _two_band_amplitudes(rng, snr, coherence, m, n_real, noise=1.0):

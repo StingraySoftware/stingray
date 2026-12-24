@@ -1637,6 +1637,10 @@ class Lightcurve(StingrayTimeseries):
         (e.g., ``pip install lightkurve``).  An `ImportError` will
         be raised if this package is not available.
 
+        The flux is the count rate (counts per second, i.e. counts divided by
+        the bin time ``dt``), without units, so that
+        :meth:`from_lightkurve` reads it back as the same light curve.
+
         Returns
         -------
         lightcurve : ``lightkurve.LightCurve``
@@ -1649,7 +1653,8 @@ class Lightcurve(StingrayTimeseries):
                 "You need to install Lightkurve to use the Lightcurve.to_lightkurve() method."
             )
         time = Time(self.time / 86400 + self.mjdref, format="mjd", scale="utc")
-        return lk(time=time, flux=self.counts, flux_err=self.counts_err)
+        flux_err = None if self.counts_err is None else self.counts_err / self.dt
+        return lk(time=time, flux=self.countrate, flux_err=flux_err)
 
     @staticmethod
     def from_lightkurve(lk, skip_checks=True):

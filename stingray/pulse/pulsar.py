@@ -34,6 +34,7 @@ __all__ = [
     "z_n_gauss_all",
     "z_n_events_all",
     "get_orbital_correction_from_ephemeris_file",
+    "load_and_prepare_TOAs",
 ]
 
 
@@ -1135,7 +1136,42 @@ def get_TOA(
     return toa, toaerr
 
 
-def _load_and_prepare_TOAs(mjds, ephem="DE405"):
+def load_and_prepare_TOAs(mjds, ephem="DE421"):
+    """Prepare times as PINT time-of-arrival (TOA) objects.
+
+    The times are taken as already corrected to the solar-system barycentre
+    (the centre of mass of the Solar System), in the barycentric dynamical
+    time scale (TDB). PINT, the optional pulsar-timing package, then fills in
+    the TDB times and the position of the observatory with respect to the
+    barycentre (zero here, as the times are already barycentred), using the
+    JPL planetary ephemeris ``ephem``.
+
+    Parameters
+    ----------
+    mjds : array of floats
+        Times in Modified Julian Days (MJD), in TDB at the barycentre. They
+        are stored in double precision, which resolves about a microsecond.
+    ephem : str
+        Name of the JPL planetary ephemeris, as understood by PINT (e.g.
+        ``"DE405"`` or ``"DE421"``). Default ``"DE421"``.
+
+    Returns
+    -------
+    toalist : ``pint.toa.TOAs``
+        PINT object with one TOA per input time. Its table has the columns
+        ``tdb`` and ``ssb_obs_pos``.
+
+    Raises
+    ------
+    ImportError
+        If the optional dependency PINT is not installed.
+    """
+    if not HAS_PINT:
+        raise ImportError(
+            "You need the optional dependency PINT to use this "
+            "functionality: github.com/nanograv/pint"
+        )
+
     toalist = [None] * len(mjds)
     for i, m in enumerate(mjds):
         toalist[i] = toa.TOA(m, obs="Barycenter", scale="tdb")
@@ -1148,8 +1184,21 @@ def _load_and_prepare_TOAs(mjds, ephem="DE405"):
     return toalist
 
 
+def _load_and_prepare_TOAs(mjds, ephem="DE421"):
+    """Old private name of :func:`load_and_prepare_TOAs`, kept for a while.
+
+    Emits a DeprecationWarning. Use :func:`load_and_prepare_TOAs` instead.
+    """
+    warnings.warn(
+        "_load_and_prepare_TOAs is deprecated; use load_and_prepare_TOAs instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return load_and_prepare_TOAs(mjds, ephem=ephem)
+
+
 def get_orbital_correction_from_ephemeris_file(
-    mjdstart, mjdstop, parfile, ntimes=1000, ephem="DE405", return_pint_model=False
+    mjdstart, mjdstop, parfile, ntimes=1000, ephem="DE421", return_pint_model=False
 ):
     """Get a correction for orbital motion from pulsar parameter file.
 
@@ -1164,6 +1213,8 @@ def get_orbital_correction_from_ephemeris_file(
     ----------------
     ntimes : int
         Number of time intervals to use for interpolation. Default 1000
+    ephem : str
+        Name of the JPL planetary ephemeris used by PINT. Default ``"DE421"``.
 
     Returns
     -------
@@ -1185,7 +1236,7 @@ def get_orbital_correction_from_ephemeris_file(
     simon("Assuming events are already referred to the solar system barycenter (timescale is TDB)")
 
     mjds = np.linspace(mjdstart, mjdstop, ntimes)
-    toalist = _load_and_prepare_TOAs(mjds, ephem=ephem)
+    toalist = load_and_prepare_TOAs(mjds, ephem=ephem)
     m = get_model(parfile)
     delays = m.delay(toalist)
 

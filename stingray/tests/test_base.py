@@ -2,6 +2,7 @@ import os
 import importlib
 import copy
 import operator
+import warnings
 import pytest
 import numpy as np
 import matplotlib.pyplot as plt
@@ -1861,3 +1862,18 @@ def test_print_leaves_numpy_print_options_unchanged():
         before = np.get_printoptions()
         print(Lightcurve(np.arange(10), np.ones(10), dt=1, skip_checks=True))
         assert np.get_printoptions() == before
+
+
+@pytest.mark.skipif("not _HAS_H5PY")
+@pytest.mark.parametrize("fmt", ["hdf5", None])
+def test_hdf5_write_gives_no_astropy_table_path_warning(tmp_path, fmt):
+    """Writing an HDF5 file, with or without ``fmt``, raises no Astropy warning about the table
+    path, and the file can still be read back with the format given."""
+    ev = EventList(np.sort(np.random.default_rng(0).uniform(0, 10, 100)), gti=[[0, 10]])
+    fname = str(tmp_path / "events.hdf5")
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        ev.write(fname, fmt=fmt)
+    assert not [r for r in record if "table path" in str(r.message)]
+    back = EventList.read(fname, fmt="hdf5")
+    assert np.allclose(back.time, ev.time)

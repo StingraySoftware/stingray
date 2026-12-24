@@ -1,5 +1,6 @@
 import copy
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from scipy.interpolate import interp1d
@@ -384,6 +385,42 @@ class TestLombScarglePowerspectrum:
         assert ps.freq[-1] == 0.5 / lc.dt
         assert np.all(np.isfinite(ps.power))
 
+    @pytest.mark.parametrize("from_events", [False, True])
+    @pytest.mark.parametrize(
+        "norm,power_type",
+        [("leahy", "all"), ("frac", "real"), ("abs", "absolute"), ("none", "all")],
+    )
+    def test_ps_powers_are_real(self, norm, power_type, from_events):
+        """The powers of a Lomb-Scargle power spectrum are real, from light curves and event lists.
+
+        A power spectrum is the squared modulus of the Fourier transform, so its imaginary part
+        is only rounding noise: it must not be kept, unlike in the cross spectrum.
+        """
+        rng_ = np.random.default_rng(1)
+        time = np.arange(0, 100, 0.1)
+        if from_events:
+            data = EventList(np.sort(rng_.uniform(0, 100, 3000)), gti=[[0, 100]])
+        else:
+            data = Lightcurve(time, rng_.poisson(100, time.size), dt=0.1, skip_checks=True)
+        ps = LombScarglePowerspectrum(data, norm=norm, power_type=power_type, dt=0.1)
+        for attr in ["power", "unnorm_power", "unnorm_power1", "unnorm_power2"]:
+            assert not np.iscomplexobj(getattr(ps, attr)), attr
+
+    def test_ps_plot_has_one_curve(self):
+        """Plotting a Lomb-Scargle power spectrum draws one curve, with no imaginary-part axis.
+
+        The plot shows an extra "Imaginary Part" axis only for complex powers, so a single
+        axis with a single line means that the powers are real.
+        """
+        time = np.arange(0, 100, 0.1)
+        counts = np.random.default_rng(1).poisson(100, time.size)
+        lc = Lightcurve(time, counts, dt=0.1, skip_checks=True)
+        LombScarglePowerspectrum(lc, norm="leahy").plot()
+        fig = plt.gcf()
+        assert len(fig.axes) == 1
+        assert len(fig.axes[0].get_lines()) == 1
+        plt.close(fig)
+
     def test_ps_uneven_fast_matches_slow(self):
         # Issue #988 repro shape: uneven sampling through the class plumbing.
         rng_ = np.random.default_rng(42)
@@ -507,3 +544,24 @@ def test_compute_rms_from_lightcurve():
     with pytest.warns(UserWarning, match="All power spectral bins have M<30."):
         rms_cs, rmse_cs = cs.compute_rms(0.1, 1.0, poisson_noise_level=0)
     assert np.isfinite(rms_cs) and np.isfinite(rmse_cs)
+
+
+def test_time_lag_accepts_longdouble_event_times():
+    """time_lag() gives the double-precision result when the event times are np.longdouble.
+
+    The phase lag passes through the coherence code, which only accepts double precision.
+    """
+    rng = np.random.default_rng(7)
+    times = np.sort(rng.uniform(0, 200, 4000))
+    gti = [[0, 200]]
+    kwargs = dict(dt=0.1, max_freq=2, norm="leahy")
+    ref = LombScargleCrossspectrum(
+        EventList(times, gti=gti), EventList(times[::2], gti=gti), **kwargs
+    )
+    ld_gti = np.longdouble(gti)
+    ld = LombScargleCrossspectrum(
+        EventList(times.astype(np.longdouble), gti=ld_gti),
+        EventList(times[::2].astype(np.longdouble), gti=ld_gti),
+        **kwargs,
+    )
+    assert np.allclose(np.asarray(ld.time_lag()), np.asarray(ref.time_lag()))

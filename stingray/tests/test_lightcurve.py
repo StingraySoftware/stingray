@@ -1327,6 +1327,26 @@ class TestLightcurve(object):
         assert_allclose(sr.counts, lc.flux)
         assert_allclose(sr.counts_err, lc.flux_err)
 
+    @pytest.mark.skipif("not _HAS_LIGHTKURVE", reason="Lightkurve not installed")
+    def test_lightkurve_round_trip_with_bin_time_10s(self):
+        """Counts and errors survive a to_lightkurve/from_lightkurve round trip with a 10 s bin time.
+
+        The bin time must not be 1 s, because at 1 s multiplying by dt does nothing.
+        """
+        time = np.arange(5.0, 105.0, 10.0)
+        lc = Lightcurve(
+            time,
+            np.full(time.size, 100.0),
+            err=np.full(time.size, 10.0),
+            err_dist="gauss",
+            dt=10,
+            mjdref=55000,
+            skip_checks=True,
+        )
+        back = Lightcurve.from_lightkurve(lc.to_lightkurve())
+        assert_allclose(np.asarray(back.counts), lc.counts, rtol=1e-6)
+        assert_allclose(np.asarray(back.counts_err), lc.counts_err, rtol=1e-6)
+
     def test_plot_simple(self):
         plt.close("all")
         lc = Lightcurve(self.times, self.counts)

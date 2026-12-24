@@ -1,0 +1,1 @@
+``stingray.io.pi_to_energy`` is now about 20 times faster for long event lists, with the same results.
