@@ -556,6 +556,7 @@ def test_hist2d_numba_rejects_inputs_of_different_length():
         )
 
 
+@pytest.mark.skipif("not HAS_NUMBA")
 @pytest.mark.skipif(
     np.dtype(np.longdouble).itemsize <= np.dtype(np.float64).itemsize,
     reason="this platform's longdouble is no wider than float64",
