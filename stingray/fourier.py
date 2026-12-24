@@ -683,6 +683,7 @@ def _mean_conversion_factor(norm_powers, unnorm_powers, axis=None):
     mean = np.divide(
         sums, counts, out=np.full(np.shape(sums), np.nan, dtype=dtype), where=counts > 0
     )
+    # Return a plain number, not a zero-dimensional array, when averaging over all the bins
     return mean[()]
 
 
