@@ -719,6 +719,10 @@ class LombScarglePowerspectrum(LombScargleCrossspectrum):
             method=method,
             oversampling=oversampling,
         )
+        # The two inputs are the same, so the powers are |FT|^2, a real number. The complex
+        # product used for cross spectra leaves a rounding-level imaginary part: drop it here.
+        self.power = self.power.real.copy()
+        self.unnorm_power = self.unnorm_power.real.copy()
         self.nphots = self.nphots1
 
 

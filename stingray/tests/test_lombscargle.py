@@ -1,5 +1,6 @@
 import copy
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from scipy.interpolate import interp1d
@@ -383,6 +384,42 @@ class TestLombScarglePowerspectrum:
         # finite (guarded) rather than NaN.
         assert ps.freq[-1] == 0.5 / lc.dt
         assert np.all(np.isfinite(ps.power))
+
+    @pytest.mark.parametrize("from_events", [False, True])
+    @pytest.mark.parametrize(
+        "norm,power_type",
+        [("leahy", "all"), ("frac", "real"), ("abs", "absolute"), ("none", "all")],
+    )
+    def test_ps_powers_are_real(self, norm, power_type, from_events):
+        """The powers of a Lomb-Scargle power spectrum are real, from light curves and event lists.
+
+        A power spectrum is the squared modulus of the Fourier transform, so its imaginary part
+        is only rounding noise: it must not be kept, unlike in the cross spectrum.
+        """
+        rng_ = np.random.default_rng(1)
+        time = np.arange(0, 100, 0.1)
+        if from_events:
+            data = EventList(np.sort(rng_.uniform(0, 100, 3000)), gti=[[0, 100]])
+        else:
+            data = Lightcurve(time, rng_.poisson(100, time.size), dt=0.1, skip_checks=True)
+        ps = LombScarglePowerspectrum(data, norm=norm, power_type=power_type, dt=0.1)
+        for attr in ["power", "unnorm_power", "unnorm_power1", "unnorm_power2"]:
+            assert not np.iscomplexobj(getattr(ps, attr)), attr
+
+    def test_ps_plot_has_one_curve(self):
+        """Plotting a Lomb-Scargle power spectrum draws one curve, with no imaginary-part axis.
+
+        The plot shows an extra "Imaginary Part" axis only for complex powers, so a single
+        axis with a single line means that the powers are real.
+        """
+        time = np.arange(0, 100, 0.1)
+        counts = np.random.default_rng(1).poisson(100, time.size)
+        lc = Lightcurve(time, counts, dt=0.1, skip_checks=True)
+        LombScarglePowerspectrum(lc, norm="leahy").plot()
+        fig = plt.gcf()
+        assert len(fig.axes) == 1
+        assert len(fig.axes[0].get_lines()) == 1
+        plt.close(fig)
 
     def test_ps_uneven_fast_matches_slow(self):
         # Issue #988 repro shape: uneven sampling through the class plumbing.

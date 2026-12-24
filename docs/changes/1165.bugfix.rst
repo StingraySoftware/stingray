@@ -1,0 +1,1 @@
+``LombScarglePowerspectrum.power`` and ``unnorm_power`` are now real numbers, as for ``Powerspectrum``, so ``plot()`` draws one curve instead of an imaginary part.
