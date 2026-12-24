@@ -363,12 +363,17 @@ class TestFourier(object):
         assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
 
     def test_phase_lag_error_is_zero_when_coherence_rounds_above_one(self):
-        """Identical signals have coherence 1, so the phase-lag error is 0 even if rounding gives 1+e."""
+        """Identical signals have coherence 1, so the phase-lag and imaginary errors are 0 even if
+        rounding gives 1+e, and no numpy warning is raised."""
         cross, power = np.array([3.0 * (1 + 2.0**-52) + 0j]), np.array([3.0])
         # Check that the input really gives a coherence above one
         assert raw_coherence(cross, power, power, 0.0, 0.0, 1000)[0] > 1
-        _, _, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _, d_im, dphi, _ = error_on_averaged_cross_spectrum(cross, power, power, 1000, 0.0, 0.0)
         assert np.all(dphi == 0)
+        assert np.all(d_im == 0)
+        assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
 
     def test_coherence_uncertainty_at_zero_coherence_is_floor_without_warning(self):
         """At zero coherence the uncertainty is the floor 1/n_ave, and no numpy warning is raised."""

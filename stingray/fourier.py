@@ -1780,7 +1780,11 @@ def error_on_averaged_cross_spectrum(
     else:
         PrPs = ref_power * seg_power
         dRe = np.sqrt((PrPs + cross_power.real**2 - cross_power.imag**2) / two_n_ave)
-        dIm = np.sqrt((PrPs - cross_power.real**2 + cross_power.imag**2) / two_n_ave)
+        # Same rounding issue as dphi below: for identical signals the numerator is a tiny
+        # negative number, and the correct error is 0.
+        dIm = np.sqrt(
+            np.clip(PrPs - cross_power.real**2 + cross_power.imag**2, 0, None) / two_n_ave
+        )
 
         gsq = raw_coherence(
             cross_power,

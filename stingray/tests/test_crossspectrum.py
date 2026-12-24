@@ -2504,3 +2504,19 @@ def test_dynamical_cross_of_constant_light_curves_has_zero_power_and_nan_convers
     messages = [str(r.message) for r in record]
     assert not [m for m in messages if "divide" in m and "_raw_coherence" not in m]
     assert not [m for m in messages if "Mean of empty slice" in m]
+
+
+def test_identical_light_curves_give_zero_imaginary_error_without_fallback():
+    """Identical light curves have a real cross spectrum, so the imaginary error is 0 (not
+    invalid), the fallback error bars are not used, and no numpy warning is raised."""
+    dt = 0.01
+    times = np.arange(0, 2000, dt)
+    counts = np.random.default_rng(11).poisson(50 * dt, times.size).astype(float)
+    lc = Lightcurve(times, counts, dt=dt, skip_checks=True)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="leahy", silent=True)
+    messages = [str(r.message) for r in record]
+    assert not [m for m in messages if "error bars" in m]
+    assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+    assert np.all(np.isfinite(cs.power_err))
