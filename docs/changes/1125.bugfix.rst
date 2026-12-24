@@ -1,1 +1,0 @@
-The Akaike and Bayesian information criteria (``aic`` and ``bic``) of fits in ``stingray.modeling`` now follow their definitions, instead of using half of the ``-2 log(likelihood)`` term.

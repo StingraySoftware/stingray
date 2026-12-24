@@ -1,1 +1,0 @@
-``Crossspectrum`` and ``AveragedCrossspectrum`` are no longer zero for light curves created with ``input_counts=False``.

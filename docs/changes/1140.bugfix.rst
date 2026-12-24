@@ -1,1 +1,0 @@
-``Multitaper`` powers are no longer twice as large as those of ``Powerspectrum``, in all normalizations; for example, the Poisson noise level in Leahy normalization is now 2 instead of 4.

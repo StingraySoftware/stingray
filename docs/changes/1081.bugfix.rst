@@ -1,1 +1,0 @@
-``estimate_segment_size()`` no longer fails when only ``min_counts`` is given.
