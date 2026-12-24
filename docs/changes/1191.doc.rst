@@ -1,0 +1,1 @@
+All tutorials were rerun with Stingray 3.0: they show the corrected lags, error bars, normalizations and fits.
