@@ -520,6 +520,58 @@ def test_histogram2d_equiv_numpy():
 
 
 @pytest.mark.skipif("not HAS_NUMBA")
+@pytest.mark.parametrize("kind", [list, np.int64, np.float32, np.float64])
+def test_hist2d_numba_input_types_match_numpy(kind):
+    """Lists, integer and single-precision inputs give the same 2-d histogram as numpy.
+
+    The values are integers, so they are exact in every input type and sit exactly on
+    the bin edges, which checks the edge handling of the compiled code too.
+    """
+    rng = np.random.default_rng(12)
+    x = rng.integers(0, 4, 200)
+    y = rng.integers(2, 5, 200)
+    H, _, _ = np.histogram2d(x, y, bins=(4, 3), range=[(0.0, 4.0), (2.0, 5.0)])
+
+    Hn = utils.hist2d_numba_seq(kind(x), kind(y), bins=(4, 3), range=[[0.0, 4.0], [2.0, 5.0]])
+    assert np.array_equal(H, Hn)
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
+def test_hist2d_numba_rejects_inputs_of_different_length():
+    """Inputs of different length raise ValueError instead of reading past the shorter one.
+
+    The compiled loops do not check array bounds, so this check has to be done before.
+    """
+    x = np.random.uniform(0.0, 1.0, 100)
+    y = np.random.uniform(2.0, 3.0, 99)
+    with pytest.raises(ValueError, match="same shape"):
+        utils.hist2d_numba_seq(x, y, bins=(5, 5), range=[[0.0, 1.0], [2.0, 3.0]])
+    with pytest.raises(ValueError, match="same shape"):
+        utils.hist2d_numba_seq_weight(
+            x, y, np.ones(99), bins=(5, 5), range=[[0.0, 1.0], [2.0, 3.0]]
+        )
+    with pytest.raises(ValueError, match="same shape"):
+        utils.hist3d_numba_seq(
+            (x, y, y), bins=(5, 5, 5), range=[[0.0, 1.0], [2.0, 3.0], [2.0, 3.0]]
+        )
+
+
+@pytest.mark.skipif(
+    np.dtype(np.longdouble).itemsize <= np.dtype(np.float64).itemsize,
+    reason="this platform's longdouble is no wider than float64",
+)
+def test_histogram2d_longdouble_event_stays_in_its_bin():
+    """An event just below a bin edge, closer than double precision can resolve, stays in
+    the lower bin. The compiled code cannot read longdouble, so NumPy must do the binning."""
+    x = np.array([np.longdouble(0.2) - np.longdouble(1e-18)], dtype=np.longdouble)
+    y = np.array([0.5], dtype=np.longdouble)
+    with pytest.warns(UserWarning, match="Cannot calculate the histogram with the numba"):
+        Hn = utils.histogram2d(x, y, bins=(5, 5), range=[[0.0, 1.0], [0.0, 1.0]])
+    assert Hn[0, 2] == 1
+    assert Hn.sum() == 1
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
 def test_histogramnd_numba_fail_safely():
     x = np.random.uniform(0.0, 1.0, 100)
     y = np.random.uniform(2.0, 3.0, 100)
