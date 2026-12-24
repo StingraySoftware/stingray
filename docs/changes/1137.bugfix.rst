@@ -1,1 +1,0 @@
-Fits warn that errors are not reliable also when the data cannot constrain all the parameters but numerical noise gives them a finite error, as in a power law with ``x_0`` free.

@@ -1,1 +1,0 @@
-``Covariancespectrum`` and ``AveragedCovariancespectrum`` now build correct light curves from event lists, respect the ``ref_band_interest`` energy range, and exclude the upper edge of each energy band.

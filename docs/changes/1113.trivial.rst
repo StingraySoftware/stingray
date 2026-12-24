@@ -1,1 +1,0 @@
-Maintainers can backport a merged pull request to a maintenance branch by adding the label ``backport <branch>``, e.g. ``backport v2.4.x``.
