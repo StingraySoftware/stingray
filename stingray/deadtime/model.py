@@ -1,5 +1,5 @@
 import warnings
-from stingray.utils import njit, prange
+from stingray.utils import njit, prange, rfft
 
 from stingray.loggingconfig import setup_logger
 
@@ -586,27 +586,44 @@ def check_B(rate, td, tb, max_k=100, save_to=None, linthresh=0.000001, rate_is_i
     return k_values, B_values
 
 
+@njit()
+def _sum_h(k, td, tb, tau):
+    """Sum of Eq. 35 in Zhang+95 over n, for a given k. Terms with ``n td > k tb`` are 0."""
+    s = 0.0
+    for n in range(1, int(k * tb / td) + 2):
+        s += _h(k, n, td, tb, tau)
+    return s
+
+
 @njit(parallel=True)
+def _B_terms(kmax, r0, td, tb, tau):
+    """All the terms of Eq. 45 in Zhang+95 from 0 to ``kmax - 1``.
+
+    Each A_k (Eq. 39) needs the sums of h over n at k - 1, k and k + 1. Calculating the
+    sums once and sharing them avoids doing the same work three times.
+    """
+    sums = np.zeros(kmax + 1)
+    for k in prange(kmax + 1):
+        sums[k] = _sum_h(k, td, tb, tau)
+
+    b = np.zeros(kmax)
+    b[0] = 2 * (1 + 2 * sums[1] - r0 * tb)
+    for k in range(1, kmax):
+        b[k] = 4 * (sums[k + 1] - 2 * sums[k] + sums[k - 1] - r0 * tb)
+    return b
+
+
 def _inner_loop_pds_zhang(N, tau, r0, td, tb, limit_k=60):
-    """Calculate the power spectrum, as per Eq. 44 in Zhang+95."""
-    # B_k does not depend on the frequency: compute each term once, not once per
-    # frequency, which is 40-170x faster for an identical result.
-    kmax = min(N, limit_k)
-    b = np.zeros(max(kmax, 1))
-    for k in prange(kmax):
-        b[k] = _safe_B_single_k(k, r0, td, tb, tau, limit_k=limit_k)
-    b[0] = _safe_B_single_k(0, r0, td, tb, tau)
+    """Calculate the power spectrum, as per Eq. 44 in Zhang+95.
 
-    P = np.zeros(N // 2)
-    for j in prange(N // 2):
-        eq8_sum = 0.0
+    The sum over cosines is the real part of a discrete Fourier transform of the
+    B_k terms, padded with zeros up to ``N``, so all frequencies come from one FFT.
+    """
+    kmax = max(min(N, limit_k), 1)
+    weighted = np.zeros(N)
+    weighted[:kmax] = (N - np.arange(kmax)) / N * _B_terms(kmax, r0, td, tb, tau)
 
-        for k in range(1, kmax):
-            eq8_sum += (N - k) / N * b[k] * np.cos(2 * np.pi * j * k / N)
-
-        P[j] = b[0] + eq8_sum
-
-    return P
+    return rfft(weighted).real[: N // 2]
 
 
 def _default_limit_k(f_live, td, tb):
