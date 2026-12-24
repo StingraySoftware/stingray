@@ -713,6 +713,29 @@ def test_histogram3d_accept_complex():
     assert np.all(H == Hn.imag)
 
 
+@pytest.mark.parametrize("weighted", [False, True])
+def test_hist3d_numba_ignores_events_outside_third_range(weighted):
+    """Events whose third coordinate is outside the range must not be counted, as in NumPy.
+
+    The numba 3-d histograms checked only the first two coordinates, so such events were
+    written to a wrong bin, or just past the end of the array.
+    """
+    # The second and third events have z slightly outside [0, 1]: z = 1.1 and z = -0.3
+    x = np.array([0.1, 0.1, 0.1, 0.6])
+    y = np.array([0.1, 0.1, 0.1, 0.6])
+    z = np.array([0.1, 1.1, -0.3, 0.6])
+    weights = np.array([1.0, 2.0, 3.0, 4.0]) if weighted else None
+    bins = (4, 4, 4)
+    ranges = [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]
+
+    H, _ = np.histogramdd((x, y, z), bins=bins, range=ranges, weights=weights)
+    if weighted:
+        Hn = utils.hist3d_numba_seq_weight((x, y, z), weights, bins=bins, range=ranges)
+    else:
+        Hn = utils.hist3d_numba_seq((x, y, z), bins=bins, range=ranges)
+    np.testing.assert_array_equal(H, Hn)
+
+
 def test_histogram2d_accept_complex():
     x = np.random.uniform(0.0, 1.0, 100)
     y = np.random.uniform(2.0, 3.0, 100)
