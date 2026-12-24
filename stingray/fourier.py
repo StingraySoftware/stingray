@@ -1038,7 +1038,7 @@ def raw_coherence(
         numerator = 2**0.5 * coherence * (1 - coherence)
         denominator = np.sqrt(coherence) * n_ave**0.5
         uncertainty = np.divide(
-            numerator, denominator, out=np.zeros_like(numerator), where=coherence > 0
+            numerator, denominator, out=np.zeros_like(numerator), where=coherence != 0
         )
         uncertainty = _apply_low_lim_to_coherence_uncertainty(
             coherence, uncertainty, min_uncertainty

@@ -402,6 +402,21 @@ class TestFourier(object):
         assert unc[0] == pytest.approx(0.01)
         assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
 
+    def test_coherence_uncertainty_is_nan_when_coherence_is_undefined(self):
+        """With zero power in a band the coherence is 0/0, so the coherence and its uncertainty
+        are NaN, not the floor 1/n_ave that would look like a measurement."""
+        coh, unc = raw_coherence(
+            np.array([0.0 + 0.0j]),
+            np.array([0.0]),
+            np.array([0.0]),
+            0.0,
+            0.0,
+            100,
+            return_uncertainty=True,
+        )
+        assert np.isnan(coh[0])
+        assert np.isnan(unc[0])
+
     def test_ctrate_events(self):
         assert get_average_ctrate(self.times, self.gti, self.segment_size) == self.ctrate
 
