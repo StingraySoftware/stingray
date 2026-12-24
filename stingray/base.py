@@ -1130,6 +1130,32 @@ def _ts_sum(ts):
     return np.count_nonzero(ts.mask)
 
 
+def _format_sets_color(fmt):
+    """Check whether a Matplotlib format string, such as ``"r--"``, sets a color.
+
+    Matplotlib reads the format string itself, on a scratch figure whose only
+    default color is a sentinel value. If the line keeps the sentinel, the format
+    string did not set a color.
+
+    Parameters
+    ----------
+    fmt : str
+        A Matplotlib format string, e.g. ``"r--"``, ``"o"`` or ``"C1-"``.
+
+    Returns
+    -------
+    has_color : bool
+        True if ``fmt`` contains a color.
+    """
+    from matplotlib.figure import Figure
+
+    default_color = "#000000"
+    probe = Figure().subplots()
+    probe.set_prop_cycle(color=[default_color])
+    (line,) = probe.plot([0], [0], fmt)
+    return line.get_color() != default_color
+
+
 class StingrayTimeseries(StingrayObject):
     """Basic class for time series data.
 
@@ -2534,7 +2560,8 @@ class StingrayTimeseries(StingrayObject):
         marker : str, default '-'
             Line style and color of the plot. Line styles and colors are
             combined in a single format string, as in ``'bo'`` for blue
-            circles. See ``matplotlib.pyplot.plot`` for more options.
+            circles. The curve is black if ``marker`` contains no color.
+            See ``matplotlib.pyplot.plot`` for more options.
         save : boolean, optional, default ``False``
             If ``True``, save the figure with specified filename.
         filename : str
@@ -2561,8 +2588,17 @@ class StingrayTimeseries(StingrayObject):
         ylabel = labels[1]
         # Default values for labels
 
-        ax.plot(
-            self.time, getattr(self, attr), marker, ds="steps-mid", label=attr, zorder=10, color="k"
+        # Black is the default color. A color in ``marker`` overrides it, and
+        # passing both would make Matplotlib warn about a redundant color.
+        color_kwargs = {} if _format_sets_color(marker) else {"color": "k"}
+        (line,) = ax.plot(
+            self.time,
+            getattr(self, attr),
+            marker,
+            ds="steps-mid",
+            label=attr,
+            zorder=10,
+            **color_kwargs,
         )
 
         if witherrors and (
@@ -2575,7 +2611,7 @@ class StingrayTimeseries(StingrayObject):
                 yerr=getattr(self, attr + "_err"),
                 fmt="o",
                 zorder=10,
-                color="k",
+                color=line.get_color(),
             )
 
         ax.set_ylabel(ylabel)
