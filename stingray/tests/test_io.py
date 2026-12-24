@@ -243,6 +243,44 @@ class TestCalibrate(object):
         energies = pi_to_energy(pis, self.rmf)
         assert np.allclose(energies, [1.66, 1.70, 1.74])
 
+    def test_pi_to_energy_unsorted_missing_and_repeated_channels(self, tmp_path):
+        """Check that an unsorted RMF with a repeated channel gives the last RMF entry, and that missing channels get zero energy."""
+        from astropy.io import fits
+        from ..io import pi_to_energy
+
+        # Channel 0 appears twice; the second entry (mid-energy 3.0) must win.
+        # Channel 1 is missing from the RMF.
+        cols = [
+            fits.Column(name="CHANNEL", format="I", array=np.array([3, 0, 2, 0])),
+            fits.Column(name="E_MIN", format="E", array=np.array([4.0, 1.0, 3.0, 2.0])),
+            fits.Column(name="E_MAX", format="E", array=np.array([5.0, 2.0, 4.0, 4.0])),
+        ]
+        rmf = str(tmp_path / "unsorted.rmf")
+        fits.HDUList(
+            [fits.PrimaryHDU(), fits.BinTableHDU.from_columns(cols, name="EBOUNDS")]
+        ).writeto(rmf)
+
+        energies = pi_to_energy(np.array([3, 1, 0, 2]), rmf)
+        assert np.allclose(energies, [4.5, 0.0, 3.0, 3.5])
+
+    def test_pi_to_energy_empty_inputs(self, tmp_path):
+        """Check that empty PI arrays and an RMF with no channels both return an empty or all-zero array."""
+        from astropy.io import fits
+        from ..io import pi_to_energy
+
+        cols = [
+            fits.Column(name="CHANNEL", format="I", array=np.array([], dtype=np.int16)),
+            fits.Column(name="E_MIN", format="E", array=np.array([], dtype=np.float32)),
+            fits.Column(name="E_MAX", format="E", array=np.array([], dtype=np.float32)),
+        ]
+        empty_rmf = str(tmp_path / "empty.rmf")
+        fits.HDUList(
+            [fits.PrimaryHDU(), fits.BinTableHDU.from_columns(cols, name="EBOUNDS")]
+        ).writeto(empty_rmf)
+
+        assert pi_to_energy(np.array([], dtype=int), self.rmf).shape == (0,)
+        assert np.array_equal(pi_to_energy(np.array([0, 1]), empty_rmf), [0.0, 0.0])
+
 
 class TestFITSTimeseriesReader(object):
     @classmethod
