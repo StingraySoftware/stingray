@@ -2502,7 +2502,9 @@ def test_dynamical_cross_of_constant_light_curves_has_zero_power_and_nan_convers
     assert np.all(dcs.dyn_ps == 0)
     assert np.isnan(dcs.unnorm_conversion)
     messages = [str(r.message) for r in record]
-    assert not [m for m in messages if "divide" in m and "_raw_coherence" not in m]
+    # The warning from the coherence step names the function, or a scalar without numba
+    coherence_step = ("_raw_coherence", "scalar divide")
+    assert not [m for m in messages if "divide" in m and not any(c in m for c in coherence_step)]
     assert not [m for m in messages if "Mean of empty slice" in m]
 
 
