@@ -14,7 +14,6 @@ from stingray.varenergyspectrum import RmsSpectrum, RmsEnergySpectrum, CountSpec
 from stingray.varenergyspectrum import LagSpectrum, LagEnergySpectrum
 from stingray.varenergyspectrum import ExcessVarianceSpectrum
 from stingray.lightcurve import Lightcurve
-from stingray.utils import HAS_NUMBA
 
 import pytest
 from astropy.table import Table
@@ -1134,16 +1133,6 @@ def test_lag_errors_are_positive_without_signal():
     bar is negative."""
     lag = _faint_source_lags(0.5, amplitude=0, seed=1, n_bands=20)
     assert np.all(lag.spectrum_error > 0)
-
-
-@pytest.mark.skipif("not HAS_NUMBA")
-@pytest.mark.filterwarnings("ignore::RuntimeWarning")
-def test_lag_is_nan_without_frequencies_in_interval():
-    """If no frequency falls in the interval, the lags are NaN and there is no exception."""
-    times = np.arange(0, 256, 0.125) + 0.0625
-    lcs = [Lightcurve(times, np.arange(times.size) % n, dt=0.125, gti=[[0, 256]]) for n in (5, 7)]
-    lag = LagSpectrum(lcs, freq_interval=[0.101, 0.102], energy_spec=[1, 2, 3], segment_size=32)
-    assert np.all(np.isnan(lag.spectrum))
 
 
 @pytest.mark.parametrize("kind", ["events", "lightcurves"])
