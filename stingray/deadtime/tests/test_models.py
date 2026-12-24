@@ -6,7 +6,7 @@ from scipy.interpolate import interp1d
 from stingray.lightcurve import Lightcurve
 from stingray.powerspectrum import AveragedPowerspectrum
 from stingray.deadtime.model import r_det, r_in, pds_model_zhang, non_paralyzable_dead_time_model
-from stingray.deadtime.model import check_A, check_B, A, B
+from stingray.deadtime.model import check_A, check_B, A, B, _inner_loop_pds_zhang
 from stingray.filters import filter_for_deadtime
 from stingray.utils import HAS_NUMBA
 
@@ -196,3 +196,25 @@ def test_default_limit_k_follows_the_bin_time(bins_per_dead_time):
 
     assert level[0] == pytest.approx(2 * f_live**2, rel=0.01)
     assert zhang[1] == pytest.approx(2 * f_live**2, rel=0.01)
+
+
+@pytest.mark.parametrize(
+    "n_bins, bin_time, limit_k",
+    [(512, 2.5e-3 / 41, 300), (512, 1 / 2048, 60), (64, 1 / 2048, 100), (20, 0.025, 30)],
+)
+def test_zhang_sum_matches_direct_cosine_sum(n_bins, bin_time, limit_k):
+    """The Zhang et al. 1995 spectrum must equal Eq. 44 summed term by term, for many and
+    few bins per dead time, and when there are fewer bins than ``limit_k``."""
+    deadtime = 2.5e-3
+    rate = 300.0
+    tau = 1 / r_in(deadtime, rate)
+
+    k = np.arange(1, min(n_bins, limit_k))
+    b0 = B(0, rate, deadtime, bin_time, tau, limit_k=limit_k)
+    bk = B(k, rate, deadtime, bin_time, tau, limit_k=limit_k)
+    j = np.arange(n_bins // 2)[:, np.newaxis]
+    direct = b0 + np.sum((n_bins - k) / n_bins * bk * np.cos(2 * np.pi * j * k / n_bins), axis=1)
+
+    power = _inner_loop_pds_zhang(n_bins, tau, rate, deadtime, bin_time, limit_k=limit_k)
+
+    assert np.allclose(power, direct, rtol=0, atol=1e-9)

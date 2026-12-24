@@ -1,0 +1,1 @@
+``non_paralyzable_dead_time_model`` and ``pds_model_zhang`` are much faster when there are many time bins per dead time.
