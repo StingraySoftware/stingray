@@ -586,12 +586,30 @@ def check_B(rate, td, tb, max_k=100, save_to=None, linthresh=0.000001, rate_is_i
     return k_values, B_values
 
 
+@njit()
+def _sum_h(k, td, tb, tau):
+    """Sum of Eq. 35 in Zhang+95 over n, for a given k. Terms with ``n td > k tb`` are 0."""
+    s = 0.0
+    for n in range(1, int(k * tb / td) + 2):
+        s += _h(k, n, td, tb, tau)
+    return s
+
+
 @njit(parallel=True)
 def _B_terms(kmax, r0, td, tb, tau):
-    """All the terms of Eq. 45 in Zhang+95 from 0 to ``kmax - 1``."""
+    """All the terms of Eq. 45 in Zhang+95 from 0 to ``kmax - 1``.
+
+    Each A_k (Eq. 39) needs the sums of h over n at k - 1, k and k + 1. Calculating the
+    sums once and sharing them avoids doing the same work three times.
+    """
+    sums = np.zeros(kmax + 1)
+    for k in prange(kmax + 1):
+        sums[k] = _sum_h(k, td, tb, tau)
+
     b = np.zeros(kmax)
-    for k in prange(kmax):
-        b[k] = _B_raw(k, r0, td, tb, tau)
+    b[0] = 2 * (1 + 2 * sums[1] - r0 * tb)
+    for k in range(1, kmax):
+        b[k] = 4 * (sums[k + 1] - 2 * sums[k] + sums[k - 1] - r0 * tb)
     return b
 
 
