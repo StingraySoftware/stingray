@@ -1,1 +1,1 @@
-``Lightcurve.plot()`` and ``StingrayTimeseries.plot()`` now draw the curve and its error bars in the color given in ``marker`` (e.g. ``"r--"``), instead of always in black. Black is still the default when ``marker`` has no color.
+``Lightcurve.plot()`` and ``StingrayTimeseries.plot()`` now draw the curve and its error bars in the color given in ``marker`` (e.g. ``"r--"``), and in black when ``marker`` has no color.

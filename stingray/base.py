@@ -2591,7 +2591,8 @@ class StingrayTimeseries(StingrayObject):
         # Black is the default color. A color in ``marker`` overrides it, and
         # passing both would make Matplotlib warn about a redundant color.
         color_kwargs = {} if _format_sets_color(marker) else {"color": "k"}
-        (line,) = ax.plot(
+        # A two-dimensional attribute gives one line per column, so keep all of them
+        lines = ax.plot(
             self.time,
             getattr(self, attr),
             marker,
@@ -2611,7 +2612,7 @@ class StingrayTimeseries(StingrayObject):
                 yerr=getattr(self, attr + "_err"),
                 fmt="o",
                 zorder=10,
-                color=line.get_color(),
+                color=lines[0].get_color(),
             )
 
         ax.set_ylabel(ylabel)
