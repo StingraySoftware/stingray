@@ -143,7 +143,7 @@ class Powerspectrum(Crossspectrum):
         if not good_input:
             return self._initialize_empty()
 
-        return self._initialize_from_any_input(data, dt=dt, norm=norm, ft_method=ft_method)
+        return self._initialize_from_any_input(data, dt=dt, gti=gti, norm=norm, ft_method=ft_method)
 
     def rebin(self, df=None, f=None, method="mean"):
         """
@@ -969,6 +969,7 @@ class AveragedPowerspectrum(AveragedCrossspectrum, Powerspectrum):
             data,
             dt=dt,
             segment_size=segment_size,
+            gti=gti,
             norm=norm,
             silent=silent,
             use_common_mean=use_common_mean,

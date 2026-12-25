@@ -1,0 +1,1 @@
+The ``gti`` argument is no longer ignored by ``Powerspectrum`` and ``AveragedPowerspectrum``, it now replaces the GTIs of the data in single cross spectra too, and single spectra and bispectra of light curves only use the bins inside the GTIs: results change for those who passed ``gti=``, and for light curves whose own GTIs exclude some bins.

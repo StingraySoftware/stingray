@@ -1,3 +1,4 @@
+import copy
 import warnings
 from collections.abc import Generator, Iterable
 
@@ -16,6 +17,7 @@ from .fourier import (
     avg_cross_bispectrum_from_timeseries,
     bicoherence_from_sums,
     get_flux_iterable_from_segments,
+    _select_bins_inside_gti,
 )
 
 #: Bispectrum estimation methods. ``"fourier"`` is the direct Fourier-
@@ -1015,7 +1017,7 @@ class Bispectrum(CrossBispectrum):
 
         if method == "cumulant":
             return self._make_cumulant_bispectrum(
-                data, dt=dt, maxlag=maxlag, window=window, scale=scale
+                data, dt=dt, gti=gti, maxlag=maxlag, window=window, scale=scale
             )
 
         return self._initialize_from_any_input(
@@ -1403,7 +1405,9 @@ class Bispectrum(CrossBispectrum):
         self.df = float(self.freq[1] - self.freq[0]) if self.freq.size > 1 else None
         self.bicoherence = None
 
-    def _make_cumulant_bispectrum(self, data, dt=None, maxlag=None, window=None, scale="biased"):
+    def _make_cumulant_bispectrum(
+        self, data, dt=None, gti=None, maxlag=None, window=None, scale="biased"
+    ):
         """
         Single (whole light curve) cumulant bispectrum.
 
@@ -1414,6 +1418,9 @@ class Bispectrum(CrossBispectrum):
         dt : float, optional
             The time resolution of the light curve. Only needed for an
             :class:`~stingray.events.EventList`.
+        gti : [[gti0_0, gti0_1], ...], optional
+            Only the bins inside these GTIs are used. Defaults to the GTI of
+            the light curve.
         maxlag : int, optional
             Maximum lag of the 3rd-order cumulant. Defaults to half the
             light-curve length.
@@ -1423,8 +1430,19 @@ class Bispectrum(CrossBispectrum):
         scale : {"biased", "unbiased"}, default "biased"
             Normalization of the 3rd-order cumulant.
         """
+        if gti is not None and isinstance(data, EventList):
+            # The light curve only covers the GTIs of the events. Use a shallow copy,
+            # so that the GTIs of the input object do not change
+            data = copy.copy(data)
+            data.gti = np.asanyarray(gti)
+            if not np.any((data.time > data.gti[0, 0]) & (data.time < data.gti[-1, 1])):
+                raise ValueError("No events are inside the GTIs.")
         lc = self._cumulant_lightcurve(data, dt)
-        counts = np.asarray(lc.counts, dtype=float)
+        gti = lc.gti if gti is None else gti
+        # Only the bins inside the GTIs count, as in the Fourier estimator
+        _, counts, _ = _select_bins_inside_gti(
+            np.asarray(lc.time), np.asarray(gti), np.asarray(lc.counts, dtype=float)
+        )
         n = counts.size
         maxlag, window, scale = self._validate_cumulant_params(n, maxlag, window, scale)
         signal = (counts - counts.mean()).reshape(1, n)

@@ -2543,3 +2543,74 @@ def test_noise_bins_above_one_have_nan_lag_error_not_zero():
     assert np.sum(above) > 10
     assert np.all(np.isnan(cs.lag_err[above]))
     assert np.all(cs.lag_err != 0)
+
+
+@pytest.mark.parametrize("data_kind", ["lc", "events"])
+@pytest.mark.parametrize("segment_size", [None, 10])
+def test_gti_argument_selects_data_for_cross_spectra(data_kind, segment_size):
+    """
+    A gti passed to a cross spectrum must select the data, as if they had been cut beforehand.
+
+    Checks the number of bins (single spectrum) or segments (averaged spectrum),
+    and that the cross powers equal those of the data cut to the same interval.
+    """
+    rng = np.random.default_rng(7)
+    times = np.arange(0.5, 100, 1.0)
+    counts1 = rng.poisson(50, size=times.size).astype(float)
+    counts2 = rng.poisson(50, size=times.size).astype(float)
+    events1 = np.sort(rng.uniform(0, 100, 5000))
+    events2 = np.sort(rng.uniform(0, 100, 5000))
+    gti = [[20.0, 60.0]]
+    keep = (times > 20) & (times < 60)
+    keep_ev1 = (events1 > 20) & (events1 < 60)
+    keep_ev2 = (events2 > 20) & (events2 < 60)
+    if data_kind == "lc":
+        data1 = Lightcurve(times, counts1, dt=1)
+        data2 = Lightcurve(times, counts2, dt=1)
+        ref1 = Lightcurve(times[keep], counts1[keep], dt=1, gti=gti)
+        ref2 = Lightcurve(times[keep], counts2[keep], dt=1, gti=gti)
+    else:
+        data1 = EventList(events1)
+        data2 = EventList(events2)
+        ref1 = EventList(events1[keep_ev1], gti=gti)
+        ref2 = EventList(events2[keep_ev2], gti=gti)
+    if segment_size is None:
+        cs = Crossspectrum(data1, data2, dt=1, gti=gti, norm="leahy")
+        ref = Crossspectrum(ref1, ref2, dt=1, norm="leahy")
+        assert cs.n == 40
+    else:
+        cs = AveragedCrossspectrum(
+            data1, data2, segment_size=segment_size, dt=1, gti=gti, norm="leahy", silent=True
+        )
+        ref = AveragedCrossspectrum(
+            ref1, ref2, segment_size=segment_size, dt=1, norm="leahy", silent=True
+        )
+        assert cs.m == 4
+    np.testing.assert_allclose(cs.power, ref.power)
+
+
+@pytest.mark.parametrize("data_kind", ["lc", "events"])
+def test_gti_argument_replaces_the_gti_of_the_data_in_single_cross_spectra(data_kind):
+    """
+    The gti argument must replace the GTIs of the data, as documented, not be crossed with them.
+
+    The result must equal that of the same data having that gti from the start,
+    and the GTIs of the input objects must not change.
+    """
+    rng = np.random.default_rng(8)
+    times = np.arange(0.5, 100, 1.0)
+    counts = [rng.poisson(50, size=times.size) for _ in range(2)]
+    events = [np.sort(rng.uniform(0, 100, 5000)) for _ in range(2)]
+
+    def data_with_gti(gti):
+        if data_kind == "lc":
+            return [Lightcurve(times, c, dt=1, gti=gti) for c in counts]
+        return [EventList(ev, gti=gti) for ev in events]
+
+    data = data_with_gti([[0, 50]])
+    cs = Crossspectrum(*data, dt=1, gti=[[20, 80]], norm="leahy")
+    ref = Crossspectrum(*data_with_gti([[20, 80]]), dt=1, norm="leahy")
+    assert cs.n == 60
+    np.testing.assert_allclose(cs.power, ref.power)
+    for single_data in data:
+        np.testing.assert_allclose(single_data.gti, [[0, 50]])
