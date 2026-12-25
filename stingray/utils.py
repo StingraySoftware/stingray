@@ -1897,7 +1897,7 @@ def hist1d_numba_seq(a, bins, range, use_memmap=False, tmp=None):
     Returns
     -------
     histogram: array-like
-        Histogrammed values of a, in ``bins`` bins.
+        Histogrammed values of a, in ``bins`` bins, as 64-bit integers.
 
     From https://iscinumpy.dev/post/histogram-speeds-in-python/
 
@@ -1921,7 +1921,8 @@ def hist1d_numba_seq(a, bins, range, use_memmap=False, tmp=None):
     ...                       use_memmap=True)
     >>> assert np.all(H == Hn)
     """
-    hist_arr = _allocate_array_or_memmap((bins,), a.dtype, use_memmap=use_memmap, tmp=tmp)
+    # Not the type of the input, whose largest number can be smaller than the counts
+    hist_arr = _allocate_array_or_memmap((bins,), np.int64, use_memmap=use_memmap, tmp=tmp)
 
     return _hist1d_numba_seq(hist_arr, a, bins, np.asanyarray(range))
 
@@ -2117,7 +2118,7 @@ def hist1d_numba_seq_weight(a, weights, bins, range, use_memmap=False, tmp=None)
     Returns
     -------
     histogram: array-like
-        Histogrammed values of a, in ``bins`` bins.
+        Histogrammed values of a, in ``bins`` bins, in double precision.
 
     Adapted from https://iscinumpy.dev/post/histogram-speeds-in-python/
 
@@ -2145,9 +2146,9 @@ def hist1d_numba_seq_weight(a, weights, bins, range, use_memmap=False, tmp=None)
     if bins > 10**7 and use_memmap:
         if tmp is None:
             tmp = tempfile.NamedTemporaryFile("w+").name
-        hist_arr = np.lib.format.open_memmap(tmp, mode="w+", dtype=a.dtype, shape=(bins,))
+        hist_arr = np.lib.format.open_memmap(tmp, mode="w+", dtype=np.float64, shape=(bins,))
     else:
-        hist_arr = np.zeros((bins,), dtype=a.dtype)
+        hist_arr = np.zeros((bins,), dtype=np.float64)
 
     return _hist1d_numba_seq_weight(hist_arr, a, weights, bins, np.asanyarray(range))
 

@@ -510,6 +510,23 @@ def test_histogram_equiv_numpy():
     assert np.all(H == Hn)
 
 
+@pytest.mark.parametrize("dtype, n_events", [(np.int8, 200), (np.float32, 2**24 + 1)])
+def test_histogram_counts_do_not_depend_on_input_type(dtype, n_events):
+    """The counts must not be limited by the largest number that the type of the input can count."""
+    hist = utils.histogram(np.zeros(n_events, dtype=dtype), bins=2, range=(0, 1))
+    np.testing.assert_array_equal(hist, [n_events, 0])
+    assert np.issubdtype(hist.dtype, np.integer)
+
+
+@pytest.mark.parametrize("dtype", [np.int16, np.float32])
+def test_weighted_histogram_does_not_depend_on_input_type(dtype):
+    """The sum of the weights must not be rounded to the type of the input data."""
+    x = np.array([0, 0, 1, 2], dtype=dtype)
+    weights = np.array([0.1, 0.2, 0.7, 1.4])
+    hist = utils.histogram(x, bins=3, range=(0, 3), weights=weights)
+    np.testing.assert_allclose(hist, [0.3, 0.7, 1.4], rtol=1e-14)
+
+
 def test_histogram2d_equiv_numpy():
     x = np.random.uniform(0.0, 1.0, 100)
     y = np.random.uniform(2.0, 3.0, 100)
