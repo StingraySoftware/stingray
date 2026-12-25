@@ -2587,3 +2587,30 @@ def test_gti_argument_selects_data_for_cross_spectra(data_kind, segment_size):
         )
         assert cs.m == 4
     np.testing.assert_allclose(cs.power, ref.power)
+
+
+@pytest.mark.parametrize("data_kind", ["lc", "events"])
+def test_gti_argument_replaces_the_gti_of_the_data_in_single_cross_spectra(data_kind):
+    """
+    The gti argument must replace the GTIs of the data, as documented, not be crossed with them.
+
+    The result must equal that of the same data having that gti from the start,
+    and the GTIs of the input objects must not change.
+    """
+    rng = np.random.default_rng(8)
+    times = np.arange(0.5, 100, 1.0)
+    counts = [rng.poisson(50, size=times.size) for _ in range(2)]
+    events = [np.sort(rng.uniform(0, 100, 5000)) for _ in range(2)]
+
+    def data_with_gti(gti):
+        if data_kind == "lc":
+            return [Lightcurve(times, c, dt=1, gti=gti) for c in counts]
+        return [EventList(ev, gti=gti) for ev in events]
+
+    data = data_with_gti([[0, 50]])
+    cs = Crossspectrum(*data, dt=1, gti=[[20, 80]], norm="leahy")
+    ref = Crossspectrum(*data_with_gti([[20, 80]]), dt=1, norm="leahy")
+    assert cs.n == 60
+    np.testing.assert_allclose(cs.power, ref.power)
+    for single_data in data:
+        np.testing.assert_allclose(single_data.gti, [[0, 50]])

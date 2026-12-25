@@ -3678,7 +3678,7 @@ def _avg_cs_from_ft_iterables(
 
 def _select_bins_inside_gti(times, gti, fluxes, errors=None):
     """
-    Keep only the bins of a binned light curve that lie between the GTIs.
+    Keep only the bins from the start of the first GTI to the end of the last one.
 
     Used when the full light curve is a single segment (``segment_size=None``),
     so that bins outside the GTIs do not count in the number of bins. The
@@ -3750,7 +3750,8 @@ def avg_pds_from_timeseries(
     gti : [[gti00, gti01], [gti10, gti11], ...]
         Good time intervals.
     segment_size : float
-        Length of segments. If ``None``, the full light curve is used.
+        Length of segments. If ``None``, all the data between the start of the first GTI
+        and the end of the last one are used.
     dt : float
         Time resolution of the light curves used to produce periodograms.
         If ``ft_method="nufft"``, the events are not binned,
@@ -4304,8 +4305,9 @@ def avg_bispectrum_from_timeseries(
     gti : [[gti00, gti01], ...]
         Good time intervals.
     segment_size : float
-        Length of segments. If ``None``, the full light curve is used as a
-        single segment (in which case the bicoherence is degenerate).
+        Length of segments. If ``None``, all the data between the start of the first GTI
+        and the end of the last one are used as a single segment (in which case the
+        bicoherence is degenerate).
     dt : float
         Time resolution of the light curves.
 
@@ -4694,7 +4696,8 @@ def avg_cs_from_timeseries(
     gti : [[gti00, gti01], [gti10, gti11], ...]
         common good time intervals
     segment_size : float
-        length of segments. If ``None``, the full light curve is used.
+        length of segments. If ``None``, all the data between the start of the first GTI
+        and the end of the last one are used.
     dt : float
         Time resolution of the light curves used to produce periodograms. If
         ``ft_method`` is ``"nufft"``, the events are not binned, and ``dt`` only

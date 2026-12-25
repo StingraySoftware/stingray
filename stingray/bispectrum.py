@@ -1,3 +1,4 @@
+import copy
 import warnings
 from collections.abc import Generator, Iterable
 
@@ -1429,6 +1430,13 @@ class Bispectrum(CrossBispectrum):
         scale : {"biased", "unbiased"}, default "biased"
             Normalization of the 3rd-order cumulant.
         """
+        if gti is not None and isinstance(data, EventList):
+            # The light curve only covers the GTIs of the events. Use a shallow copy,
+            # so that the GTIs of the input object do not change
+            data = copy.copy(data)
+            data.gti = np.asanyarray(gti)
+            if not np.any((data.time > data.gti[0, 0]) & (data.time < data.gti[-1, 1])):
+                raise ValueError("No events are inside the GTIs.")
         lc = self._cumulant_lightcurve(data, dt)
         gti = lc.gti if gti is None else gti
         # Only the bins inside the GTIs count, as in the Fourier estimator

@@ -1598,7 +1598,10 @@ class Crossspectrum(StingrayObject):
             # Before applying the GTIs below, which fails with empty event lists
             _check_events_not_empty("cross spectrum", data1, data2)
         if segment_size is None and isinstance(data1, StingrayObject):
-            common_gti = cross_two_gtis(data1.gti, data2.gti)
+            # The gti argument replaces the GTIs of the data
+            common_gti = cross_two_gtis(data1.gti, data2.gti) if gti is None else np.asanyarray(gti)
+            # Shallow copies, so that the GTIs of the input objects do not change
+            data1, data2 = copy.copy(data1), copy.copy(data2)
             data1.gti = common_gti
             data2.gti = common_gti
             data1 = data1.apply_gtis(inplace=False)

@@ -15,7 +15,7 @@ from stingray.events import EventList
 from stingray.exceptions import StingrayWarning
 from stingray.utils import HAS_NUMBA, HAS_FINUFFT
 from stingray import Powerspectrum, AveragedPowerspectrum, DynamicalPowerspectrum
-from stingray import LombScarglePowerspectrum, Multitaper, AveragedCrossspectrum
+from stingray import LombScarglePowerspectrum, Multitaper, AveragedCrossspectrum, Crossspectrum
 from stingray.powerspectrum import GtiCorrPowerspectrum
 from stingray.lombscargle import LombScargleCrossspectrum
 from stingray.crossspectrum import get_flux_generator
@@ -2171,3 +2171,32 @@ def test_gti_argument_selects_data_for_dynamical_power_spectrum():
     dps = DynamicalPowerspectrum(data, segment_size=10, norm="leahy", gti=gti, sample_time=1)
     ref = DynamicalPowerspectrum(ref_data, segment_size=10, norm="leahy", sample_time=1)
     np.testing.assert_allclose(dps.dyn_ps, ref.dyn_ps)
+
+
+@pytest.mark.parametrize("func", [Powerspectrum, lambda lc, **kw: Crossspectrum(lc, lc, **kw)])
+def test_gti_argument_selects_error_bars_of_gaussian_light_curves(func):
+    """
+    With Gaussian errors, a gti must select the error bars together with the fluxes.
+
+    The error bars are all different, so the Leahy normalization is only right
+    if the selected ones are those of the selected bins.
+    """
+    rng = np.random.default_rng(43)
+    times = np.arange(0.5, 100, 1.0)
+    flux = rng.normal(5, 0.5, times.size)
+    err = rng.uniform(0.3, 0.7, times.size)
+    keep = (times > 20) & (times < 60)
+    gti = [[20, 60]]
+    lc = Lightcurve(times, flux, err=err, dt=1, err_dist="gauss")
+    ref_lc = Lightcurve(times[keep], flux[keep], err=err[keep], dt=1, err_dist="gauss", gti=gti)
+    spec = func(lc, gti=gti, norm="leahy")
+    ref = func(ref_lc, norm="leahy")
+    assert spec.n == 40
+    np.testing.assert_allclose(spec.power, ref.power)
+
+
+def test_gti_argument_without_data_raises():
+    """A gti that contains no bins of the light curve must give a clear error."""
+    lc = _light_curve_or_events_for_gti_test("lc")
+    with pytest.raises(ValueError, match="No bins of the light curve are inside the GTIs"):
+        Powerspectrum(lc, gti=[[200, 300]])

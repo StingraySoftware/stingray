@@ -1827,3 +1827,20 @@ def test_gti_selects_data_for_cumulant_bispectrum(gti_source):
     ref = Bispectrum(ref_lc, dt=1, method="cumulant")
     assert spec.n == 40
     np.testing.assert_allclose(spec.bispec, ref.bispec)
+
+
+def test_gti_argument_replaces_the_gti_of_events_in_cumulant_bispectrum():
+    """
+    With events and ``method="cumulant"``, the gti argument must replace the GTIs of the data.
+
+    A gti that contains no events must give a clear error.
+    """
+    events = np.sort(np.random.default_rng(13).uniform(0, 100, 5000))
+    data = EventList(events, gti=[[0, 50]])
+    spec = Bispectrum(data, dt=1, gti=[[20, 80]], method="cumulant")
+    ref = Bispectrum(EventList(events, gti=[[20, 80]]), dt=1, method="cumulant")
+    assert spec.n == 60
+    np.testing.assert_allclose(spec.bispec, ref.bispec)
+    np.testing.assert_allclose(data.gti, [[0, 50]])
+    with pytest.raises(ValueError, match="No events are inside the GTIs"):
+        Bispectrum(data, dt=1, gti=[[200, 300]], method="cumulant")
