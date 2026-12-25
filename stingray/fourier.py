@@ -811,7 +811,8 @@ def _bias_term(power1, power2, power1_noise, power2_noise, n_ave, input_intrinsi
     bsq = power1 * power2 - input_intrinsic_coherence * (power1 - power1_noise) * (
         power2 - power2_noise
     )
-    return bsq / n_ave
+    # Without Numba, dividing Python numbers by zero raises an exception; NumPy numbers do not
+    return np.float64(bsq) / n_ave
 
 
 def bias_term(power1, power2, power1_noise, power2_noise, n_ave, intrinsic_coherence=1.0):
@@ -970,7 +971,8 @@ def _raw_coherence(
 
     den = power1 * power2
 
-    coherence = num / den
+    # As in _bias_term, a power of zero must not raise an exception
+    coherence = np.float64(num) / den
 
     return coherence
 

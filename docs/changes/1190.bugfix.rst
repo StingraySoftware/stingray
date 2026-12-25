@@ -1,0 +1,1 @@
+Without Numba, the coherence and the lag and covariance spectra return NaN or infinity, as with Numba, instead of raising a ``ZeroDivisionError`` when a power is zero or there are no frequencies in the interval.
