@@ -1,0 +1,1 @@
+``epoch_folding_search`` and ``z_n_search`` are 20 to 40 times faster when using ``weights`` or ``variances``, which can now also be lists.

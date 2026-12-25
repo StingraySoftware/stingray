@@ -447,4 +447,4 @@ Main new features
   :meth:`DynamicalPowerspectrum.trace_maximum
   <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.
 * **Speed**: ``import stingray`` is about 3.5 times faster, and so are, by different amounts, the
-  fits in ``stingray.modeling`` and the dead-time models.
+  fits in ``stingray.modeling``, the dead-time models and the pulsation searches with weights.
