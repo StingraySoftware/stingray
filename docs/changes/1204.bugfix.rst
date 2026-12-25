@@ -1,0 +1,1 @@
+``stingray.utils.histogram`` no longer returns wrong counts, or wrong sums of the weights, when the input data are integers or in single precision (``float32``); without weights, it now always returns integers, as ``numpy.histogram`` does.
