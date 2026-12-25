@@ -1,0 +1,1 @@
+Joining event lists or time series whose reference dates (``mjdref``) differ by less than about half a day now shifts the times to the same reference date, instead of leaving them wrong by that difference.
