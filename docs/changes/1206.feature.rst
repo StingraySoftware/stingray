@@ -1,0 +1,1 @@
+The compiled histograms of ``stingray.utils`` are kept on disk, so that new Python processes do not have to compile them again.
