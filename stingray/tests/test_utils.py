@@ -963,6 +963,25 @@ def test_lazy_vectorize_returns_a_scalar_for_scalar_inputs():
 
 
 @pytest.mark.skipif("not HAS_NUMBA")
+class TestNumbaCache:
+    @classmethod
+    def setup_class(cls):
+        # Numba cannot store a function without a source file. The error is the same as when
+        # there is no folder where it can write
+        namespace = {}
+        exec("def add_one(x):\n    return x + 1", namespace)
+        cls.add_one = staticmethod(namespace["add_one"])
+
+    def test_lazy_vectorize_works_if_storing_is_impossible(self):
+        """If Numba cannot write to disk the function is compiled anyway, otherwise
+        ``import stingray`` would fail on read-only file systems."""
+        add_one = utils.lazy_vectorize(["float64(float64)"], nopython=True, cache=True)(
+            self.add_one
+        )
+        assert np.array_equal(add_one(np.array([1.0, 2.0])), [2.0, 3.0])
+
+
+@pytest.mark.skipif("not HAS_NUMBA")
 class TestLazyVectorize:
     def test_not_compiled_before_first_call(self):
         """Not compiling at import is the purpose of lazy_vectorize.

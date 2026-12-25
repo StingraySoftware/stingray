@@ -1,0 +1,1 @@
+``import stingray`` no longer fails when there is no folder where Numba can write, as in some containers and computing clusters.
