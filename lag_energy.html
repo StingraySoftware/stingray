@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Time lags as a function of energy &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=8e589072"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Time lags from Lomb-Scargle cross spectra" href="lombscargle_lags.html" />
+    <link rel="prev" title="The coherence and its uncertainty" href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="lombscargle_lags.html" title="Time lags from Lomb-Scargle cross spectra">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Coherence/Coherence%20and%20its%20uncertainty.html" title="The coherence and its uncertainty">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      
+      <li>Time lags as a function of energy</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="time-lags-as-a-function-of-energy">
+<h1>Time lags as a function of energy<a class="headerlink" href="#time-lags-as-a-function-of-energy" title="Link to this heading">¶</a></h1>
+<p><a class="reference internal" href="api.html#stingray.varenergyspectrum.LagSpectrum" title="stingray.varenergyspectrum.LagSpectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">LagSpectrum</span></code></a> measures how much the variability in each
+energy band is delayed with respect to a reference band, in a given interval of frequencies.
+This page explains how the lags are calculated, what changed between versions of Stingray, and
+why the values can differ from published ones.</p>
+<section id="how-the-lags-are-calculated">
+<h2>How the lags are calculated<a class="headerlink" href="#how-the-lags-are-calculated" title="Link to this heading">¶</a></h2>
+<p>For each energy band:</p>
+<ol class="arabic">
+<li><p>We calculate the cross spectrum <span class="math notranslate nohighlight">\(C(\nu)\)</span> between the band and the reference band,
+averaged over many segments of the observation. If the two bands have photons in common, we
+subtract their noise. This noise is the same in both bands, so it looks like a signal with
+no delay, and it would make the lags too small (Ingram 2019; see <a class="reference internal" href="#the-reference-band">The reference
+band</a> below).</p></li>
+<li><p>We average <span class="math notranslate nohighlight">\(C(\nu)\)</span> over all the frequencies in <code class="docutils literal notranslate"><span class="pre">freq_interval</span></code>. The result,
+<span class="math notranslate nohighlight">\(\bar{C}\)</span>, is a complex number. Its angle is the <strong>phase lag</strong> <span class="math notranslate nohighlight">\(\phi\)</span>: the delay
+as a fraction of a cycle, times <span class="math notranslate nohighlight">\(2\pi\)</span>.</p></li>
+<li><p>We convert the phase lag to a <strong>time lag</strong>, dividing by the mean frequency of the signal:</p>
+<div class="math notranslate nohighlight">
+\[\tau = \frac{\phi}{2\pi\bar{\nu}}\]</div>
+</li>
+</ol>
+<p>A positive lag means that the energy band is <em>delayed</em> with respect to the reference band.</p>
+<p>The mean frequency <span class="math notranslate nohighlight">\(\bar{\nu}\)</span> is weighted, because the frequencies where the signal is
+strong contribute more to <span class="math notranslate nohighlight">\(\bar{C}\)</span> than the others:</p>
+<div class="math notranslate nohighlight">
+\[\bar{\nu} = \frac{\sum_k w_k \nu_k}{\sum_k w_k}, \qquad
+w_k = \frac{{\rm Re}\left[C(\nu_k)\,\bar{C}^*\right]}{|\bar{C}|}\]</div>
+<p>The weight <span class="math notranslate nohighlight">\(w_k\)</span> is how much the frequency <span class="math notranslate nohighlight">\(\nu_k\)</span> contributes to the length of
+<span class="math notranslate nohighlight">\(\bar{C}\)</span>. The noise can make it positive or negative, so on average it cancels out. If the
+signal is so weak that <span class="math notranslate nohighlight">\(\bar{\nu}\)</span> falls out of <code class="docutils literal notranslate"><span class="pre">freq_interval</span></code>, we use the closest limit
+of the interval.</p>
+<p>The mean frequency is different in each energy band, and it is stored in the attribute
+<code class="docutils literal notranslate"><span class="pre">mean_freq</span></code>. To go back to the phase lags, in radians:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">phase_lag</span> <span class="o">=</span> <span class="n">lags</span><span class="o">.</span><span class="n">spectrum</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">lags</span><span class="o">.</span><span class="n">mean_freq</span>
+<span class="n">phase_lag_error</span> <span class="o">=</span> <span class="n">lags</span><span class="o">.</span><span class="n">spectrum_error</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">lags</span><span class="o">.</span><span class="n">mean_freq</span>
+</pre></div>
+</div>
+</section>
+<section id="why-the-lags-can-differ-from-published-ones">
+<h2>Why the lags can differ from published ones<a class="headerlink" href="#why-the-lags-can-differ-from-published-ones" title="Link to this heading">¶</a></h2>
+<p><strong>The frequency used for the conversion.</strong> The phase lag does not depend on this
+choice, but the time lag does, even by a factor of two or more. When the frequency interval is wide, there
+is no single right value: it is a convention, and the most common one is the <em>center</em> of the
+interval (Uttley et al. 2014, A&amp;ARv, 22, 72, section 2.1.2). The variability of accreting sources
+is usually stronger at low frequencies, so the mean frequency of the signal is lower than the
+center, and the time lags from Stingray are <em>longer</em>. For example, in the black hole of the
+<a class="reference internal" href="notebooks/Spectral%20Timing/Spectral%20Timing%20Exploration.html"><span class="doc">Spectral Timing tutorial</span></a>, between 3
+and 30 Hz the center is 16.5 Hz, but the mean frequency of the signal is between 6.3 and 7.9 Hz,
+depending on the energy: the time lags are 2.1 to 2.6 times longer than those calculated with the
+center. To compare with a paper that uses the center:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">center</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">lags</span><span class="o">.</span><span class="n">freq_interval</span><span class="p">)</span>
+<span class="n">lags_with_center</span> <span class="o">=</span> <span class="n">lags</span><span class="o">.</span><span class="n">spectrum</span> <span class="o">*</span> <span class="n">lags</span><span class="o">.</span><span class="n">mean_freq</span> <span class="o">/</span> <span class="n">center</span>
+<span class="n">errors_with_center</span> <span class="o">=</span> <span class="n">lags</span><span class="o">.</span><span class="n">spectrum_error</span> <span class="o">*</span> <span class="n">lags</span><span class="o">.</span><span class="n">mean_freq</span> <span class="o">/</span> <span class="n">center</span>
+</pre></div>
+</div>
+<p>It is safer to compare the phase lags, or to use narrow frequency intervals, where all choices
+give similar values.</p>
+<p id="the-reference-band"><strong>The reference band.</strong> Many papers remove the photons of each energy band from the reference
+band, so that they do not have noise in common (e.g. Uttley et al. 2014, section 2.2.2). The
+reference band is then slightly different for each energy. This is not necessary: Stingray always
+uses the same reference band, and corrects the cross spectrum with the formulas by <a class="reference external" href="https://scixplorer.org/abs/2019MNRAS.489.3927I/abstract">Ingram (2019,
+MNRAS, 489, 3927)</a>. If <span class="math notranslate nohighlight">\(S\)</span> and
+<span class="math notranslate nohighlight">\(R\)</span> are the Fourier transforms of the energy band and of the reference band, and
+<span class="math notranslate nohighlight">\(\langle\,\rangle\)</span> is the average over the segments, the corrected cross spectrum is
+(equation 6 of the paper)</p>
+<div class="math notranslate nohighlight">
+\[C(\nu) = \langle S^*(\nu) R(\nu) \rangle - N\]</div>
+<p>where <span class="math notranslate nohighlight">\(N\)</span> is the noise power of the photons in common. With only Poisson noise, and powers in
+absolute rms normalization, <span class="math notranslate nohighlight">\(N = 2\mu\)</span>, where <span class="math notranslate nohighlight">\(\mu\)</span> is the count rate of these photons
+(equation 10). If there are no photons in common, <span class="math notranslate nohighlight">\(N = 0\)</span>.</p>
+<p>A different reference band also shifts all the lags by about the same amount: only the differences
+between energies are easy to compare.</p>
+<p><strong>The sign.</strong> Check how the paper defines a positive lag: the opposite convention is also possible.</p>
+<p><strong>The error bars.</strong> Those of <code class="docutils literal notranslate"><span class="pre">LagSpectrum</span></code> describe the scatter between energy bands
+(equation 19 of Ingram 2019). They do not include the uncertainty from the noise of the reference band, that moves all
+the points together. Other formulas include it, and give larger errors.</p>
+<p>The method <a class="reference internal" href="api.html#stingray.AveragedCrossspectrum.time_lag" title="stingray.AveragedCrossspectrum.time_lag"><code class="xref py py-meth docutils literal notranslate"><span class="pre">time_lag()</span></code></a> of the averaged cross spectrum, used
+to plot the lags as a function of <em>frequency</em>, divides instead by the frequency of each bin. After
+rebinning, this is the simple average of the frequencies in the bin.</p>
+</section>
+<section id="what-changed-between-versions">
+<h2>What changed between versions<a class="headerlink" href="#what-changed-between-versions" title="Link to this heading">¶</a></h2>
+<p>The time lags of the same data can change with the version of Stingray:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 85.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Version</p></th>
+<th class="head"><p>Calculation of the lags</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>up to 1.0</p></td>
+<td><p>Average of the time lags measured at each frequency. All frequencies counted the same, also
+those with only noise. The sign was the opposite of today’s.</p></td>
+</tr>
+<tr class="row-odd"><td><p>1.1 to 2.3</p></td>
+<td><p>Phase of the averaged cross spectrum, divided by a mean frequency weighted with the absolute
+value of the cross spectrum, <span class="math notranslate nohighlight">\(|C(\nu)|\)</span>. The noise of the photons in common with the
+reference band was not subtracted, so the lags were too small when the reference band
+contained the energy band (as it does by default).</p></td>
+</tr>
+<tr class="row-even"><td><p>2.4 and 2.5</p></td>
+<td><p>The noise of the photons in common is subtracted.</p></td>
+</tr>
+<tr class="row-odd"><td><p>3.0</p></td>
+<td><p>The mean frequency uses the weights described above. The absolute value used before is always
+positive, so the noise did not cancel out, and moved the mean frequency towards the center of
+the interval. This biased the time lags (<em>not</em> the phase lags) of faint sources. The noise is
+now measured only from the data in the segments, and the error bars always describe the
+scatter between energy bands.</p></td>
+</tr>
+</tbody>
+</table>
+<p>In the example above, the time lags between 3 and 30 Hz are 1 to 21% longer in version 3.0 than
+in version 2.5. The change is largest above 7 keV, where there are few photons. Between 0.1 and
+1 Hz, where the signal is much stronger than the noise, it is at most 0.2%.</p>
+<p>The mean frequency is only stored since version 3.0. With former versions, the phase lags cannot be
+obtained exactly from a <code class="docutils literal notranslate"><span class="pre">LagSpectrum</span></code>; multiplying the time lags by the center of the interval
+gives wrong values.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Time lags as a function of energy</a><ul>
+<li><a class="reference internal" href="#how-the-lags-are-calculated">How the lags are calculated</a></li>
+<li><a class="reference internal" href="#why-the-lags-can-differ-from-published-ones">Why the lags can differ from published ones</a></li>
+<li><a class="reference internal" href="#what-changed-between-versions">What changed between versions</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/lag_energy.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

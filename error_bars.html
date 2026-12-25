@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Poisson noise, Gaussian noise and error bars &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=8e589072"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Coherence and its uncertainty" href="coherence.html" />
+    <link rel="prev" title="Fourier Amplitude Difference correction in Stingray" href="notebooks/Deadtime/FAD%20correction%20in%20Stingray.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="coherence.html" title="Coherence and its uncertainty">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Deadtime/FAD%20correction%20in%20Stingray.html" title="Fourier Amplitude Difference correction in Stingray">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      
+      <li>Poisson noise, Gaussian noise and error bars</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="poisson-noise-gaussian-noise-and-error-bars">
+<h1>Poisson noise, Gaussian noise and error bars<a class="headerlink" href="#poisson-noise-gaussian-noise-and-error-bars" title="Link to this heading">¶</a></h1>
+<p>Every measured light curve contains noise: even if the source is perfectly constant, the
+points scatter around the mean. To study the variability of the source, Stingray needs to
+know how much of the scatter is noise. There are two common cases:</p>
+<ul class="simple">
+<li><p><strong>Poisson noise.</strong> The detector counts photons. If we expect <span class="math notranslate nohighlight">\(N\)</span> photons in a time
+bin, the measured number has a variance (the square of the typical scatter) of <span class="math notranslate nohighlight">\(N\)</span>.
+The counts alone are enough to know the noise.</p></li>
+<li><p><strong>Gaussian noise.</strong> The light curve is a flux, a magnitude, a background-subtracted count
+rate… The variance is not equal to the value of each point anymore, and the only way to
+know the noise is from the error bars.</p></li>
+</ul>
+<p>You choose between the two with the <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> parameter of <a class="reference internal" href="api.html#stingray.Lightcurve" title="stingray.Lightcurve"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lightcurve</span></code></a>.</p>
+<section id="which-err-dist-should-i-use">
+<h2>Which <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> should I use?<a class="headerlink" href="#which-err-dist-should-i-use" title="Link to this heading">¶</a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">err_dist</span></code></p></th>
+<th class="head"><p>Error bars</p></th>
+<th class="head"><p>Noise used by Stingray</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;poisson&quot;</span></code></p></td>
+<td><p>Yes or no</p></td>
+<td><p>Calculated from the counts. The error bars are ignored</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;gauss&quot;</span></code></p></td>
+<td><p>Yes</p></td>
+<td><p>Calculated from the error bars</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;gauss&quot;</span></code></p></td>
+<td><p>No</p></td>
+<td><p>Zero, with a warning</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code></p></td>
+<td><p>Yes</p></td>
+<td><p>Calculated from the error bars</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code></p></td>
+<td><p>No</p></td>
+<td><p>Poisson noise, with a warning (see below for exceptions)</p></td>
+</tr>
+</tbody>
+</table>
+<p>If you do not specify <code class="docutils literal notranslate"><span class="pre">err_dist</span></code>, it is <code class="docutils literal notranslate"><span class="pre">&quot;poisson&quot;</span></code> when the light curve contains
+counts (the default), and <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> when it contains count rates (<code class="docutils literal notranslate"><span class="pre">input_counts=False</span></code>).</p>
+<p><a class="reference internal" href="api.html#stingray.Lightcurve.read" title="stingray.Lightcurve.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Lightcurve.read</span></code></a> uses the <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> saved in the file,
+if there is one. Files written by Stingray usually have it, plain text files do not. In this
+case, the light curve will be <code class="docutils literal notranslate"><span class="pre">&quot;gauss&quot;</span></code> if the file contains error bars. If they are photon
+counts, use <code class="docutils literal notranslate"><span class="pre">Lightcurve.read(filename,</span> <span class="pre">fmt=&quot;ascii.csv&quot;,</span> <span class="pre">err_dist=&quot;poisson&quot;)</span></code>. Light curves
+in the HEASARC format (<code class="docutils literal notranslate"><span class="pre">fmt=&quot;hea&quot;</span></code>) with no error bars are read as <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>, with a warning.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">&quot;poisson&quot;</span></code> only if <code class="docutils literal notranslate"><span class="pre">counts</span></code> contains the number of photons <em>detected</em> in each
+bin, with no scaling and no background subtraction. If you multiply the photon counts by
+100, their variance becomes 10000 times larger, not 100 times, and the calculated noise
+will be wrong.</p>
+</div>
+<p>With Gaussian noise, the light curve can be in any unit. Here is a source with a flux of 5,
+that oscillates by 10% every 10 seconds, measured with error bars of 0.5:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lightcurve</span><span class="p">,</span> <span class="n">AveragedPowerspectrum</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">time</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mi">4096</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">flux</span> <span class="o">=</span> <span class="mi">5</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="mf">0.1</span> <span class="o">*</span> <span class="n">time</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">err</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">size</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">flux</span><span class="p">,</span> <span class="n">err</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="n">err</span><span class="p">,</span> <span class="n">err_dist</span><span class="o">=</span><span class="s2">"gauss"</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pds</span> <span class="o">=</span> <span class="n">AveragedPowerspectrum</span><span class="p">(</span><span class="n">lc</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s2">"leahy"</span><span class="p">,</span> <span class="n">silent</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>In the Leahy normalization, noise has an average power of 2, for photon counts and for
+Gaussian data alike. We can verify it at high frequencies, far from the oscillation:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">pds</span><span class="o">.</span><span class="n">power</span><span class="p">[</span><span class="n">pds</span><span class="o">.</span><span class="n">freq</span> <span class="o">&gt;</span> <span class="mf">0.2</span><span class="p">]),</span> <span class="mi">2</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The fractional rms of the oscillation, after the noise is subtracted, is the one we expect
+from a sinusoid with an amplitude of 10%, <span class="math notranslate nohighlight">\(0.1 / \sqrt{2} \approx 0.07\)</span>:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">rms</span><span class="p">,</span> <span class="n">rms_err</span> <span class="o">=</span> <span class="n">pds</span><span class="o">.</span><span class="n">compute_rms</span><span class="p">(</span><span class="mf">0.08</span><span class="p">,</span> <span class="mf">0.12</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">rms</span> <span class="o">-</span> <span class="mf">0.1</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span> <span class="o">&lt;</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">rms_err</span>
+</pre></div>
+</div>
+</section>
+<section id="how-the-noise-is-calculated">
+<h2>How the noise is calculated<a class="headerlink" href="#how-the-noise-is-calculated" title="Link to this heading">¶</a></h2>
+<p>In a spectrum with no normalization, the average power of the noise is</p>
+<ul class="simple">
+<li><p>the number of photons <span class="math notranslate nohighlight">\(N_{\mathrm{ph}}\)</span>, for Poisson noise;</p></li>
+<li><p><span class="math notranslate nohighlight">\(N_{\mathrm{bin}} \langle\sigma^2\rangle\)</span>, for Gaussian noise, where <span class="math notranslate nohighlight">\(N_{\mathrm{bin}}\)</span>
+is the number of bins and <span class="math notranslate nohighlight">\(\langle\sigma^2\rangle\)</span> is the mean of the squared error
+bars.</p></li>
+</ul>
+<p>For photon counts with error bars <span class="math notranslate nohighlight">\(\sigma=\sqrt{N}\)</span> the two are the same. This noise
+level is used for the Leahy normalization, and to calculate the fractional rms, the
+coherence, the errors on time lags, the upper limits on pulsations and the power colors.
+Power and cross spectra, Lomb-Scargle spectra, <code class="xref py py-class docutils literal notranslate"><span class="pre">Multitaper</span></code>,
+<a class="reference internal" href="api.html#stingray.CrossCorrelation" title="stingray.CrossCorrelation"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossCorrelation</span></code></a> and the spectra in <code class="docutils literal notranslate"><span class="pre">stingray.varenergyspectrum</span></code>
+all follow these rules. In a cross spectrum, one light curve can be Poisson and the other
+Gaussian.</p>
+<p>The result is only as good as the error bars. If they are overestimated by 10%, the noise
+level will be overestimated by about 20%. It is a good habit to plot the spectrum in the
+Leahy normalization: if at high frequency, where the source does not vary, the power is
+not 2, the error bars are probably wrong. The formula also assumes that the noise in each
+bin is independent of the others: this is not true, for example, in a smoothed light curve.</p>
+</section>
+<section id="adding-and-subtracting-light-curves">
+<h2>Adding and subtracting light curves<a class="headerlink" href="#adding-and-subtracting-light-curves" title="Link to this heading">¶</a></h2>
+<p>The sum of two Poisson light curves is still Poisson. The <em>difference</em> is not: subtracting
+the background reduces the counts, but the noise of the background adds up to that of the
+source. Stingray does this for you: if you subtract two light curves, the result has
+<code class="docutils literal notranslate"><span class="pre">err_dist=&quot;gauss&quot;</span></code> and the right error bars.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">total</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">rng</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">90</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">background</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">rng</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">40</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">source</span> <span class="o">=</span> <span class="n">total</span> <span class="o">-</span> <span class="n">background</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">source</span><span class="o">.</span><span class="n">err_dist</span>
+<span class="go">'gauss'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">pds</span> <span class="o">=</span> <span class="n">AveragedPowerspectrum</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">128</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s2">"leahy"</span><span class="p">,</span> <span class="n">silent</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">pds</span><span class="o">.</span><span class="n">power</span><span class="p">),</span> <span class="mi">2</span><span class="p">,</span> <span class="n">rtol</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>If you subtract the arrays yourself, and create a Poisson light curve with the result, the
+noise level is wrong, in this case 5.2 instead of 2.</p>
+</section>
+<section id="what-if-there-is-no-noise">
+<h2>What if there is no noise?<a class="headerlink" href="#what-if-there-is-no-noise" title="Link to this heading">¶</a></h2>
+<p>Simulated light curves can have no noise at all. In this case, say it explicitly, by setting
+all error bars to zero. This is what <a class="reference internal" href="api.html#stingray.simulator.simulator.Simulator" title="stingray.simulator.simulator.Simulator"><code class="xref py py-class docutils literal notranslate"><span class="pre">Simulator</span></code></a> does if
+<code class="docutils literal notranslate"><span class="pre">poisson=False</span></code>. The Leahy normalization is not defined for these light curves, because it
+compares the power with the noise. Use <code class="docutils literal notranslate"><span class="pre">&quot;frac&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;abs&quot;</span></code> instead.</p>
+</section>
+<section id="methods-that-treat-noise-in-a-different-way">
+<h2>Methods that treat noise in a different way<a class="headerlink" href="#methods-that-treat-noise-in-a-different-way" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="api.html#stingray.Lightcurve.bexvar" title="stingray.Lightcurve.bexvar"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Lightcurve.bexvar</span></code></a> (Bayesian excess variance) only
+works with photon counts. It ignores the error bars, and gives a warning if <code class="docutils literal notranslate"><span class="pre">err_dist</span></code>
+is not <code class="docutils literal notranslate"><span class="pre">&quot;poisson&quot;</span></code>.</p></li>
+<li><p>The option <code class="docutils literal notranslate"><span class="pre">poisson_subtract=True</span></code> of the bispectrum classes is only valid for photon
+counts, and gives a warning otherwise. Gaussian noise does not change the average
+bispectrum, so there is nothing to subtract.</p></li>
+<li><p><a class="reference internal" href="api.html#stingray.utils.excess_variance" title="stingray.utils.excess_variance"><code class="xref py py-func docutils literal notranslate"><span class="pre">excess_variance()</span></code></a> and <a class="reference internal" href="api.html#stingray.CrossCorrelation" title="stingray.CrossCorrelation"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossCorrelation</span></code></a> with
+<code class="docutils literal notranslate"><span class="pre">norm=&quot;variance&quot;</span></code> do <em>not</em> assume Poisson noise if <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> and there
+are no error bars. They do not subtract any noise, and give a warning.</p></li>
+</ul>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Poisson noise, Gaussian noise and error bars</a><ul>
+<li><a class="reference internal" href="#which-err-dist-should-i-use">Which <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> should I use?</a></li>
+<li><a class="reference internal" href="#how-the-noise-is-calculated">How the noise is calculated</a></li>
+<li><a class="reference internal" href="#adding-and-subtracting-light-curves">Adding and subtracting light curves</a></li>
+<li><a class="reference internal" href="#what-if-there-is-no-noise">What if there is no noise?</a></li>
+<li><a class="reference internal" href="#methods-that-treat-noise-in-a-different-way">Methods that treat noise in a different way</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/error_bars.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

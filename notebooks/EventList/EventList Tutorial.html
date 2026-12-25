@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Contents &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/nbsphinx-code-cells.css?v=2aa19091" />
+    <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=8e589072"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Creating a light curve" href="../Lightcurve/Lightcurve%20tutorial.html" />
+    <link rel="prev" title="Core Stingray Functionality" href="../../core.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="../Lightcurve/Lightcurve%20tutorial.html" title="Creating a light curve">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="../../core.html" title="Core Stingray Functionality">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="../../index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      <li><a href="../../core.html" accesskey="U">Core Stingray Functionality</a> &#187;</li>
+      
+      <li>Contents</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="Contents">
+<h1>Contents<a class="headerlink" href="#Contents" title="Link to this heading">¶</a></h1>
+<p>This notebook covers the basics of creating an event list object and carrying out various operations such as simulating time and energies, joining, storing and retrieving event lists.</p>
+</section>
+<section id="Setup">
+<h1>Setup<a class="headerlink" href="#Setup" title="Link to this heading">¶</a></h1>
+<p>Import some useful libraries.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">pyplot</span> <span class="k">as</span> <span class="n">plt</span>
+<span class="o">%</span><span class="k">matplotlib</span> inline
+</pre></div>
+</div>
+</div>
+<p>Import some relevant stingray classes.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventList</span><span class="p">,</span> <span class="n">Lightcurve</span>
+</pre></div>
+</div>
+</div>
+<section id="Creating-EventList-from-Photon-Arrival-Times">
+<h2>Creating EventList from Photon Arrival Times<a class="headerlink" href="#Creating-EventList-from-Photon-Arrival-Times" title="Link to this heading">¶</a></h2>
+<p>Given photon arrival times, an eventlist object can be created. Times are assumed to be seconds from a reference MJD, that can optionally be specified with the <code class="docutils literal notranslate"><span class="pre">mjdref</span></code> keyword and attribute.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">times</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.1</span><span class="p">,</span> <span class="mf">2.2</span><span class="p">,</span> <span class="mf">3.7</span><span class="p">]</span>
+<span class="n">mjdref</span><span class="o">=</span><span class="mf">58000.</span>
+</pre></div>
+</div>
+</div>
+<p>Create event list object by passing arrival times as argument.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">mjdref</span><span class="o">=</span><span class="n">mjdref</span><span class="p">)</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([0.5, 1.1, 2.2, 3.7])
+</pre></div></div>
+</div>
+<p>One can add all sorts of data to the <code class="docutils literal notranslate"><span class="pre">EventList</span></code> object, it is very flexible. In general, we suggest to stick with easily interpretable attributes, like <code class="docutils literal notranslate"><span class="pre">energy</span></code> or <code class="docutils literal notranslate"><span class="pre">pi</span></code>.</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ev.energy = [0., 3., 4., 20.]
+</pre></div>
+</div>
+<p>is the same as</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">energy</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">3.</span><span class="p">,</span> <span class="mf">4.</span><span class="p">,</span> <span class="mf">20.</span><span class="p">]</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">energy</span><span class="o">=</span><span class="n">energy</span><span class="p">,</span> <span class="n">mjdref</span><span class="o">=</span><span class="n">mjdref</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>It is always recommended to specify the good time intervals (GTIs) of the event list, as the time intervals where the instrument was fully operational. If not specified, GTIs are defined automatically as the first and the last event time.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">gti</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">]]</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">gti</span><span class="o">=</span><span class="n">gti</span><span class="p">,</span> <span class="n">energy</span><span class="o">=</span><span class="n">energy</span><span class="p">,</span> <span class="n">mjdref</span><span class="o">=</span><span class="n">mjdref</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</section>
+</section>
+<section id="Roundtrip-to-Astropy-compatible-formats">
+<h1>Roundtrip to Astropy-compatible formats<a class="headerlink" href="#Roundtrip-to-Astropy-compatible-formats" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">EventList</span></code> has the following methods that allow an easy roundtrip to Astropy objects: <code class="docutils literal notranslate"><span class="pre">to_astropy_table</span></code>, <code class="docutils literal notranslate"><span class="pre">to_astropy_timeseries</span></code>, <code class="docutils literal notranslate"><span class="pre">from_astropy_table</span></code>, <code class="docutils literal notranslate"><span class="pre">from_astropy_timeseries</span></code></p>
+<p>This allows a better interoperability with the Astropy ecosystem.</p>
+<p>In this roundtrip, a <code class="docutils literal notranslate"><span class="pre">Table</span></code> or <code class="docutils literal notranslate"><span class="pre">Timeseries</span></code> object is created, having as columns <code class="docutils literal notranslate"><span class="pre">time</span></code> and all other attributes of the same size (e.g. <code class="docutils literal notranslate"><span class="pre">pi</span></code>, <code class="docutils literal notranslate"><span class="pre">energy</span></code>), and the rest of the attributes (e.g. <code class="docutils literal notranslate"><span class="pre">gti</span></code>, <code class="docutils literal notranslate"><span class="pre">mjdref</span></code>) in the table’s metadata.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">to_astropy_table</span><span class="p">()</span>
+<span class="n">table</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div><i>Table length=4</i>
+<table id="table4749107728" class="table-striped table-bordered table-condensed">
+<thead><tr><th>energy</th><th>time</th></tr></thead>
+<thead><tr><th>float64</th><th>float64</th></tr></thead>
+<tr><td>0.0</td><td>0.5</td></tr>
+<tr><td>3.0</td><td>1.1</td></tr>
+<tr><td>4.0</td><td>2.2</td></tr>
+<tr><td>20.0</td><td>3.7</td></tr>
+</table></div></div>
+</div>
+<p>When converting to <code class="docutils literal notranslate"><span class="pre">Timeseries</span></code>, times are transformed into <code class="docutils literal notranslate"><span class="pre">astropy.time.TimeDelta</span></code> objects.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">timeseries</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">to_astropy_timeseries</span><span class="p">()</span>
+<span class="n">timeseries</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="output_area rendered_html docutils container">
+<div><i>TimeSeries length=4</i>
+<table id="table4755559760" class="table-striped table-bordered table-condensed">
+<thead><tr><th>time</th><th>energy</th></tr></thead>
+<thead><tr><th>TimeDelta</th><th>float64</th></tr></thead>
+<tr><td>5.787037037037037e-06</td><td>0.0</td></tr>
+<tr><td>1.2731481481481482e-05</td><td>3.0</td></tr>
+<tr><td>2.5462962962962965e-05</td><td>4.0</td></tr>
+<tr><td>4.282407407407408e-05</td><td>20.0</td></tr>
+</table></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table</span><span class="o">.</span><span class="n">meta</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+{&#39;dt&#39;: 0,
+ &#39;high_precision&#39;: False,
+ &#39;mjdref&#39;: 58000.0,
+ &#39;notes&#39;: &#39;&#39;,
+ &#39;gti&#39;: array([[0, 4]])}
+</pre></div></div>
+</div>
+<p>Of course, these objects can be converted back to event lists. The user should be careful in defining the proper column names and metadata so that the final object is a valid <code class="docutils literal notranslate"><span class="pre">EventList</span></code></p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[10]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table_ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">from_astropy_table</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+<span class="n">table_ts</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">from_astropy_timeseries</span><span class="p">(</span><span class="n">timeseries</span><span class="p">)</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">table_ev</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">table_ts</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([0.5, 1.1, 2.2, 3.7]), array([0.5, 1.1, 2.2, 3.7]))
+</pre></div></div>
+</div>
+<section id="Loading-and-writing-EventList-objects">
+<h2>Loading and writing EventList objects<a class="headerlink" href="#Loading-and-writing-EventList-objects" title="Link to this heading">¶</a></h2>
+<p>We made it possible to save and load data in a number of different formats.</p>
+<p>The general syntax is</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ev = EventList.read(filename, format)
+
+ev.write(filename, format)
+</pre></div>
+</div>
+<p>There are three main blocks of formats that might be useful:</p>
+<ol class="arabic simple">
+<li><p>(read-only) HEASoft-compatible formats -&gt; read event data from HEASOFT-supported missions</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pickle</span></code>: reading and saving EventLists from/to Python pickle objects</p></li>
+<li><p>Any format compatible with <code class="docutils literal notranslate"><span class="pre">astropy.table.Table</span></code> objects.</p></li>
+</ol>
+</section>
+</section>
+<section id="Loading-an-EventList-from-an-X-ray-observation-in-HEASoft-compatible-format">
+<h1>Loading an EventList from an X-ray observation in HEASoft-compatible format<a class="headerlink" href="#Loading-an-EventList-from-an-X-ray-observation-in-HEASoft-compatible-format" title="Link to this heading">¶</a></h1>
+<p>Loading event data from HEASoft-supported missions in FITS format is easy. It’s sufficient to use the <code class="docutils literal notranslate"><span class="pre">read</span></code> method with <code class="docutils literal notranslate"><span class="pre">hea</span></code> or, equivalently, <code class="docutils literal notranslate"><span class="pre">ogip</span></code>, as format.</p>
+<p>Beware: please use <code class="docutils literal notranslate"><span class="pre">hea</span></code> or <code class="docutils literal notranslate"><span class="pre">ogip</span></code>, not <code class="docutils literal notranslate"><span class="pre">fits</span></code>! It would make the roundrip to Astropy tables more complicated, as Astropy supports a generic FITS writer which is not necessarily compatible with HEASoft.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[12]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s1">'events.fits'</span><span class="p">,</span> <span class="s1">'ogip'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>Times are saved to the <code class="docutils literal notranslate"><span class="pre">time</span></code> attribute, GTIs to the <code class="docutils literal notranslate"><span class="pre">gti</span></code> attribute, MJDREF to the <code class="docutils literal notranslate"><span class="pre">mjdref</span></code> attribute, etc.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[13]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[13]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([80000617.17802332, 80000353.19656566, 80000056.48970987,
+       80000067.3417053 , 80000637.37147714, 80000777.77507702,
+       80000158.56582601, 80000630.6828581 , 80000562.67902566,
+       80000816.81600319], dtype=float64)
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">mjdref</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+np.longdouble(&#39;55197.00076601852&#39;)
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([[80000000., 80001025.]], dtype=float64)
+</pre></div></div>
+</div>
+</section>
+<section id="Roundtrip-to-pickle-objects">
+<h1>Roundtrip to pickle objects<a class="headerlink" href="#Roundtrip-to-pickle-objects" title="Link to this heading">¶</a></h1>
+<p>It is possible to save and load eventlist objects using <code class="docutils literal notranslate"><span class="pre">pickle</span></code>.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"events.p"</span><span class="p">,</span> <span class="s2">"pickle"</span><span class="p">)</span>
+<span class="n">ev2</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"events.p"</span><span class="p">,</span> <span class="s2">"pickle"</span><span class="p">)</span>
+
+<span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">ev2</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ev</span><span class="o">.</span><span class="n">time</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">ev2</span><span class="o">.</span><span class="n">gti</span><span class="p">,</span> <span class="n">ev</span><span class="o">.</span><span class="n">gti</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+stingray/events.py:638: UserWarning: Loading a pickle file can run arbitrary code. Only read pickle files that you produced yourself with Stingray.
+  return super().read(filename=filename, fmt=fmt, **kwargs)
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(True, True)
+</pre></div></div>
+</div>
+</section>
+<section id="id1">
+<h1>Roundtrip to Astropy-compatible formats<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h1>
+<p>If the <code class="docutils literal notranslate"><span class="pre">read</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> methods receive a format which is not <code class="docutils literal notranslate"><span class="pre">hea</span></code>, <code class="docutils literal notranslate"><span class="pre">ogip</span></code>, or <code class="docutils literal notranslate"><span class="pre">pickle</span></code>, the event list is transformed into an <code class="docutils literal notranslate"><span class="pre">Astropy</span></code> <code class="docutils literal notranslate"><span class="pre">Table</span></code> object with the methods described above, and the readers and writers from the <code class="docutils literal notranslate"><span class="pre">Table</span></code> class are used instead. This allows to extend the save/load operations to a large number of formats, including <code class="docutils literal notranslate"><span class="pre">hdf5</span></code> and enhanced CSV (<code class="docutils literal notranslate"><span class="pre">ascii.ecsv</span></code>).</p>
+<p>Note that columns coming from the <code class="docutils literal notranslate"><span class="pre">EVENTS</span></code> (or equivalent) fits extension, those having the same length as <code class="docutils literal notranslate"><span class="pre">time</span></code>, when converting to <code class="docutils literal notranslate"><span class="pre">astropy</span></code> tables they become columns of the table. All the others, including <code class="docutils literal notranslate"><span class="pre">gti</span></code>, are treated as metadata.</p>
+<p>Care should be used in selecting formats that preserve metadata. For example, simple CSV format loses all metadata, including MJDREF, GTIs etc.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[17]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"events.hdf5"</span><span class="p">,</span> <span class="s2">"hdf5"</span><span class="p">)</span>
+<span class="n">ev3</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"events.hdf5"</span><span class="p">,</span> <span class="s2">"hdf5"</span><span class="p">)</span>
+<span class="n">ev3</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[17]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([80000617.17802332, 80000353.19656566, 80000056.48970987,
+       80000067.3417053 , 80000637.37147714, 80000777.77507702,
+       80000158.56582601, 80000630.6828581 , 80000562.67902566,
+       80000816.81600319])
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Try the round trip again to verify that everything works</span>
+
+<span class="n">ev</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"events.ecsv"</span><span class="p">,</span> <span class="s2">"ascii.ecsv"</span><span class="p">)</span>
+<span class="n">ev4</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"events.ecsv"</span><span class="p">,</span> <span class="s2">"ascii.ecsv"</span><span class="p">)</span>
+<span class="o">!</span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">25</span><span class="w"> </span>events.ecsv
+<span class="n">ev4</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area stderr docutils container">
+<div class="highlight"><pre>
+stingray/io.py:1753: UserWarning: ascii.ecsv output does not serialize the metadata at the moment. Some attributes will be lost.
+  warnings.warn(
+</pre></div></div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: energy, datatype: float64}
+# - {name: pi, datatype: int32}
+# - {name: time, datatype: float64}
+# meta: !!omap
+# - {detector_key: NONE}
+# - {dt: 0.0}
+# - {gtistring: GTI}
+# - {hduname: EVENTS}
+# - {header: &#39;XTENSION= &#39;&#39;BINTABLE&#39;&#39;           / binary table extension                         BITPIX  =                    8 / array
+#     data type                                NAXIS   =                    2 / number of array dimensions                     NAXIS1  =                   12
+#     / length of dimension 1                          NAXIS2  =                 1000 / length of dimension 2                          PCOUNT  =                    0
+#     / number of group parameters                     GCOUNT  =                    1 / number of groups                               TFIELDS
+#     =                    2 / number of table fields                         TTYPE1  = &#39;&#39;TIME    &#39;&#39;                                                            TFORM1  =
+#     &#39;&#39;1D      &#39;&#39;                                                            TTYPE2  = &#39;&#39;PI      &#39;&#39;                                                            TFORM2  =
+#     &#39;&#39;1J      &#39;&#39;                                                            EXTNAME = &#39;&#39;EVENTS  &#39;&#39;           / extension name                                 OBSERVER=
+#     &#39;&#39;Edwige Bubble&#39;&#39;                                                       TELESCOP= &#39;&#39;NuSTAR  &#39;&#39;           / Telescope (mission) name                       INSTRUME=
+#     &#39;&#39;FPMA    &#39;&#39;           / Instrument name                                OBS_ID  = &#39;&#39;00000000001&#39;&#39;        / Observation ID                                 TARG_ID
+#     =                    0 / Target ID                                      OBJECT  = &#39;&#39;Fake X-1&#39;&#39;           / Name of observed object                        RA_OBJ  =                  0.0
+#     / [deg] R.A. Object                              DEC_OBJ =                  0.0 / [deg] Dec Object                               RA_NOM  =                  0.0
+#     / Right Ascension used for barycenter correctionsDEC_NOM =                  0.0 / Declination used for barycenter corrections    RA_PNT  =                  0.0
+#     / [deg] RA pointing                              DEC_PNT =                  0.0 / [deg] Dec pointing                             PA_PNT  =                  0.0
+#     / [deg] Position angle (roll)                    EQUINOX =               2000.0 / Equinox of celestial coord system              RADECSYS=
+</pre></div></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([80000617.17802332, 80000353.19656566, 80000056.48970987,
+       80000067.3417053 , 80000637.37147714, 80000777.77507702,
+       80000158.56582601, 80000630.6828581 , 80000562.67902566,
+       80000816.81600319])
+</pre></div></div>
+</div>
+<section id="Transforming-a-Lightcurve-into-an-EventList.">
+<h2>Transforming a Lightcurve into an EventList.<a class="headerlink" href="#Transforming-a-Lightcurve-into-an-EventList." title="Link to this heading">¶</a></h2>
+<p>Event lists can be obtained from light curves, where the standard followed is as follows: as many events are created as the counts in the lightcurve at the time specified by time bins.</p>
+<p>To demonstrate this, let us define a light curve.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">*</span><span class="mi">5</span><span class="p">)</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">lc</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">lc</span><span class="o">.</span><span class="n">counts</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([0, 1, 2]), array([0., 3., 2.]))
+</pre></div></div>
+</div>
+<p>Now, eventlist can be loaded by calling static <code class="docutils literal notranslate"><span class="pre">from_lc()</span></code> method.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="o">.</span><span class="n">from_lc</span><span class="p">(</span><span class="n">lc</span><span class="p">)</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([1., 1., 1., 2., 2.])
+</pre></div></div>
+</div>
+</section>
+<section id="Simulating-EventList-from-Lightcurve">
+<h2>Simulating EventList from Lightcurve<a class="headerlink" href="#Simulating-EventList-from-Lightcurve" title="Link to this heading">¶</a></h2>
+<p>An arguably better way is having proper random events, reproducing the initial light curve within the errors. Stingray does this by using the inverse CDF method, using the light curve as a binned probability distribution. Please note that in this case we will have to create the EventList object before (in technical terms, <code class="docutils literal notranslate"><span class="pre">simulate_times</span></code> is not a static method.). See simulation tutorial for more details.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">()</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">simulate_times</span><span class="p">(</span><span class="n">lc</span><span class="p">)</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([0.52294742, 1.11708459, 1.33847194, 1.43532698, 1.70865734,
+       1.78175507, 1.93206655, 2.20660298])
+</pre></div></div>
+</div>
+</section>
+<section id="Creating-a-light-curve-from-an-EventList-object">
+<h2>Creating a light curve from an EventList object<a class="headerlink" href="#Creating-a-light-curve-from-an-EventList-object" title="Link to this heading">¶</a></h2>
+<p>After simulating event list, the original light curve can be recovered. Let’s demonstrate by creating a light curve.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[23]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">dt</span> <span class="o">=</span> <span class="mf">1.</span>
+<span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">50</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">50</span><span class="p">)</span><span class="o">*</span><span class="mi">50000</span><span class="p">)</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1.</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>Simulate an event list.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[24]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">()</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">from_lc</span><span class="p">(</span><span class="n">lc</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([[-0.5, 49.5]])
+</pre></div></div>
+</div>
+<p>Recover original light curve curve using <code class="docutils literal notranslate"><span class="pre">to_lc()</span></code> method. Here, <code class="docutils literal notranslate"><span class="pre">dt</span></code> defines time resolution, <code class="docutils literal notranslate"><span class="pre">tstart</span></code> the starting time, and <code class="docutils literal notranslate"><span class="pre">tseg</span></code> the total time duration.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[26]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">lc_new</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">to_lc</span><span class="p">(</span><span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>Let us verify that this has worked properly, by comparing the input and output light curves</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[27]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">lc</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">lc</span><span class="o">.</span><span class="n">counts</span><span class="p">,</span><span class="s1">'r-'</span><span class="p">,</span> <span class="n">lc_new</span><span class="o">.</span><span class="n">counts</span><span class="p">,</span> <span class="s1">'g-'</span><span class="p">,</span> <span class="n">drawstyle</span><span class="o">=</span><span class="s2">"steps-mid"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s1">'Times'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s1">'Counts'</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_EventList_EventList_Tutorial_54_0.png" src="../../_images/notebooks_EventList_EventList_Tutorial_54_0.png" />
+</div>
+</div>
+<p>… and their difference</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[28]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">lc</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">lc</span><span class="o">.</span><span class="n">counts</span> <span class="o">-</span> <span class="n">lc_new</span><span class="o">.</span><span class="n">counts</span><span class="p">,</span> <span class="s1">'g-'</span><span class="p">,</span> <span class="n">drawstyle</span><span class="o">=</span><span class="s2">"steps-mid"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s1">'Times'</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s1">'Counts'</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_EventList_EventList_Tutorial_56_0.png" src="../../_images/notebooks_EventList_EventList_Tutorial_56_0.png" />
+</div>
+</div>
+<p>As can be seen from the figure above, the recovered light curve is aligned with the original light curve.</p>
+</section>
+<section id="Simulating-Energies">
+<h2>Simulating Energies<a class="headerlink" href="#Simulating-Energies" title="Link to this heading">¶</a></h2>
+<p>In order to simulate photon energies, a spectral distribution needs to be passed. The <code class="docutils literal notranslate"><span class="pre">spectrum</span></code> input is a two-dimensional array, with the energies in keV in the first dimension and the number of counts in the second. The count array will be normalized before the simulation: the raw counts do not matter, but only the ratio of the counts in each bin to the total. Again, the energies are simulated using an inverse CDF method.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[29]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">spectrum</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">],[</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">2040</span><span class="p">,</span> <span class="mi">1000</span><span class="p">,</span> <span class="mi">3000</span><span class="p">,</span> <span class="mi">4020</span><span class="p">,</span> <span class="mi">2070</span><span class="p">]]</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[30]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1000</span><span class="p">,</span> <span class="mi">12</span><span class="p">)))</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">simulate_energies</span><span class="p">(</span><span class="n">spectrum</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[31]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev</span><span class="o">.</span><span class="n">energy</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[31]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([5.98113079, 4.79251803, 5.05466369, 1.97417485, 5.18552551,
+       5.46296562, 4.81861178, 4.07166958, 1.99180418, 4.60527817,
+       4.46519492, 6.19191288])
+</pre></div></div>
+</div>
+</section>
+<section id="Joining-EventLists">
+<h2>Joining EventLists<a class="headerlink" href="#Joining-EventLists" title="Link to this heading">¶</a></h2>
+<p>Two event lists can also be joined together. If the GTI do not overlap, the event times and GTIs are appended. Otherwise, the GTIs are crossed (i.e., only the overlapping parts are saved) and the events merged together.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[32]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev1</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mi">2</span><span class="p">,</span><span class="mi">3</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">]])</span>
+<span class="n">ev2</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">,</span><span class="mi">5</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">3.5</span><span class="p">,</span> <span class="mf">5.5</span><span class="p">]])</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">ev1</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ev2</span><span class="p">)</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ev</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[32]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([1, 2, 3, 4, 5]), array([[0.5, 5.5]]))
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[33]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ev1</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="mi">2</span><span class="p">,</span><span class="mi">3</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">]])</span>
+<span class="n">ev2</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mf">1.2</span><span class="p">,</span> <span class="mf">3.3</span><span class="p">,</span> <span class="mf">5.6</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.6</span><span class="p">,</span> <span class="mf">7.8</span><span class="p">]])</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">ev1</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ev2</span><span class="p">)</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ev</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[33]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([1. , 1.2, 2. , 3. , 3.3, 5.6]), array([[0.6, 3.5]]))
+</pre></div></div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[ ]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span>
+</pre></div>
+</div>
+</div>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Contents</a></li>
+<li><a class="reference internal" href="#Setup">Setup</a><ul>
+<li><a class="reference internal" href="#Creating-EventList-from-Photon-Arrival-Times">Creating EventList from Photon Arrival Times</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Roundtrip-to-Astropy-compatible-formats">Roundtrip to Astropy-compatible formats</a><ul>
+<li><a class="reference internal" href="#Loading-and-writing-EventList-objects">Loading and writing EventList objects</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Loading-an-EventList-from-an-X-ray-observation-in-HEASoft-compatible-format">Loading an EventList from an X-ray observation in HEASoft-compatible format</a></li>
+<li><a class="reference internal" href="#Roundtrip-to-pickle-objects">Roundtrip to pickle objects</a></li>
+<li><a class="reference internal" href="#id1">Roundtrip to Astropy-compatible formats</a><ul>
+<li><a class="reference internal" href="#Transforming-a-Lightcurve-into-an-EventList.">Transforming a Lightcurve into an EventList.</a></li>
+<li><a class="reference internal" href="#Simulating-EventList-from-Lightcurve">Simulating EventList from Lightcurve</a></li>
+<li><a class="reference internal" href="#Creating-a-light-curve-from-an-EventList-object">Creating a light curve from an EventList object</a></li>
+<li><a class="reference internal" href="#Simulating-Energies">Simulating Energies</a></li>
+<li><a class="reference internal" href="#Joining-EventLists">Joining EventLists</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="../../_sources/notebooks/EventList/EventList Tutorial.ipynb.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

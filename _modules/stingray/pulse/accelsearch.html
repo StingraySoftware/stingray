@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>stingray.pulse.accelsearch &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../../_static/documentation_options.js?v=8e589072"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="../../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li>
+	<a href="../../../index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      <li><a href="../../index.html" accesskey="U">Module code</a> &#187;</li>
+      
+       
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <h1>Source code for stingray.pulse.accelsearch</h1><div class="highlight"><pre>
+<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">multiprocessing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Pool</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">scipy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy</span><span class="w"> </span><span class="kn">import</span> <span class="n">special</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">scipy.signal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">astropy.table</span><span class="w"> </span><span class="kn">import</span> <span class="n">Table</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.loggingconfig</span><span class="w"> </span><span class="kn">import</span> <span class="n">setup_logger</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">setup_logger</span><span class="p">()</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span> <span class="k">as</span> <span class="n">show_progress</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">show_progress</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">a</span>
+
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.pulse.overlapandsave.ols</span><span class="w"> </span><span class="kn">import</span> <span class="n">ols</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">njit</span><span class="p">,</span> <span class="n">fft</span><span class="p">,</span> <span class="n">fftfreq</span><span class="p">,</span> <span class="n">fftn</span><span class="p">,</span> <span class="n">ifftn</span><span class="p">,</span> <span class="n">HAS_PYFFTW</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">pds_probability</span><span class="p">,</span> <span class="n">pds_detection_level</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..gti</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_gti_mask</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"accelsearch"</span><span class="p">,</span>
+    <span class="s2">"interbin_fft"</span><span class="p">,</span>
+    <span class="s2">"create_responses"</span><span class="p">,</span>
+<span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">convolve_ols</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Convolution using overlap-and-save.</span>
+
+<span class="sd">    The code for the convolution, as implemented by Ahmed Fasih, is under</span>
+<span class="sd">    stingray.pulse.overlapandsave</span>
+
+<span class="sd">    Mimics scipy.signal.fftconvolve with mode='save'.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from scipy.signal import fftconvolve</span>
+<span class="sd">    &gt;&gt;&gt; nx, nh = 21, 7</span>
+<span class="sd">    &gt;&gt;&gt; x = (np.random.randint(-30, 30, size=(nx, nx)) + 1j *</span>
+<span class="sd">    ...      np.random.randint(-30, 30, size=(nx, nx)))</span>
+<span class="sd">    &gt;&gt;&gt; h = (np.random.randint(-20, 20, size=(nh, nh)) + 1j *</span>
+<span class="sd">    ...      np.random.randint(-20, 20, size=(nh, nh)))</span>
+<span class="sd">    &gt;&gt;&gt; ref = fftconvolve(x, h, mode='same')</span>
+<span class="sd">    &gt;&gt;&gt; y = convolve(x, h) # +doctest:ellipsis</span>
+<span class="sd">    ...</span>
+<span class="sd">    &gt;&gt;&gt; assert np.allclose(ref, y)</span>
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">lib</span><span class="o">.</span><span class="n">format</span><span class="o">.</span><span class="n">open_memmap</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">ols</span><span class="p">(</span>
+        <span class="n">a</span><span class="p">,</span>
+        <span class="n">b</span><span class="p">,</span>
+        <span class="n">size</span><span class="o">=</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">x</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="nb">pow</span><span class="p">(</span><span class="mi">100000</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">b</span><span class="o">.</span><span class="n">shape</span><span class="p">))))</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">b</span><span class="o">.</span><span class="n">shape</span><span class="p">],</span>
+        <span class="n">rfftn</span><span class="o">=</span><span class="n">fftn</span><span class="p">,</span>
+        <span class="n">irfftn</span><span class="o">=</span><span class="n">ifftn</span><span class="p">,</span>
+        <span class="n">out</span><span class="o">=</span><span class="n">memout</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">convolve</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"ols"</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">version</span><span class="o">.</span><span class="n">version</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="p">[</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"15"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">]:</span>
+        <span class="n">mode</span> <span class="o">=</span> <span class="s2">"scipy"</span>
+
+    <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s2">"ols"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">convolve_ols</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="n">memout</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">scipy</span><span class="o">.</span><span class="n">signal</span><span class="o">.</span><span class="n">fftconvolve</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"same"</span><span class="p">)</span>
+
+
+<span class="nd">@njit</span><span class="p">()</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">pds_from_fft</span><span class="p">(</span><span class="n">spectr</span><span class="p">,</span> <span class="n">nph</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">spectr</span> <span class="o">*</span> <span class="n">spectr</span><span class="o">.</span><span class="n">conj</span><span class="p">())</span><span class="o">.</span><span class="n">real</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">nph</span>
+
+
+<div class="viewcode-block" id="create_responses">
+<a class="viewcode-back" href="../../../api.html#stingray.pulse.accelsearch.create_responses">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_responses</span><span class="p">(</span><span class="n">range_z</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""Create the responses of the Fourier transform to different accelerations.</span>
+
+<span class="sd">    A pulsar whose frequency drifts at a constant rate (a constant</span>
+<span class="sd">    acceleration) spreads its power over neighbouring Fourier bins. Each</span>
+<span class="sd">    response describes that spread for one acceleration. This is the</span>
+<span class="sd">    implementation of Eq. 39 in Ransom, Eikenberry &amp; Middleditch 2002. See</span>
+<span class="sd">    that paper for details.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    range_z : array of floats</span>
+<span class="sd">        Accelerations to use, in Fourier bins drifted over the observation,</span>
+<span class="sd">        :math:`z = \dot{f} T^2`, where :math:`T` is the length of the</span>
+<span class="sd">        observation.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    responses : list</span>
+<span class="sd">        One entry per value of ``range_z``. Each entry is a complex array with</span>
+<span class="sd">        the response, or the integer ``0`` when the acceleration is very close</span>
+<span class="sd">        to zero (``|z| &lt; 0.01``), meaning that no convolution is needed. Check</span>
+<span class="sd">        for this case with ``np.size(response) == 1``.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; responses = create_responses([0, 2.5])</span>
+<span class="sd">    &gt;&gt;&gt; np.size(responses[0])</span>
+<span class="sd">    1</span>
+<span class="sd">    &gt;&gt;&gt; np.size(responses[1]) &gt; 1</span>
+<span class="sd">    True</span>
+<span class="sd">    """</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Creating responses"</span><span class="p">)</span>
+    <span class="n">responses</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">show_progress</span><span class="p">(</span><span class="n">range_z</span><span class="p">)):</span>
+        <span class="c1"># fdot = z / T**2</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">z</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.01</span><span class="p">:</span>
+            <span class="n">responses</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="k">continue</span>
+
+        <span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">z</span><span class="p">)),</span> <span class="mi">40</span><span class="p">])</span>
+        <span class="n">sign</span> <span class="o">=</span> <span class="n">z</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
+        <span class="n">absz</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
+        <span class="n">factor</span> <span class="o">=</span> <span class="n">sign</span> <span class="o">*</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">absz</span><span class="p">)</span>
+
+        <span class="n">q_ks</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="o">-</span><span class="n">m</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">m</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+
+        <span class="n">exponentials</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">q_ks</span><span class="o">**</span><span class="mi">2</span> <span class="o">/</span> <span class="n">z</span><span class="p">)</span>
+
+        <span class="n">Yks</span> <span class="o">=</span> <span class="n">sign</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">absz</span><span class="p">)</span> <span class="o">*</span> <span class="n">q_ks</span>
+        <span class="n">Zks</span> <span class="o">=</span> <span class="n">sign</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">absz</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">q_ks</span> <span class="o">+</span> <span class="n">z</span><span class="p">)</span>
+        <span class="c1"># print(Yks, Zks)</span>
+        <span class="p">[</span><span class="n">SZs</span><span class="p">,</span> <span class="n">CZs</span><span class="p">]</span> <span class="o">=</span> <span class="n">special</span><span class="o">.</span><span class="n">fresnel</span><span class="p">(</span><span class="n">Zks</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">))</span>
+        <span class="p">[</span><span class="n">SYs</span><span class="p">,</span> <span class="n">CYs</span><span class="p">]</span> <span class="o">=</span> <span class="n">special</span><span class="o">.</span><span class="n">fresnel</span><span class="p">(</span><span class="n">Yks</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">))</span>
+        <span class="n">weights</span> <span class="o">=</span> <span class="n">SZs</span> <span class="o">-</span> <span class="n">SYs</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="p">(</span><span class="n">CYs</span> <span class="o">-</span> <span class="n">CZs</span><span class="p">)</span>
+        <span class="n">responses</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">weights</span> <span class="o">*</span> <span class="n">exponentials</span> <span class="o">*</span> <span class="n">factor</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">responses</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_create_responses</span><span class="p">(</span><span class="n">range_z</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Old private name of :func:`create_responses`, kept for a while.</span>
+
+<span class="sd">    Emits a DeprecationWarning. Use :func:`create_responses` instead.</span>
+<span class="sd">    """</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+        <span class="s2">"_create_responses is deprecated; use create_responses instead."</span><span class="p">,</span>
+        <span class="ne">DeprecationWarning</span><span class="p">,</span>
+        <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">create_responses</span><span class="p">(</span><span class="n">range_z</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_convolve_with_response</span><span class="p">(</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">detlev</span><span class="p">,</span> <span class="n">freq_intv_to_search</span><span class="p">,</span> <span class="n">response_and_j</span><span class="p">,</span> <span class="n">interbin</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="kc">None</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Accelerate the Fourier transform and find pulsations.</span>
+
+<span class="sd">    This function convolves the initial Fourier transform with the response</span>
+<span class="sd">    corresponding to a constant acceleration, and searches for signals</span>
+<span class="sd">    corresponding to candidate pulsations.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    A : complex array</span>
+<span class="sd">        The initial FT, normalized so that || FT ||^2 are Leahy powers.</span>
+<span class="sd">    response_and_j : tuple</span>
+<span class="sd">        Tuple containing the response matrix corresponding to a given</span>
+<span class="sd">        acceleration and its position in the list of responses allocated</span>
+<span class="sd">        at the start of the procedure in ``accelsearch``.</span>
+<span class="sd">    detlev : float</span>
+<span class="sd">        The power level considered good for detection</span>
+<span class="sd">    freq_intv_to_search : bool array</span>
+<span class="sd">        Mask for ``A``, showing all spectral bins that should be searched</span>
+<span class="sd">        for pulsations. Note that we use the full array to calculate the</span>
+<span class="sd">        convolution with the responses, but only these bins to search for</span>
+<span class="sd">        pulsations. Had we filtered the frequencies before the convolution,</span>
+<span class="sd">        we would be sure to introduce boundary effects in the "Good"</span>
+<span class="sd">        frequency interval</span>
+
+<span class="sd">    Other parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    interbin : bool</span>
+<span class="sd">        Calculate interbinning to improve sensitivity to frequencies close</span>
+<span class="sd">        to the edge of PDS bins</span>
+<span class="sd">    nproc : int</span>
+<span class="sd">        Number of processors to be used for parallel computation.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    result : list</span>
+<span class="sd">        List containing tuples of the kind (r, j, power) where</span>
+<span class="sd">        r is the frequency in units of 1/ T, j is the index of the</span>
+<span class="sd">        acceleration response used and power is the spectral power</span>
+<span class="sd">    """</span>
+    <span class="n">response</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="n">response_and_j</span>
+    <span class="n">r_freqs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">A</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">response</span><span class="p">)</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">accel</span> <span class="o">=</span> <span class="n">A</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">accel</span> <span class="o">=</span> <span class="n">convolve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="n">memout</span><span class="p">)</span>
+        <span class="c1"># new_size = accel.size</span>
+        <span class="c1"># diff = new_size - A.size</span>
+        <span class="c1"># Now uses 'same'</span>
+        <span class="c1"># accel = accel[diff // 2: diff // 2 + A.size]</span>
+
+    <span class="n">rf</span> <span class="o">=</span> <span class="n">r_freqs</span><span class="p">[</span><span class="n">freq_intv_to_search</span><span class="p">]</span>
+    <span class="n">accel</span> <span class="o">=</span> <span class="n">accel</span><span class="p">[</span><span class="n">freq_intv_to_search</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">interbin</span><span class="p">:</span>
+        <span class="n">rf</span><span class="p">,</span> <span class="n">accel</span> <span class="o">=</span> <span class="n">interbin_fft</span><span class="p">(</span><span class="n">rf</span><span class="p">,</span> <span class="n">accel</span><span class="p">)</span>
+
+    <span class="n">powers_to_search</span> <span class="o">=</span> <span class="p">(</span><span class="n">accel</span> <span class="o">*</span> <span class="n">accel</span><span class="o">.</span><span class="n">conj</span><span class="p">())</span><span class="o">.</span><span class="n">real</span>
+
+    <span class="n">candidate</span> <span class="o">=</span> <span class="n">powers_to_search</span> <span class="o">&gt;</span> <span class="n">detlev</span>
+    <span class="n">rs</span> <span class="o">=</span> <span class="n">rf</span><span class="p">[</span><span class="n">candidate</span><span class="p">]</span>
+    <span class="n">cand_powers</span> <span class="o">=</span> <span class="n">powers_to_search</span><span class="p">[</span><span class="n">candidate</span><span class="p">]</span>
+    <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">rs</span><span class="p">)):</span>
+        <span class="n">r</span> <span class="o">=</span> <span class="n">rs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+        <span class="n">cand_power</span> <span class="o">=</span> <span class="n">cand_powers</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+        <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">r</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">cand_power</span><span class="p">])</span>
+
+    <span class="k">return</span> <span class="n">results</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_calculate_all_convolutions</span><span class="p">(</span>
+    <span class="n">A</span><span class="p">,</span> <span class="n">responses</span><span class="p">,</span> <span class="n">freq_intv_to_search</span><span class="p">,</span> <span class="n">detlev</span><span class="p">,</span> <span class="n">debug</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">interbin</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">nproc</span><span class="o">=</span><span class="mi">4</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Accelerate the initial Fourier transform and find pulsations.</span>
+
+<span class="sd">    This function convolves the initial Fourier transform with the responses</span>
+<span class="sd">    corresponding to different amounts of constant acceleration, and searches</span>
+<span class="sd">    for signals corresponding to candidate pulsations.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    A : complex array</span>
+<span class="sd">        The initial FT, normalized so that || FT ||^2 are Leahy powers.</span>
+<span class="sd">    responses : list of complex arrays</span>
+<span class="sd">        List of response functions corresponding to different values of</span>
+<span class="sd">        constant acceleration.</span>
+<span class="sd">    freq_intv_to_search : bool array</span>
+<span class="sd">        Mask for ``A``, showing all spectral bins that should be searched</span>
+<span class="sd">        for pulsations. Note that we use the full array to calculate the</span>
+<span class="sd">        convolution with the responses, but only these bins to search for</span>
+<span class="sd">        pulsations. Had we filtered the frequencies before the convolution,</span>
+<span class="sd">        we would be sure to introduce boundary effects in the "Good"</span>
+<span class="sd">        frequency interval</span>
+<span class="sd">    detlev : float</span>
+<span class="sd">        The power level considered good for detection</span>
+
+<span class="sd">    Other parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    debug : bool</span>
+<span class="sd">        Dump debugging information</span>
+<span class="sd">    interbin : bool</span>
+<span class="sd">        Calculate interbinning to improve sensitivity to frequencies close</span>
+<span class="sd">        to the edge of PDS bins</span>
+<span class="sd">    nproc : int</span>
+<span class="sd">        Number of processors to be used for parallel computation.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    candidate_rs: array of float</span>
+<span class="sd">        Frequency of candidates in units of r = 1 / T</span>
+<span class="sd">    candidate_js: array of float</span>
+<span class="sd">        Index of the response used</span>
+<span class="sd">    candidate_powers: array of float</span>
+<span class="sd">        Power of candidates</span>
+<span class="sd">    """</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Convolving FFT with responses..."</span><span class="p">)</span>
+    <span class="n">candidate_powers</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span>
+    <span class="n">candidate_rs</span> <span class="o">=</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+
+    <span class="n">candidate_js</span> <span class="o">=</span> <span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+    <span class="c1"># print(responses)</span>
+    <span class="n">len_responses</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">responses</span><span class="p">)</span>
+    <span class="c1"># if debug:</span>
+    <span class="c1">#     fobj = open('accelsearch_dump.dat', 'w')</span>
+
+    <span class="n">_</span><span class="p">,</span> <span class="n">memmapfname</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mkstemp</span><span class="p">(</span><span class="n">suffix</span><span class="o">=</span><span class="s2">".npy"</span><span class="p">)</span>
+    <span class="n">memout</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">lib</span><span class="o">.</span><span class="n">format</span><span class="o">.</span><span class="n">open_memmap</span><span class="p">(</span><span class="n">memmapfname</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"w+"</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">A</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">A</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
+
+    <span class="n">func</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
+        <span class="n">_convolve_with_response</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">detlev</span><span class="p">,</span> <span class="n">freq_intv_to_search</span><span class="p">,</span> <span class="n">interbin</span><span class="o">=</span><span class="n">interbin</span><span class="p">,</span> <span class="n">memout</span><span class="o">=</span><span class="n">memout</span>
+    <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">nproc</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">show_progress</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">len_responses</span><span class="p">)):</span>
+            <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">func</span><span class="p">((</span><span class="n">responses</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">j</span><span class="p">)))</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">Pool</span><span class="p">(</span><span class="n">processes</span><span class="o">=</span><span class="n">nproc</span><span class="p">)</span> <span class="k">as</span> <span class="n">pool</span><span class="p">:</span>
+            <span class="n">results</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span>
+                <span class="n">show_progress</span><span class="p">(</span>
+                    <span class="n">pool</span><span class="o">.</span><span class="n">imap_unordered</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="p">[(</span><span class="n">responses</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">j</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">len_responses</span><span class="p">)]),</span>
+                    <span class="n">total</span><span class="o">=</span><span class="n">len_responses</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="n">pool</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+    <span class="k">for</span> <span class="n">res</span> <span class="ow">in</span> <span class="n">results</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">subr</span> <span class="ow">in</span> <span class="n">res</span><span class="p">:</span>
+            <span class="n">candidate_powers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">subr</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+            <span class="n">candidate_rs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">subr</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+            <span class="n">candidate_js</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">subr</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+
+    <span class="c1"># if debug:</span>
+    <span class="c1">#     fobj.close()</span>
+    <span class="k">return</span> <span class="n">candidate_rs</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">candidate_js</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">candidate_powers</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">zvalues</span><span class="p">(</span><span class="n">zmax</span><span class="p">,</span> <span class="n">delta_z</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Create a list of z values to be used for the calculation.</span>
+
+<span class="sd">    The function makes sure that the list of z values is symmetric around 0,</span>
+<span class="sd">    that 0 is included, and that the values are spaced by delta_z.</span>
+<span class="sd">    If zmax is not a multiple of delta_z, the last value will be the closest</span>
+<span class="sd">    multiple of delta_z that is greater than zmax.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    zmax : int</span>
+<span class="sd">        Maximum frequency derivative to search (pos and neg), in bins.</span>
+<span class="sd">        It corresponds to ``fdot_max = zmax / T**2``, where ``T`` is the</span>
+<span class="sd">        length of the observation.</span>
+<span class="sd">    delta_z : float</span>
+<span class="sd">        The spacing in ``z`` space (delta_z = 1 -&gt; delta_fdot = 1/T**2)</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    range_z : array of floats</span>
+<span class="sd">        List of z values to be used for the calculation.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; zs = list(zvalues(5, 0.2)) # 5 is a multiple of 0.2</span>
+<span class="sd">    &gt;&gt;&gt; assert 0 in zs</span>
+<span class="sd">    &gt;&gt;&gt; assert 5 in zs</span>
+<span class="sd">    &gt;&gt;&gt; assert -5 in zs</span>
+<span class="sd">    &gt;&gt;&gt; zs = list(zvalues(0, 1))</span>
+<span class="sd">    &gt;&gt;&gt; assert zs == [0]</span>
+<span class="sd">    &gt;&gt;&gt; zs = list(zvalues(1, 0.3)) # 1 is not a multiple of 0.3</span>
+<span class="sd">    &gt;&gt;&gt; assert 0 in zs</span>
+<span class="sd">    &gt;&gt;&gt; assert max(zs) &gt;= 1  # But a value close to 1 is included</span>
+<span class="sd">    """</span>
+    <span class="n">range_z_pos</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">zmax</span> <span class="o">+</span> <span class="n">delta_z</span><span class="p">,</span> <span class="n">delta_z</span><span class="p">)</span>
+    <span class="n">range_z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="o">-</span><span class="n">range_z_pos</span><span class="p">[::</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">range_z_pos</span><span class="p">[</span><span class="mi">1</span><span class="p">:]))</span>
+    <span class="k">return</span> <span class="n">range_z</span>
+
+
+<div class="viewcode-block" id="accelsearch">
+<a class="viewcode-back" href="../../../api.html#stingray.pulse.accelsearch.accelsearch">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">accelsearch</span><span class="p">(</span>
+    <span class="n">times</span><span class="p">,</span>
+    <span class="n">signal</span><span class="p">,</span>
+    <span class="n">delta_z</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">fmin</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">fmax</span><span class="o">=</span><span class="mf">1e32</span><span class="p">,</span>
+    <span class="n">gti</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">zmax</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+    <span class="n">candidate_file</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">ref_time</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+    <span class="n">debug</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">interbin</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">nproc</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+    <span class="n">det_p_value</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span>
+    <span class="n">fft_rescale</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Find pulsars with accelerated search.</span>
+
+<span class="sd">    The theory behind these methods is described in Ransom+02, AJ 124, 1788.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    times : array of floats</span>
+<span class="sd">        An evenly spaced list of times</span>
+<span class="sd">    signal : array of floats</span>
+<span class="sd">        The light curve, in counts; same length as ``times``</span>
+
+<span class="sd">    Other parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    delta_z : float</span>
+<span class="sd">        The spacing in ``z`` space (delta_z = 1 -&gt; delta_fdot = 1/T**2)</span>
+<span class="sd">    fmin : float, default 1.</span>
+<span class="sd">        Minimum frequency to search</span>
+<span class="sd">    fmax : float, default 1e32</span>
+<span class="sd">        Maximum frequency to search</span>
+<span class="sd">    gti : ``[[gti00, gti01], [gti10, gti11], ...]``, default None</span>
+<span class="sd">        Good Time Intervals. If None, it assumes the full range</span>
+<span class="sd">        ``[[time[0] - dt / 2 -- time[-1] + dt / 2]]``</span>
+<span class="sd">    zmax : int, default 100</span>
+<span class="sd">        Maximum frequency derivative to search (pos and neg), in bins.</span>
+<span class="sd">        It corresponds to ``fdot_max = zmax / T**2``, where ``T`` is the</span>
+<span class="sd">        length of the observation.</span>
+<span class="sd">    candidate_file : str, default None</span>
+<span class="sd">        Save the final candidate table to this file. If None, the table</span>
+<span class="sd">        is just returned and not saved.</span>
+<span class="sd">    ref_time : float, default 0</span>
+<span class="sd">        Reference time for the times</span>
+<span class="sd">    det_p_value : float, default 0.015</span>
+<span class="sd">        Detection p-value (tail probability of noise powers, corrected for the</span>
+<span class="sd">        number of trials)</span>
+<span class="sd">    fft_rescale : function</span>
+<span class="sd">        Any function to apply to the initial FFT, normalized by the number of</span>
+<span class="sd">        photons as FT * np.sqrt(2/nph) so that || FT ||^2 are Leahy powers.</span>
+<span class="sd">        For example, a filter to flatten the spectrum in the presence of strong</span>
+<span class="sd">        red noise.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    candidate_table: :class:`Table`</span>
+<span class="sd">        Table containing the candidate frequencies and frequency derivatives,</span>
+<span class="sd">        the spectral power in Leahy normalization, the detection probability,</span>
+<span class="sd">        the time and the observation length.</span>
+
+<span class="sd">    """</span>
+    <span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">times</span><span class="p">)</span>
+    <span class="n">signal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">signal</span><span class="p">)</span>
+
+    <span class="n">dt</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">n_photons</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">signal</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">gti</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">gti</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">gti</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="s2">"Data contain multiple GTIs. Bad time intervals will be "</span>
+            <span class="s2">"filled with the mean of the signal."</span>
+        <span class="p">)</span>
+        <span class="n">gti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">gti</span><span class="p">)</span>
+        <span class="c1"># Fill in the data with a constant outside GTIs</span>
+        <span class="n">gti_mask</span> <span class="o">=</span> <span class="n">create_gti_mask</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">gti</span><span class="p">)</span>
+        <span class="n">expo_fraction</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">count_nonzero</span><span class="p">(</span><span class="n">gti_mask</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">gti_mask</span><span class="p">)</span>
+        <span class="n">bti_mask</span> <span class="o">=</span> <span class="o">~</span><span class="n">gti_mask</span>
+        <span class="n">mean_ops</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span>
+        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">signal</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">10</span><span class="p">:</span>
+            <span class="n">mean_ops</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">median</span>
+        <span class="n">signal</span><span class="p">[</span><span class="n">bti_mask</span><span class="p">]</span> <span class="o">=</span> <span class="n">mean_ops</span><span class="p">(</span><span class="n">signal</span><span class="p">[</span><span class="n">gti_mask</span><span class="p">])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">expo_fraction</span> <span class="o">=</span> <span class="mi">1</span>
+        <span class="n">gti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]])</span>
+
+    <span class="n">spectr</span> <span class="o">=</span> <span class="n">fft</span><span class="p">(</span><span class="n">signal</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">n_photons</span><span class="p">)</span>
+    <span class="n">freq</span> <span class="o">=</span> <span class="n">fftfreq</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">spectr</span><span class="p">),</span> <span class="n">dt</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">debug</span><span class="p">:</span>
+        <span class="n">_good_f</span> <span class="o">=</span> <span class="n">freq</span> <span class="o">&gt;</span> <span class="mi">0</span>
+        <span class="n">fig</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">figure</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">freq</span><span class="p">[</span><span class="n">_good_f</span><span class="p">],</span> <span class="p">(</span><span class="n">spectr</span> <span class="o">*</span> <span class="n">spectr</span><span class="o">.</span><span class="n">conj</span><span class="p">())</span><span class="o">.</span><span class="n">real</span><span class="p">[</span><span class="n">_good_f</span><span class="p">],</span> <span class="n">label</span><span class="o">=</span><span class="s2">"initial PDS"</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"Frequency (Hz)"</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"Power (Leahy)"</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">loglog</span><span class="p">()</span>
+
+    <span class="k">if</span> <span class="n">fft_rescale</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Applying initial filters..."</span><span class="p">)</span>
+        <span class="n">spectr</span> <span class="o">=</span> <span class="n">fft_rescale</span><span class="p">(</span><span class="n">spectr</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">debug</span><span class="p">:</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
+            <span class="n">freq</span><span class="p">[</span><span class="n">_good_f</span><span class="p">],</span>
+            <span class="p">(</span><span class="n">spectr</span> <span class="o">*</span> <span class="n">spectr</span><span class="o">.</span><span class="n">conj</span><span class="p">())</span><span class="o">.</span><span class="n">real</span><span class="p">[</span><span class="n">_good_f</span><span class="p">],</span>
+            <span class="n">label</span><span class="o">=</span><span class="s2">"PDS after filtering (if any)"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">fname</span> <span class="o">=</span> <span class="n">candidate_file</span> <span class="o">+</span> <span class="s2">"_initial_spec.png"</span> <span class="k">if</span> <span class="n">candidate_file</span> <span class="k">else</span> <span class="s2">"initial_spec.png"</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+        <span class="k">del</span> <span class="n">_good_f</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span>
+        <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+
+    <span class="n">T</span> <span class="o">=</span> <span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">dt</span>
+
+    <span class="n">freq_intv_to_search</span> <span class="o">=</span> <span class="p">(</span><span class="n">freq</span> <span class="o">&gt;=</span> <span class="n">fmin</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">freq</span> <span class="o">&lt;</span> <span class="n">fmax</span><span class="p">)</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Starting search over full plane..."</span><span class="p">)</span>
+
+    <span class="n">range_z</span> <span class="o">=</span> <span class="n">zvalues</span><span class="p">(</span><span class="n">zmax</span><span class="p">,</span> <span class="n">delta_z</span><span class="p">)</span>
+
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"min and max r_dot: </span><span class="si">{}</span><span class="s2">--</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">delta_z</span> <span class="o">/</span> <span class="n">T</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">range_z</span><span class="p">)</span> <span class="o">/</span> <span class="n">T</span><span class="o">**</span><span class="mi">2</span><span class="p">))</span>
+    <span class="n">freqs_to_search</span> <span class="o">=</span> <span class="n">freq</span><span class="p">[</span><span class="n">freq_intv_to_search</span><span class="p">]</span>
+
+    <span class="n">candidate_table</span> <span class="o">=</span> <span class="n">Table</span><span class="p">(</span>
+        <span class="n">names</span><span class="o">=</span><span class="p">[</span>
+            <span class="s2">"time"</span><span class="p">,</span>
+            <span class="s2">"length"</span><span class="p">,</span>
+            <span class="s2">"frac_exposure"</span><span class="p">,</span>
+            <span class="s2">"power"</span><span class="p">,</span>
+            <span class="s2">"prob"</span><span class="p">,</span>
+            <span class="s2">"frequency"</span><span class="p">,</span>
+            <span class="s2">"fdot"</span><span class="p">,</span>
+            <span class="s2">"fddot"</span><span class="p">,</span>
+            <span class="s2">"ntrial"</span><span class="p">,</span>
+        <span class="p">],</span>
+        <span class="n">dtype</span><span class="o">=</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">+</span> <span class="p">[</span><span class="nb">int</span><span class="p">],</span>
+    <span class="p">)</span>
+
+    <span class="n">detlev</span> <span class="o">=</span> <span class="n">pds_detection_level</span><span class="p">(</span><span class="n">ntrial</span><span class="o">=</span><span class="n">freqs_to_search</span><span class="o">.</span><span class="n">size</span><span class="p">,</span> <span class="n">epsilon</span><span class="o">=</span><span class="n">det_p_value</span><span class="p">)</span>
+
+    <span class="n">responses</span> <span class="o">=</span> <span class="n">create_responses</span><span class="p">(</span><span class="n">range_z</span><span class="p">)</span>
+
+    <span class="n">candidate_rs</span><span class="p">,</span> <span class="n">candidate_js</span><span class="p">,</span> <span class="n">candidate_powers</span> <span class="o">=</span> <span class="n">_calculate_all_convolutions</span><span class="p">(</span>
+        <span class="n">spectr</span><span class="p">,</span> <span class="n">responses</span><span class="p">,</span> <span class="n">freq_intv_to_search</span><span class="p">,</span> <span class="n">detlev</span><span class="p">,</span> <span class="n">debug</span><span class="o">=</span><span class="n">debug</span><span class="p">,</span> <span class="n">interbin</span><span class="o">=</span><span class="n">interbin</span><span class="p">,</span> <span class="n">nproc</span><span class="o">=</span><span class="n">nproc</span>
+    <span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">cand_power</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">candidate_rs</span><span class="p">,</span> <span class="n">candidate_js</span><span class="p">,</span> <span class="n">candidate_powers</span><span class="p">):</span>
+        <span class="n">z</span> <span class="o">=</span> <span class="n">range_z</span><span class="p">[</span><span class="n">j</span><span class="p">]</span>
+        <span class="n">cand_freq</span> <span class="o">=</span> <span class="n">r</span> <span class="o">/</span> <span class="n">T</span>
+        <span class="n">fdot</span> <span class="o">=</span> <span class="n">z</span> <span class="o">/</span> <span class="n">T</span><span class="o">**</span><span class="mi">2</span>
+        <span class="n">prob</span> <span class="o">=</span> <span class="n">pds_probability</span><span class="p">(</span><span class="n">cand_power</span><span class="p">,</span> <span class="n">freqs_to_search</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+        <span class="n">candidate_table</span><span class="o">.</span><span class="n">add_row</span><span class="p">(</span>
+            <span class="p">[</span>
+                <span class="n">ref_time</span> <span class="o">+</span> <span class="n">gti</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+                <span class="n">T</span><span class="p">,</span>
+                <span class="n">expo_fraction</span><span class="p">,</span>
+                <span class="n">cand_power</span><span class="p">,</span>
+                <span class="n">prob</span><span class="p">,</span>
+                <span class="n">cand_freq</span><span class="p">,</span>
+                <span class="n">fdot</span><span class="p">,</span>
+                <span class="mi">0</span><span class="p">,</span>
+                <span class="n">freqs_to_search</span><span class="o">.</span><span class="n">size</span><span class="p">,</span>
+            <span class="p">]</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">candidate_file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">candidate_table</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">candidate_file</span> <span class="o">+</span> <span class="s2">".csv"</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">candidate_table</span></div>
+
+
+
+<div class="viewcode-block" id="interbin_fft">
+<a class="viewcode-back" href="../../../api.html#stingray.pulse.accelsearch.interbin_fft">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">interbin_fft</span><span class="p">(</span><span class="n">freq</span><span class="p">,</span> <span class="n">fft</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Interbinning, a la van der Klis 1989.</span>
+
+<span class="sd">    Allows to recover some sensitivity in a power density spectrum when</span>
+<span class="sd">    the pulsation frequency is close to a bin edge. Here we oversample</span>
+<span class="sd">    the Fourier transform that will be used to calculate the PDS, adding</span>
+<span class="sd">    intermediate bins with the following values:</span>
+
+<span class="sd">    A_{k+1/2} = \\pi /4 (A_k - A_{k + 1})</span>
+
+<span class="sd">    Please note: The new bins are not statistically independent from the</span>
+<span class="sd">    rest. Please use simulations to estimate the correct detection</span>
+<span class="sd">    levels.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    freq : array of floats</span>
+<span class="sd">        The frequency array</span>
+<span class="sd">    fft : array of complex numbers</span>
+<span class="sd">        The Fourier Transform</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    new_freqs : array of floats, twice the length of the original array</span>
+<span class="sd">        The new frequency array</span>
+<span class="sd">    new_fft : array of complex numbers</span>
+<span class="sd">        The interbinned Fourier Transform.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; import numpy as np</span>
+<span class="sd">    &gt;&gt;&gt; freq = [0, 0.5, 1, -1, -0.5]</span>
+<span class="sd">    &gt;&gt;&gt; fft = np.array([1, 0, 1, 1, 0], dtype=float)</span>
+<span class="sd">    &gt;&gt;&gt; f, F = interbin_fft(freq, fft)</span>
+<span class="sd">    &gt;&gt;&gt; assert np.allclose(f, [0, 0.25, 0.5, 0.75, 1, -1, -0.75, -0.5, -0.25])</span>
+<span class="sd">    &gt;&gt;&gt; pi_4 = np.pi / 4</span>
+<span class="sd">    &gt;&gt;&gt; assert np.allclose(F, [1, -pi_4, 0, pi_4, 1, 1, -pi_4, 0, pi_4])</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+    <span class="n">freq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">freq</span><span class="p">)</span>
+    <span class="n">fft</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">fft</span><span class="p">)</span>
+
+    <span class="n">neglast</span> <span class="o">=</span> <span class="n">freq</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">neglast</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">freq</span><span class="p">)</span>
+        <span class="n">freq</span> <span class="o">=</span> <span class="n">freq</span><span class="p">[</span><span class="n">order</span><span class="p">]</span>
+        <span class="n">fft</span> <span class="o">=</span> <span class="n">fft</span><span class="p">[</span><span class="n">order</span><span class="p">]</span>
+
+    <span class="n">N</span> <span class="o">=</span> <span class="n">freq</span><span class="o">.</span><span class="n">size</span>
+
+    <span class="n">new_N</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">N</span> <span class="o">-</span> <span class="mi">1</span>
+
+    <span class="n">new_freqs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="n">freq</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">freq</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">new_N</span><span class="p">)</span>
+
+    <span class="n">new_fft</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">new_N</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">type</span><span class="p">(</span><span class="n">fft</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+    <span class="n">new_fft</span><span class="p">[::</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="n">fft</span>
+    <span class="n">new_fft</span><span class="p">[</span><span class="mi">1</span><span class="p">::</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">fft</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">-</span> <span class="n">fft</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span>
+
+    <span class="k">if</span> <span class="n">neglast</span><span class="p">:</span>
+        <span class="n">fneg</span> <span class="o">=</span> <span class="n">new_freqs</span> <span class="o">&lt;</span> <span class="mi">0</span>
+        <span class="n">fpos</span> <span class="o">=</span> <span class="o">~</span><span class="n">fneg</span>
+        <span class="n">new_freqs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">new_freqs</span><span class="p">[</span><span class="n">fpos</span><span class="p">],</span> <span class="n">new_freqs</span><span class="p">[</span><span class="n">fneg</span><span class="p">]))</span>
+        <span class="n">new_fft</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">((</span><span class="n">new_fft</span><span class="p">[</span><span class="n">fpos</span><span class="p">],</span> <span class="n">new_fft</span><span class="p">[</span><span class="n">fneg</span><span class="p">]))</span>
+
+    <span class="k">return</span> <span class="n">new_freqs</span><span class="p">,</span> <span class="n">new_fft</span></div>
+
+</pre></div>
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right"> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

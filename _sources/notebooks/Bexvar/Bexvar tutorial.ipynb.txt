@@ -1,0 +1,300 @@
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Baysian Excess Variance (Bexvar)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "The Bayesian Excess Variance (bexvar) is a statistical measurement of variability in Poisson-distributed light curves. Bexvar is a Bayesian formulation of excess variance. A brief summary of theoretical understanding of bexvar is given at the end of this tutorial.  "
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "The `bexvar()` method implemented in Stingray, provides posterior samples of bexvar given a light curve data as input parameters.  \n",
+    "This tutorial is intended to give a demonstration of How to use `bexvar()` method implemented in Stingray.\n",
+    "The method takes following input parameters. (Given here for completeness)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "\n",
+    "&emsp;&emsp;```time``` : iterable, `:class:numpy.array` or `:class:List` of floats, optional, default ``None``  \n",
+    "&emsp;&emsp;&emsp;&emsp; A list or array of time stamps for a light curve.  \n",
+    "&emsp;&emsp;`time_del` : iterable, `:class:numpy.array` or `:class:List` of floats  \n",
+    "&emsp;&emsp;&emsp;&emsp;A list or array of time intervals for each bin of light curve.  \n",
+    "&emsp;&emsp;`src_counts` : iterable, `:class:numpy.array` or `:class:List` of floats  \n",
+    "&emsp;&emsp;&emsp;&emsp;A list or array of counts observed from source region in each bin.  \n",
+    "&emsp;&emsp;`bg_counts` : iterable, `:class:numpy.array` or `:class:List` of floats, optional, default ``None``  \n",
+    "&emsp;&emsp;&emsp;&emsp;A list or array of counts observed from background region in each bin. If ``None``  \n",
+    "&emsp;&emsp;&emsp;&emsp;we assume it as a numpy array of zeros, of length equal to length of ``src_counts``.  \n",
+    "&emsp;&emsp;`bg_ratio` : iterable, `:class:numpy.array` or `:class:List` of floats, optional, default ``None``  \n",
+    "&emsp;&emsp;&emsp;&emsp;A list or array of source region area to background region area ratio in each bin.  \n",
+    "&emsp;&emsp;&emsp;&emsp;If ``None`` we assume it as a numpy array of ones, of length equal to the length of  \n",
+    "&emsp;&emsp;&emsp;&emsp;``src_counts``.  \n",
+    "&emsp;&emsp;`frac_exp` : iterable, `:class:numpy.array` or `:class:List` of floats, optional, default ``None``  \n",
+    "&emsp;&emsp;&emsp;&emsp;A list or array of fractional exposers in each bin. If ``None`` we assume it as  \n",
+    "&emsp;&emsp;&emsp;&emsp;a numpy array of ones, of length equal to length of ``src_counts``.  \n"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Let us start by importing the bexvar module"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 1,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "from stingray import bexvar"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Now consider an example dataset."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import numpy as np\n",
+    "\n",
+    "time = np.arange(0,8)*100\n",
+    "counts= np.array([106, 87, 115, 148, 43, 129, 204, 87])\n",
+    "time_del = np.ones(np.size(time))*100\n",
+    "bg_counts = np.array([722, 696, 701, 721, 722, 703, 722, 695])\n",
+    "bg_ratio = np.array([0.01474, 0.01158, 0.01214, 0.01308, 0.010877, 0.01177, 0.01058, 0.01138])\n",
+    "frac_exp = np.array([0.37416, 0.21713, 0.37937,  0.50140, 0.11617, 0.39221, 0.64275, 0.31160])"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Call bexvar function to get posterior distribution of bexvar."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "The `bexvar()` method uses [UltraNest](https://johannesbuchner.github.io/UltraNest/) python package to obtain the posteriors of bexvar. Ultranest gives a brief summary of log evidence (log(z)) and its uncertainties, and the parameter constraints.  \n"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "preparing time bin posteriors...\n",
+      "running bexvar...\n",
+      "[ultranest] Sampling 400 live points from prior ...\n",
+      "[ultranest] Explored until L=-2e+01  \n",
+      "[ultranest] Likelihood function evaluations: 5069\n",
+      "[ultranest]   logZ = -24.8 +- 0.06073\n",
+      "[ultranest] Effective samples strategy satisfied (ESS = 1549.2, need >400)\n",
+      "[ultranest] Posterior uncertainty strategy is satisfied (KL: 0.47+-0.08 nat, need <0.50 nat)\n",
+      "[ultranest] Evidency uncertainty strategy is satisfied (dlogz=0.06, need <0.5)\n",
+      "[ultranest]   logZ error budget: single: 0.09 bs:0.06 tail:0.01 total:0.06 required:<0.50\n",
+      "[ultranest] done iterating.\n",
+      "\n",
+      "logZ = -24.807 +- 0.111\n",
+      "  single instance: logZ = -24.807 +- 0.093\n",
+      "  bootstrapped   : logZ = -24.800 +- 0.111\n",
+      "  tail           : logZ = +- 0.010\n",
+      "insert order U test : converged: True correlation: inf iterations\n",
+      "\n",
+      "    logmean             : 0.325 │ ▁      ▁▁▁ ▁▁▁▁▁▂▃▄▅▇▇▇▆▅▅▃▂▁▁▁▁▁▁▁ ▁ │0.556     0.462 +- 0.019\n",
+      "    logsigma            : 0.010 │▇▅▄▃▂▂▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ ▁▁  ▁    ▁ │0.183     0.027 +- 0.018\n",
+      "\n",
+      "running bexvar... done\n"
+     ]
+    }
+   ],
+   "source": [
+    "\n",
+    " bexvar_distribution = bexvar.bexvar(time=time, src_counts=counts, time_del=time_del, frac_exp=frac_exp,\n",
+    "                                     bg_counts=bg_counts, bg_ratio=bg_ratio)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "We can then plot the samples to visualize the posterior distribution of bexvar."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 4,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "image/png": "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t0TnJlIHDhwwX2wRERHmi1bn7ho+fLhfzEPki/Px4IMPmmCg+7vqqqvMa/3Ct/kaUcuWLTPr09PTnbN58xoJ0v9cXJ0SAABAYKEPEQAAsB6BCAAAWI9ABAAArEcgAgAA1iMQAQAA6xGIAACA9QhEAADAegQiAABgPQIRAACwHoEIQKm0bt066dChg7m5cFBQkMeSm5tb0ocHoJQhEAEodb777ju54447pHnz5rJmzRpZunSpREREmID08ccfS1hYWEkfIoBShnuZASh1br/9drnqqqvkww8/dK8bOHCgpKamSkpKiixevFiWLFkib775ZokeJ4DSI6SkDwAALkZmZqZ8/fXXsmrVKo/1lSpVMs1lauvWrdKsWbMSPbFnzpyRMmXKlOgxALhwNJkBKFW0FqiwsFCaNm16zvoWLVq4A9HOnTslOjpaGjdubJ6rXbt2SXx8vFnfvn17ycrKMutvvfVWWb9+vXmekJAgkydPNq+7du3q3r82y/Xu3ds8/+CDD6RVq1bSpEkTs7+8vDyz/p577pGnnnpKWrZsKbNnz75MZwSANxCIAJQqGobUiRMn3Os0AK1evVoefvhh9+s6deqYkDRkyBCZOHGiCS0aVt5++22zXsvOnDnTlB89erSMHz9eJk2aJMHBwTJ06FBp1KiRpKenu9/jxRdflDFjxpjnnTt3lg0bNsi2bdukdu3a8tVXX5n1+rpBgwayceNGefzxxy/reQHw/0MgAlCqtG7dWipUqCDDhw83NT/aX0hrZgYMGCBt2rQxwefkyZMyaNAgU16bzn7++WdZuHChpKWlyd13323WvfHGG1K2bFlTplOnTnLgwAGzr7feesus047Z+fn5UlBQIP/+97/l+uuvN4vjOPLOO++YWiCtpfr000+lfPny8uuvv5pmsqeffrpEzw+AS0MfIgClyhVXXCGffPKJPPPMM3LzzTdLVFSU6VA9bNgws/377783tTta06M2b95symntzWuvvSYPPfTQOfvUGp2jR49K3bp13SFJaQDavXu3vPTSS/L++++bdXPmzDFBTGukNJhde+21pllOw1bbtm0v23kA4F3UEAEodbSWR5uztAZHA8uzzz7rDkDaXLZnzx5Ts6N9hN59911TWxQZGSnLli1z70PLqYMHD5rmrZUrV8q+fftk+/bt7jIarDRE6aMGH6XBR/scaRiaNm2aqY3SkKaBS/sUASidCEQAAooGHQ1M2qSl8xIlJSWZwPLoo49Kdna2NGzY0DR1acfo3377Tf785z/L1KlTpX79+pKYmGj6CrloEHrvvfdk1KhR7nXasXrChAmmeW7v3r3uEEQgAko35iECAADWo4YIAABYj0AEAACsRyACAADWIxABAADrEYgAAID1CEQAAMB6BCIAAGA9AhEAALAegQgAAFiPQAQAAKxHIAIAANYjEAEAALHd/wKfvjCpJT+VAgAAAABJRU5ErkJggg==",
+      "text/plain": [
+       "<Figure size 640x480 with 1 Axes>"
+      ]
+     },
+     "metadata": {},
+     "output_type": "display_data"
+    }
+   ],
+   "source": [
+    "import matplotlib.pyplot as plt\n",
+    "%matplotlib inline\n",
+    "plt.hist(bexvar_distribution, bins=20)\n",
+    "plt.ylabel(\"# of samples\")\n",
+    "plt.xlabel(r\"$\\sigma_{bexvar}$\")\n",
+    "plt.show()"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "If the light curve is intrinsically variable, then the posterior distribution of bexvar should exclude low values. Users can compute \n",
+    "the lower 10% quantile of the posterior, and use it as a variability indicator (see [Buchner et al. (2021)](https://arxiv.org/abs/2106.14529))."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "The method uses fractional exposers (`frac_exp`) in each bin to compute the count rates (i.e.$~\\scriptstyle{R_i = C_i/(\\Delta{t_i}\\times f_i)}$). In its current form it only considers time bins with `frac_exp` < 1. The `bg_ratio` parameter is used to scale the `bg_counts` to estimate counts in source region. The `bg_count`, `bg_ratio` and `frac_exp` are optional parameters, if they are not provided, the method defines default values for them as described in documentation. "
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Let us see an example to get bexvar distribution without these optional parameters."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 5,
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "preparing time bin posteriors...\n",
+      "running bexvar...\n",
+      "[ultranest] Sampling 400 live points from prior ...\n",
+      "[ultranest] Explored until L=-4e+01  \n",
+      "[ultranest] Likelihood function evaluations: 5161\n",
+      "[ultranest]   logZ = -41.32 +- 0.08108\n",
+      "[ultranest] Effective samples strategy satisfied (ESS = 1688.2, need >400)\n",
+      "[ultranest] Posterior uncertainty strategy is satisfied (KL: 0.45+-0.06 nat, need <0.50 nat)\n",
+      "[ultranest] Evidency uncertainty strategy is satisfied (dlogz=0.08, need <0.5)\n",
+      "[ultranest]   logZ error budget: single: 0.09 bs:0.08 tail:0.01 total:0.08 required:<0.50\n",
+      "[ultranest] done iterating.\n",
+      "\n",
+      "logZ = -41.333 +- 0.198\n",
+      "  single instance: logZ = -41.333 +- 0.092\n",
+      "  bootstrapped   : logZ = -41.323 +- 0.198\n",
+      "  tail           : logZ = +- 0.010\n",
+      "insert order U test : converged: True correlation: inf iterations\n",
+      "\n",
+      "    logmean             : -0.396│ ▁  ▁▁▁▁▁▁▁▁▁▂▂▄▄▅▇▇▇▇▆▄▃▂▂▂▁▁▁▁▁▁▁▁▁▁ │0.415     0.023 +- 0.081\n",
+      "    logsigma            : 0.037 │ ▁▁▃▇▇▇▅▄▃▂▁▁▁▁▁▁▁▁▁▁▁  ▁▁▁▁         ▁ │1.054     0.217 +- 0.073\n",
+      "\n",
+      "running bexvar... done\n"
+     ]
+    }
+   ],
+   "source": [
+    "import numpy as np\n",
+    "\n",
+    "time = np.arange(0,8)*100\n",
+    "counts= np.array([106, 87, 115, 148, 43, 129, 204, 87])\n",
+    "time_del = np.ones(np.size(time))*100\n",
+    "\n",
+    "bexvar_distribution = bexvar.bexvar(time=time, src_counts=counts, time_del=time_del)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "### Bexvar: Theoretical background"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "\n",
+    "This section provides a theoretical understanding of Bayesian excess variance (bexvar). This is an optional read.\n",
+    "\n",
+    "Given a lightcurve data ${\\scriptstyle 𝐷 = (𝑆_1,𝐵_1,~…~,𝑆_𝑁,𝐵_𝑁)}$\n",
+    " where ($\\scriptstyle{S_i}$) denotes counts obtained from source region and ($\\scriptstyle{B_i}$) denotes counts obtained from background extraction region in $\\scriptstyle{i^{th}}$ time bin.\n",
+    "If it is assumed that the counts $\\scriptstyle{𝑆_𝑖}$ and $\\scriptstyle{𝐵_𝑖}$ can be expressed as\n",
+    "Poisson processes. \n",
+    "$$ \\scriptstyle {𝑆_𝑖 ~ \\sim ~ 𝑃𝑜𝑖𝑠𝑠𝑜𝑛((( 𝑅_𝑆(𝑡_𝑖) ~+~ 𝑅_𝐵(𝑡_𝑖) \\times 𝑟)~×~𝑓_𝑖~\\times~Δ𝑡)}$$\n",
+    "$$ \\scriptstyle  {𝐵_𝑖 ~ \\sim ~ 𝑃𝑜𝑖𝑠𝑠𝑜𝑛(𝑅_𝐵(𝑡_𝑖) × 𝑓_𝑖 × Δ𝑡)}$$\n",
+    "\n",
+    "Here, $\\scriptstyle{𝑅_𝑆(𝑡_𝑖)}$ is source count rate and $\\scriptstyle{𝑅_B(𝑡_𝑖)}$ is background count rate in $\\scriptstyle{i^{th}}$ time bin.  \n",
+    "It is further assumed that $\\scriptstyle{𝑅_𝑆(𝑡_𝑖)}$ is distributed according to a log normal distribution, with some unknown parameters (i.e., $\\scriptstyle{log(\\bar{𝑅_{S}})}$, and $\\scriptstyle{\\sigma_{bexvar}}$).\n",
+    "$$\\scriptstyle{log(𝑅_𝑆(𝑡_𝑖))~\\sim~𝑁𝑜𝑟𝑚𝑎𝑙(log(\\bar{𝑅_𝑆}),~ \\sigma_{𝑏𝑒𝑥𝑣𝑎𝑟})} $$\n",
+    "\n",
+    "This $\\sigma_{𝑏𝑒𝑥𝑣𝑎𝑟}$ provides intrinsic variability on log-count rate and it is defined as Bayesian excess variance (bexvar). The posterior distribution of $\\sigma_{𝑏𝑒𝑥𝑣𝑎𝑟}$ can be used to identify intrinsically variable object.\n",
+    "\n",
+    "The bexvar() method in Stingray returns posterior samples of $\\scriptstyle{\\sigma_{𝑏𝑒𝑥𝑣𝑎𝑟}}$ given a light curve data.\n",
+    "The samples are generated following the same prescription given in [Buchner et al. (2021)](https://arxiv.org/abs/2106.14529). The method uses flat, uninformative priors on $\\scriptstyle{log(\\bar{𝑅_𝑆})}$ and $\\scriptstyle{log(\\sigma_{𝑏𝑒𝑥𝑣𝑎𝑟})}$ and obtains the posterior samples using nested sampling Monte Carlo algorithm MLFriends (Buchner [2016](https://link.springer.com/article/10.1007/s11222-014-9512-y),\n",
+    "[2019](https://arxiv.org/abs/1707.04476)) implemented in the [UltraNest](https://johannesbuchner.github.io/UltraNest/) Python package (Buchner [2021](https://arxiv.org/abs/2101.09604)).\n",
+    "\n"
+   ]
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": "Python 3 (ipykernel)",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.9.12"
+  },
+  "vscode": {
+   "interpreter": {
+    "hash": "f6246b25e200e4c5124e3e61789ac81350562f0761bbcf92ad9e48654207659c"
+   }
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 4
+}

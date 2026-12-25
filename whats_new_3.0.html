@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>What’s new in Stingray 3.0 and how to migrate &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=8e589072"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="History" href="history.html" />
+    <link rel="prev" title="Stingray API" href="api.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="history.html" title="History">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="api.html" title="Stingray API">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      
+      <li>What’s new in Stingray 3.0 and how to migrate</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="what-s-new-in-stingray-3-0-and-how-to-migrate">
+<h1>What’s new in Stingray 3.0 and how to migrate<a class="headerlink" href="#what-s-new-in-stingray-3-0-and-how-to-migrate" title="Link to this heading">¶</a></h1>
+<p>This page lists what you need to know if you used Stingray 2.5 or older. The complete list of
+changes is in the <a class="reference internal" href="history.html"><span class="doc">changelog</span></a>.</p>
+<p><strong>Do I need to change my scripts?</strong> Yes, if they stop with an error. The most common reasons are
+that a function must now be imported from its module, or that an old name was removed. See
+<a class="reference internal" href="#changes-that-break-old-scripts">Changes that break old scripts</a>. One change does <em>not</em> give an error: check your script if
+you use the bispectrum.</p>
+<p><strong>Do I need to check my old results?</strong> Yes, if you used one of these:</p>
+<ul class="simple">
+<li><p>good time intervals (GTIs) in power spectra or bispectra, or the <code class="docutils literal notranslate"><span class="pre">gti</span></code> argument;</p></li>
+<li><p>the intrinsic coherence;</p></li>
+<li><p>time lags of faint sources, or the error bars of lag and covariance spectra;</p></li>
+<li><p>light curves with Gaussian error bars, or read from text files;</p></li>
+<li><p>simulated light curves, or impulse responses;</p></li>
+<li><p>the dead-time model at very high count rates.</p></li>
+</ul>
+<p>See <a class="reference internal" href="#changes-that-alter-the-numbers">Changes that alter the numbers</a>. Power spectra, cross spectra and pulsation searches
+of photon counts, without GTIs, are the same as in version 2.5.</p>
+<p>If your version is older than 2.5, look also at the <a class="reference internal" href="history.html"><span class="doc">changelog</span></a> of versions 2.4 and
+2.5, that corrected other results. For example, the powers of <a class="reference internal" href="api.html#stingray.multitaper.Multitaper" title="stingray.multitaper.Multitaper"><code class="xref py py-class docutils literal notranslate"><span class="pre">Multitaper</span></code></a> were
+twice as large as they should be before version 2.5.</p>
+<p>Files saved with version 2.5 can be read with version 3.0.</p>
+<section id="changes-that-break-old-scripts">
+<h2>Changes that break old scripts<a class="headerlink" href="#changes-that-break-old-scripts" title="Link to this heading">¶</a></h2>
+<section id="python-3-12-and-numpy-2">
+<h3>Python 3.12 and NumPy 2<a class="headerlink" href="#python-3-12-and-numpy-2" title="Link to this heading">¶</a></h3>
+<p>Stingray 3.0 needs at least these versions:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>Stingray 2.5</p></th>
+<th class="head"><p>Stingray 3.0</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Python</p></td>
+<td><p>3.11</p></td>
+<td><p>3.12</p></td>
+</tr>
+<tr class="row-odd"><td><p>NumPy</p></td>
+<td><p>1.24</p></td>
+<td><p>2.0</p></td>
+</tr>
+<tr class="row-even"><td><p>SciPy</p></td>
+<td><p>1.10</p></td>
+<td><p>1.13</p></td>
+</tr>
+<tr class="row-odd"><td><p>Astropy</p></td>
+<td><p>5.3</p></td>
+<td><p>6.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Matplotlib</p></td>
+<td><p>3.7</p></td>
+<td><p>3.8.4</p></td>
+</tr>
+</tbody>
+</table>
+<p>If you cannot update Python, keep using version 2.5:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install "stingray&lt;3"
+</pre></div>
+</div>
+</section>
+<section id="functions-must-be-imported-from-their-modules">
+<h3>Functions must be imported from their modules<a class="headerlink" href="#functions-must-be-imported-from-their-modules" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">stingray</span></code> now gives direct access only to the main classes, such as <code class="docutils literal notranslate"><span class="pre">EventList</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code>, <code class="docutils literal notranslate"><span class="pre">AveragedPowerspectrum</span></code> or <code class="docutils literal notranslate"><span class="pre">LagSpectrum</span></code>. Import the functions from the modules
+where they are defined:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">pds_probability</span><span class="p">,</span> <span class="n">rebin_data</span>
+
+<span class="c1"># After</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">pds_probability</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">rebin_data</span>
+</pre></div>
+</div>
+<p>Almost all these functions are in <code class="docutils literal notranslate"><span class="pre">stingray.stats</span></code> (probabilities, detection levels and upper
+limits) or <code class="docutils literal notranslate"><span class="pre">stingray.utils</span></code> (everything else). To find a function, use the search box of this
+documentation, or see the <a class="reference internal" href="api.html"><span class="doc">Stingray API</span></a>.</p>
+</section>
+<section id="old-names-were-removed">
+<h3>Old names were removed<a class="headerlink" href="#old-names-were-removed" title="Link to this heading">¶</a></h3>
+<p>These names were deprecated (that is, they still worked, but with a warning) since version 2.0 or
+earlier. Now they give an error:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Powerspectrum(lc=...)</span></code>, also in <code class="docutils literal notranslate"><span class="pre">AveragedPowerspectrum</span></code> and <code class="docutils literal notranslate"><span class="pre">Multitaper</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Powerspectrum(data=...)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Crossspectrum(lc1=...,</span> <span class="pre">lc2=...)</span></code>, also in <code class="docutils literal notranslate"><span class="pre">AveragedCrossspectrum</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Crossspectrum(data1=...,</span> <span class="pre">data2=...)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stingray.coherence(lc1,</span> <span class="pre">lc2)</span></code>, <code class="docutils literal notranslate"><span class="pre">stingray.time_lag(lc1,</span> <span class="pre">lc2)</span></code></p></td>
+<td><p>The methods <code class="docutils literal notranslate"><span class="pre">coherence()</span></code> and <code class="docutils literal notranslate"><span class="pre">time_lag()</span></code> of <code class="docutils literal notranslate"><span class="pre">AveragedCrossspectrum</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">normalize_crossspectrum</span></code>, <code class="docutils literal notranslate"><span class="pre">normalize_crossspectrum_gauss</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">norm</span></code> argument of the cross spectrum, or the functions in <code class="docutils literal notranslate"><span class="pre">stingray.fourier</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stingray.stats.classical_pvalue</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">stingray.stats.pds_probability</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stingray.gti.gti_len</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">get_total_gti_length</span></code> in <code class="docutils literal notranslate"><span class="pre">stingray.gti</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stingray.fourier.rms_calculation</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">get_rms_from_unnorm_periodogram</span></code> in <code class="docutils literal notranslate"><span class="pre">stingray.fourier</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">avg_pds_from_events</span></code>, <code class="docutils literal notranslate"><span class="pre">avg_cs_from_events</span></code> in <code class="docutils literal notranslate"><span class="pre">stingray.fourier</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">avg_pds_from_timeseries</span></code>, <code class="docutils literal notranslate"><span class="pre">avg_cs_from_timeseries</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lc.estimate_chunk_length()</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lc.estimate_segment_size()</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lc.analyze_lc_chunks(segment_size,</span> <span class="pre">func)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lc.analyze_segments(func,</span> <span class="pre">segment_size)</span></code> (the order is different!)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lc.plot(axis=...)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lc.plot(axis_limits=...)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">z_n(phases,</span> <span class="pre">n,</span> <span class="pre">norm=profile)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">z_n(profile,</span> <span class="pre">n,</span> <span class="pre">datatype=&quot;binned&quot;)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">EventList(...,</span> <span class="pre">ncounts=...)</span></code>, <code class="docutils literal notranslate"><span class="pre">simulate_times(...,</span> <span class="pre">bin_time=...)</span></code></p></td>
+<td><p>Remove the argument: it did nothing</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sample(...,</span> <span class="pre">threads=...)</span></code> in <code class="docutils literal notranslate"><span class="pre">stingray.modeling</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sample(...,</span> <span class="pre">pool=...)</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Some arguments can now only be passed by name. For example, only the first two arguments of
+<code class="docutils literal notranslate"><span class="pre">EventList</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code> and <code class="docutils literal notranslate"><span class="pre">energy</span></code>, can be passed without a name:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">events</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">energies</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">55000</span><span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">events</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">energies</span><span class="p">,</span> <span class="n">mjdref</span><span class="o">=</span><span class="mi">55000</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="covariancespectrum-was-removed">
+<h3><code class="docutils literal notranslate"><span class="pre">Covariancespectrum</span></code> was removed<a class="headerlink" href="#covariancespectrum-was-removed" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Covariancespectrum</span></code> and <code class="docutils literal notranslate"><span class="pre">AveragedCovariancespectrum</span></code> do not exist anymore. Use
+<a class="reference internal" href="api.html#stingray.varenergyspectrum.CovarianceSpectrum" title="stingray.varenergyspectrum.CovarianceSpectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">CovarianceSpectrum</span></code></a> (with a capital S):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">AveragedCovariancespectrum</span>
+
+<span class="n">old</span> <span class="o">=</span> <span class="n">AveragedCovariancespectrum</span><span class="p">(</span>
+    <span class="n">events</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+    <span class="n">band_interest</span><span class="o">=</span><span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span> <span class="p">[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">]])</span>
+<span class="n">covariance</span><span class="p">,</span> <span class="n">error</span> <span class="o">=</span> <span class="n">old</span><span class="o">.</span><span class="n">covar</span><span class="p">,</span> <span class="n">old</span><span class="o">.</span><span class="n">covar_error</span>
+
+<span class="c1"># After</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.varenergyspectrum</span><span class="w"> </span><span class="kn">import</span> <span class="n">CovarianceSpectrum</span>
+
+<span class="n">new</span> <span class="o">=</span> <span class="n">CovarianceSpectrum</span><span class="p">(</span>
+    <span class="n">events</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">64</span><span class="p">,</span> <span class="n">bin_time</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
+    <span class="n">energy_spec</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">],</span> <span class="n">freq_interval</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span> <span class="o">/</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">covariance</span><span class="p">,</span> <span class="n">error</span> <span class="o">=</span> <span class="n">new</span><span class="o">.</span><span class="n">spectrum</span><span class="p">,</span> <span class="n">new</span><span class="o">.</span><span class="n">spectrum_error</span>
+</pre></div>
+</div>
+<p>There are three differences:</p>
+<ul class="simple">
+<li><p>You choose the interval of frequencies. The old classes used all of them: from
+<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">segment_size</span></code> to <code class="docutils literal notranslate"><span class="pre">0.5</span> <span class="pre">/</span> <span class="pre">dt</span></code>, as in the example.</p></li>
+<li><p>The new values are in counts <em>per second</em>, the old ones were in counts <em>per bin</em>. Multiply the
+new ones by <code class="docutils literal notranslate"><span class="pre">bin_time</span></code> to compare them. In a simulation of a source with the same variability
+at all energies, the two then agree within 1%.</p></li>
+<li><p>By default, the reference band contains all the photons, and the noise of the photons in common
+is subtracted. The old classes excluded each energy band from its reference band.</p></li>
+</ul>
+<p>Both classes accept a list of light curves, one per energy band, instead of the event list.</p>
+</section>
+<section id="tstart-and-tseg-of-light-curves-are-read-only">
+<h3><code class="docutils literal notranslate"><span class="pre">tstart</span></code> and <code class="docutils literal notranslate"><span class="pre">tseg</span></code> of light curves are read-only<a class="headerlink" href="#tstart-and-tseg-of-light-curves-are-read-only" title="Link to this heading">¶</a></h3>
+<p>The start time and the duration of a <a class="reference internal" href="api.html#stingray.Lightcurve" title="stingray.Lightcurve"><code class="xref py py-class docutils literal notranslate"><span class="pre">Lightcurve</span></code></a> are now always calculated from
+its time bins. If you try to change them, you get an <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code>. To move a light curve in
+time, use <code class="docutils literal notranslate"><span class="pre">shift</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">lc</span><span class="o">.</span><span class="n">time</span> <span class="o">=</span> <span class="n">lc</span><span class="o">.</span><span class="n">time</span> <span class="o">+</span> <span class="mi">100</span>
+<span class="n">lc</span><span class="o">.</span><span class="n">tstart</span> <span class="o">=</span> <span class="n">lc</span><span class="o">.</span><span class="n">tstart</span> <span class="o">+</span> <span class="mi">100</span>
+
+<span class="c1"># After</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">lc</span><span class="o">.</span><span class="n">shift</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The values can also be different from before. In version 2.5, <code class="docutils literal notranslate"><span class="pre">truncate</span></code> calculated them from the
+good time intervals (GTIs), and <code class="docutils literal notranslate"><span class="pre">apply_mask</span></code> did not update them. If you want to know how long the
+source was observed, without the gaps, use <code class="docutils literal notranslate"><span class="pre">lc.exposure</span></code> instead of <code class="docutils literal notranslate"><span class="pre">lc.tseg</span></code>.</p>
+</section>
+<section id="lomb-scargle-time-lags-have-error-bars">
+<h3>Lomb-Scargle time lags have error bars<a class="headerlink" href="#lomb-scargle-time-lags-have-error-bars" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">time_lag()</span></code> and <code class="docutils literal notranslate"><span class="pre">phase_lag()</span></code> of <a class="reference internal" href="api.html#stingray.LombScargleCrossspectrum" title="stingray.LombScargleCrossspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">LombScargleCrossspectrum</span></code></a> now return two
+arrays, the lags and their errors, like those of <a class="reference internal" href="api.html#stingray.AveragedCrossspectrum" title="stingray.AveragedCrossspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">AveragedCrossspectrum</span></code></a>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">lag</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">time_lag</span><span class="p">()</span>
+
+<span class="c1"># After</span>
+<span class="n">lag</span><span class="p">,</span> <span class="n">lag_error</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">time_lag</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>The lags are the same. The errors are only meaningful after averaging nearby frequencies with
+<code class="docutils literal notranslate"><span class="pre">rebin</span></code> or <code class="docutils literal notranslate"><span class="pre">rebin_log</span></code>: see <a class="reference internal" href="lombscargle_lags.html"><span class="doc">Time lags from Lomb-Scargle cross spectra</span></a>.</p>
+</section>
+<section id="the-bispectrum-is-calculated-in-a-different-way">
+<h3>The bispectrum is calculated in a different way<a class="headerlink" href="#the-bispectrum-is-calculated-in-a-different-way" title="Link to this heading">¶</a></h3>
+<p><a class="reference internal" href="api.html#stingray.bispectrum.Bispectrum" title="stingray.bispectrum.Bispectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bispectrum</span></code></a> tells if the variability at two frequencies is related to
+the variability at their sum. It now multiplies the Fourier transforms of the light curve at the
+three frequencies. Before, it used a correlation between three points of the light curve (the
+“third-order cumulant”). The new values are on a different scale, and at different frequencies.
+To get the old ones, choose the old method:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">bs</span> <span class="o">=</span> <span class="n">Bispectrum</span><span class="p">(</span><span class="n">lc</span><span class="p">,</span> <span class="n">maxlag</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">bs</span> <span class="o">=</span> <span class="n">Bispectrum</span><span class="p">(</span><span class="n">lc</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"cumulant"</span><span class="p">,</span> <span class="n">maxlag</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">method=&quot;cumulant&quot;</span></code>, the old options <code class="docutils literal notranslate"><span class="pre">maxlag</span></code>, <code class="docutils literal notranslate"><span class="pre">window</span></code> and <code class="docutils literal notranslate"><span class="pre">scale</span></code> are
+<em>ignored</em>, with no error. <code class="docutils literal notranslate"><span class="pre">Bispectrum(lc,</span> <span class="pre">10)</span></code> does not give an error either, but 10 is now
+the time resolution, not <code class="docutils literal notranslate"><span class="pre">maxlag</span></code>. The only sign is a general warning on the new
+interface, the first time that you calculate a bispectrum.</p>
+</div>
+<p>With the new method, the attributes <code class="docutils literal notranslate"><span class="pre">lags</span></code> and <code class="docutils literal notranslate"><span class="pre">cum3</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>. The option <code class="docutils literal notranslate"><span class="pre">axis</span></code> of
+<code class="docutils literal notranslate"><span class="pre">plot_mag</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_phase</span></code> and <code class="docutils literal notranslate"><span class="pre">plot_cum3</span></code>, with the limits of the plot, was replaced by <code class="docutils literal notranslate"><span class="pre">ax</span></code>,
+the Matplotlib axes to draw on. The new method is explained in the <a class="reference internal" href="notebooks/Bispectrum/bispectrum_tutorial.html"><span class="doc">Bispectrum tutorial</span></a>.</p>
+</section>
+</section>
+<section id="changes-that-alter-the-numbers">
+<h2>Changes that alter the numbers<a class="headerlink" href="#changes-that-alter-the-numbers" title="Link to this heading">¶</a></h2>
+<p>With these changes, the same script runs without errors but gives different results. The new ones
+are the correct ones: we corrected errors in the former versions. The numbers below come from
+simulations, where the right answer is known.</p>
+<section id="good-time-intervals-in-power-spectra">
+<h3>Good time intervals in power spectra<a class="headerlink" href="#good-time-intervals-in-power-spectra" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who passed <code class="docutils literal notranslate"><span class="pre">gti</span></code> to <a class="reference internal" href="api.html#stingray.Powerspectrum" title="stingray.Powerspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Powerspectrum</span></code></a>,
+<a class="reference internal" href="api.html#stingray.AveragedPowerspectrum" title="stingray.AveragedPowerspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">AveragedPowerspectrum</span></code></a> or <a class="reference internal" href="api.html#stingray.DynamicalPowerspectrum" title="stingray.powerspectrum.DynamicalPowerspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicalPowerspectrum</span></code></a>,
+or to <a class="reference internal" href="api.html#stingray.Crossspectrum" title="stingray.Crossspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Crossspectrum</span></code></a> (with event lists, only if they had their own GTIs); and
+those who used <a class="reference internal" href="api.html#stingray.Powerspectrum" title="stingray.Powerspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Powerspectrum</span></code></a> or <a class="reference internal" href="api.html#stingray.bispectrum.Bispectrum" title="stingray.bispectrum.Bispectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bispectrum</span></code></a> with a
+light curve that has GTIs.</p>
+<p>The argument was ignored, without any warning: the spectra used all the data. Now they only use the
+data in the intervals:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># A light curve of 100 s. We only want the data between 20 and 60 s</span>
+<span class="n">pds</span> <span class="o">=</span> <span class="n">AveragedPowerspectrum</span><span class="p">(</span><span class="n">lc</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mi">20</span><span class="p">,</span> <span class="mi">60</span><span class="p">]])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">pds</span><span class="o">.</span><span class="n">m</span><span class="p">)</span>  <span class="c1"># The number of segments: 10 before, 4 now</span>
+</pre></div>
+</div>
+<p>If the data already have GTIs, the <code class="docutils literal notranslate"><span class="pre">gti</span></code> argument replaces them. In version 2.5,
+<a class="reference internal" href="api.html#stingray.Crossspectrum" title="stingray.Crossspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Crossspectrum</span></code></a> of event lists dropped the photons outside the original GTIs, and
+treated that time as if no photons had arrived. If the original GTIs did not cover all of <code class="docutils literal notranslate"><span class="pre">gti</span></code>,
+this gave far too much power at low frequencies.</p>
+<p>The GTIs saved <em>inside</em> the event list or the light curve were already used, with two exceptions:
+<a class="reference internal" href="api.html#stingray.Powerspectrum" title="stingray.Powerspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Powerspectrum</span></code></a> and <a class="reference internal" href="api.html#stingray.bispectrum.Bispectrum" title="stingray.bispectrum.Bispectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bispectrum</span></code></a> of a light curve (not
+of an event list) used also the bins before the first GTI and after the last one, unless you called
+<code class="docutils literal notranslate"><span class="pre">lc.apply_gtis()</span></code> first. This is now corrected.</p>
+</section>
+<section id="intrinsic-coherence">
+<h3>Intrinsic coherence<a class="headerlink" href="#intrinsic-coherence" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who used <a class="reference internal" href="api.html#stingray.fourier.intrinsic_coherence" title="stingray.fourier.intrinsic_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">intrinsic_coherence()</span></code></a> or
+<a class="reference internal" href="api.html#stingray.AveragedCrossspectrum.intrinsic_coherence" title="stingray.AveragedCrossspectrum.intrinsic_coherence"><code class="xref py py-meth docutils literal notranslate"><span class="pre">AveragedCrossspectrum.intrinsic_coherence</span></code></a>. The method <code class="docutils literal notranslate"><span class="pre">coherence()</span></code> did not change.</p>
+<ul class="simple">
+<li><p><strong>The error bars change a lot.</strong> For a bright source, they were about 9 times too large when the
+coherence was 0.1, and about 1.5 times too small when it was 0.95. Now the true value is inside the
+error bars about 68% of the times, as it should be.</p></li>
+<li><p><strong>The values change little for bright sources</strong>: on average, by about 0.03 or less when
+averaging 30 spectra, and 0.01 or less with 100 spectra.</p></li>
+<li><p><strong>For faint sources</strong>, the result was often 0 or NaN (“not a number”). Now it can be negative, or
+larger than 1. This is normal: the noise moves a measurement in both directions. Do not remove
+the negative values before averaging, or the mean will be too large.</p></li>
+</ul>
+<p>“Bright” means here that the power of the source is 10 times that of the noise. The options
+<code class="docutils literal notranslate"><span class="pre">adjust_bias</span></code> and <code class="docutils literal notranslate"><span class="pre">atol</span></code> have no effect anymore, and give a warning. See <a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a>.</p>
+</section>
+<section id="time-lags-and-covariance-as-a-function-of-energy">
+<h3>Time lags and covariance as a function of energy<a class="headerlink" href="#time-lags-and-covariance-as-a-function-of-energy" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who used <a class="reference internal" href="api.html#stingray.varenergyspectrum.LagSpectrum" title="stingray.varenergyspectrum.LagSpectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">LagSpectrum</span></code></a> or
+<a class="reference internal" href="api.html#stingray.varenergyspectrum.CovarianceSpectrum" title="stingray.varenergyspectrum.CovarianceSpectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">CovarianceSpectrum</span></code></a>.</p>
+<ul class="simple">
+<li><p><strong>Time lags of faint sources.</strong> They were too small or too large, depending on the frequency of the
+signal: in simulations with 5-10 photons per second in each band, from 0.4 to 1.25 times the true
+value. For bright sources the change is usually negligible. The page <a class="reference internal" href="lag_energy.html"><span class="doc">Time lags as a function of energy</span></a> explains
+why, and compares all versions.</p></li>
+<li><p><strong>Error bars with a separate reference band</strong>, with no photons in common with the energy bands.
+They were too large: if the two bands are equally bright, by 20-30% for the lags and by 2 to 4 times
+for the covariance; if the energy band is 10 times brighter, by about 3 and 11 times. By
+default the reference band contains all the photons, and this does not apply.</p></li>
+<li><p><strong>Error bars of the lags when some GTIs are not used</strong>, for example because they are shorter than
+<code class="docutils literal notranslate"><span class="pre">segment_size</span></code>. They were wrong, or NaN.</p></li>
+</ul>
+</section>
+<section id="light-curves-with-gaussian-error-bars">
+<h3>Light curves with Gaussian error bars<a class="headerlink" href="#light-curves-with-gaussian-error-bars" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who used light curves that are not photon counts, such as fluxes or
+background-subtracted light curves (<code class="docutils literal notranslate"><span class="pre">err_dist=&quot;gauss&quot;</span></code>), and those who read light curves from
+files.</p>
+<p>To study the variability of a source, we need to know how much of it is only noise. In many
+calculations, Stingray assumed that the noise was that of photon counts, even with
+<code class="docutils literal notranslate"><span class="pre">err_dist=&quot;gauss&quot;</span></code>. Now it calculates the noise from the error bars. This changes the rms (the
+amplitude of the variability), the coherence, the errors on the lags, the upper limits on
+pulsations and the power colors. It also changes the powers in Leahy normalization, if
+the error bars are not all equal.</p>
+<p>The results could be completely wrong. For example, a flux of 5 that oscillates by 10%, with
+error bars of 0.5, has an rms of 0.07. Version 2.5 gave 0.</p>
+<p><strong>Reading files.</strong> <a class="reference internal" href="api.html#stingray.Lightcurve.read" title="stingray.Lightcurve.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Lightcurve.read</span></code></a> ignored <code class="docutils literal notranslate"><span class="pre">err_dist</span></code> for text
+files, and considered them all as photon counts (<code class="docutils literal notranslate"><span class="pre">&quot;poisson&quot;</span></code>). Now, if the file has error bars
+and does not specify <code class="docutils literal notranslate"><span class="pre">err_dist</span></code>, the light curve is <code class="docutils literal notranslate"><span class="pre">&quot;gauss&quot;</span></code>. If you have photon counts, say
+it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="s2">"counts.csv"</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"ascii.csv"</span><span class="p">)</span>
+
+<span class="c1"># After, if the file contains photon counts</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="o">.</span><span class="n">read</span><span class="p">(</span>
+    <span class="s2">"counts.csv"</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"ascii.csv"</span><span class="p">,</span> <span class="n">err_dist</span><span class="o">=</span><span class="s2">"poisson"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Light curves in the HEASARC format (<code class="docutils literal notranslate"><span class="pre">fmt=&quot;hea&quot;</span></code>) without error bars were considered as having no
+noise at all. Now Stingray assumes the noise of photon counts, and gives a warning.</p>
+<p><strong>Subtracting light curves.</strong> The difference of two light curves with photon counts now has
+<code class="docutils literal notranslate"><span class="pre">err_dist=&quot;gauss&quot;</span></code> and the right error bars. Before, it was still considered as photon counts. If
+the source has 50 counts per bin and the background 40, the noise level in Leahy normalization was
+5.2 instead of 2.</p>
+<p>See <a class="reference internal" href="error_bars.html"><span class="doc">Poisson noise, Gaussian noise and error bars</span></a> to choose the right <code class="docutils literal notranslate"><span class="pre">err_dist</span></code>.</p>
+</section>
+<section id="simulated-light-curves">
+<h3>Simulated light curves<a class="headerlink" href="#simulated-light-curves" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who used <a class="reference internal" href="api.html#stingray.simulator.simulator.Simulator" title="stingray.simulator.simulator.Simulator"><code class="xref py py-class docutils literal notranslate"><span class="pre">Simulator</span></code></a>, in particular
+to calculate the significance of a signal.</p>
+<ul class="simple">
+<li><p><strong>The rms is now an average.</strong> Before, all simulated light curves had exactly the rms that you
+asked for. Real light curves do not behave like this: each one is a bit different. For a power
+spectrum <span class="math notranslate nohighlight">\(\propto 1/f\)</span>, 1024 bins and <code class="docutils literal notranslate"><span class="pre">rms=0.2</span></code>, the values now go from 0.16 to 0.27. The old
+choice also linked the powers at different frequencies to each other. The scatter of the
+powers was too small: for a spectrum <span class="math notranslate nohighlight">\(\propto 1/f^2\)</span>, by a factor of 2 at the lowest
+frequency.</p></li>
+<li><p><strong>With</strong> <code class="docutils literal notranslate"><span class="pre">red_noise</span></code> <strong>larger than 1, the rms was too small.</strong> For a spectrum
+<span class="math notranslate nohighlight">\(\propto 1/f^2\)</span> and <code class="docutils literal notranslate"><span class="pre">rms=0.2</span></code>, we got 0.14 with <code class="docutils literal notranslate"><span class="pre">red_noise=4</span></code> and 0.08 with
+<code class="docutils literal notranslate"><span class="pre">red_noise=16</span></code>. Now it is 0.2 on average. The mean of the light curves now changes from one
+simulation to the next, as in short observations of a source with slow variations.</p></li>
+<li><p><strong>The power at the highest frequency</strong> was half of what it should be.</p></li>
+<li><p><strong>With the same</strong> <code class="docutils literal notranslate"><span class="pre">random_state</span></code>, you now always get the same light curve. It is not the one
+that version 2.5 gave.</p></li>
+</ul>
+<p>If you pass your own power spectrum and use <code class="docutils literal notranslate"><span class="pre">red_noise</span></code>, the spectrum must now have
+<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">*</span> <span class="pre">red_noise</span> <span class="pre">//</span> <span class="pre">2</span></code> values, or you get an error:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span> <span class="n">mean</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">rms</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">red_noise</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+
+<span class="c1"># Before</span>
+<span class="n">freq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">fft</span><span class="o">.</span><span class="n">rfftfreq</span><span class="p">(</span><span class="mi">1024</span><span class="p">,</span> <span class="n">d</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="mi">1</span><span class="p">:]</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">freq</span><span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">freq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">fft</span><span class="o">.</span><span class="n">rfftfreq</span><span class="p">(</span><span class="mi">1024</span> <span class="o">*</span> <span class="mi">4</span><span class="p">,</span> <span class="n">d</span><span class="o">=</span><span class="mi">1</span><span class="p">)[</span><span class="mi">1</span><span class="p">:]</span>
+<span class="n">lc</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">freq</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="impulse-responses">
+<h3>Impulse responses<a class="headerlink" href="#impulse-responses" title="Link to this heading">¶</a></h3>
+<p><strong>Who is affected:</strong> those who used <code class="docutils literal notranslate"><span class="pre">simple_ir</span></code> or <code class="docutils literal notranslate"><span class="pre">relativistic_ir</span></code>, from
+<a class="reference internal" href="api.html#stingray.simulator.simulator.Simulator" title="stingray.simulator.simulator.Simulator"><code class="xref py py-class docutils literal notranslate"><span class="pre">Simulator</span></code></a> or <code class="docutils literal notranslate"><span class="pre">stingray.simulator.transfer</span></code>.</p>
+<p>An impulse response describes how a short flash of light is delayed and spread in time, for example
+when it is reflected by an accretion disk. Its sum tells how much light comes back. Before, this sum
+depended on the time resolution <code class="docutils literal notranslate"><span class="pre">dt</span></code>. Now it is equal to <code class="docutils literal notranslate"><span class="pre">intensity</span></code>, for any <code class="docutils literal notranslate"><span class="pre">dt</span></code>.</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">simple_ir</span></code>: the sum was <code class="docutils literal notranslate"><span class="pre">intensity</span> <span class="pre">*</span> <span class="pre">width</span> <span class="pre">/</span> <span class="pre">dt</span></code>. With <code class="docutils literal notranslate"><span class="pre">width=2</span></code> and <code class="docutils literal notranslate"><span class="pre">dt=0.125</span></code>, the
+simulated light curves were 16 times too bright. To get the old response, multiply
+<code class="docutils literal notranslate"><span class="pre">intensity</span></code> by <code class="docutils literal notranslate"><span class="pre">width</span> <span class="pre">/</span> <span class="pre">dt</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">simple_ir</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">intensity</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+
+<span class="c1"># After, to get the same response as before</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">simple_ir</span><span class="p">(</span>
+    <span class="n">start</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">intensity</span><span class="o">=</span><span class="mf">0.5</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">sim</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+</pre></div>
+</div>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">relativistic_ir</span></code>: the sum was 20 with the default options and <code class="docutils literal notranslate"><span class="pre">dt=0.125</span></code>, and now it is 1. Use
+the new option <code class="docutils literal notranslate"><span class="pre">intensity</span></code> to change it. The options <code class="docutils literal notranslate"><span class="pre">rise</span></code> and <code class="docutils literal notranslate"><span class="pre">decay</span></code> were per time bin, and
+now they are per second: divide the old values by <code class="docutils literal notranslate"><span class="pre">dt</span></code>.
+The decay now starts at <code class="docutils literal notranslate"><span class="pre">t2</span></code>, and not always at 4 seconds.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Before</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">relativistic_ir</span><span class="p">(</span><span class="n">rise</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">decay</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+
+<span class="c1"># After</span>
+<span class="n">response</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">relativistic_ir</span><span class="p">(</span>
+    <span class="n">rise</span><span class="o">=</span><span class="mf">0.6</span> <span class="o">/</span> <span class="n">sim</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">decay</span><span class="o">=</span><span class="mf">0.1</span> <span class="o">/</span> <span class="n">sim</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+</pre></div>
+</div>
+</li>
+</ul>
+</section>
+<section id="other-corrections">
+<h3>Other corrections<a class="headerlink" href="#other-corrections" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><strong>Dead time.</strong> The model of the noise level with dead time (<code class="docutils literal notranslate"><span class="pre">deadtime_correct</span></code> and
+<a class="reference internal" href="api.html#stingray.deadtime.model.non_paralyzable_dead_time_model" title="stingray.deadtime.model.non_paralyzable_dead_time_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">non_paralyzable_dead_time_model()</span></code></a>) was wrong at very high count
+rates and short bin times. With a dead time of 2.5 ms and 350 <em>detected</em> counts per second, the error
+was up to 37% with <code class="docutils literal notranslate"><span class="pre">dt=1/4096</span></code>, below 1000 Hz. With 300 counts per second and <code class="docutils literal notranslate"><span class="pre">dt=1/2048</span></code>, there is no change.</p></li>
+<li><p><a class="reference internal" href="api.html#stingray.CrossCorrelation" title="stingray.CrossCorrelation"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossCorrelation</span></code></a> with <code class="docutils literal notranslate"><span class="pre">norm=&quot;variance&quot;</span></code> was wrong for light curves with few
+counts per bin. The peak, that should be about 1 for two light curves with the same signal, could be
+too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
+was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ExcessVarianceSpectrum</span></code> always gave NaN. Now it gives the results.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">lc.to_lightkurve()</span></code> now writes counts per second, not counts per bin.</p></li>
+<li><p>The default planetary ephemeris (the table with the positions of the planets) in
+<a class="reference internal" href="api.html#stingray.pulse.get_orbital_correction_from_ephemeris_file" title="stingray.pulse.get_orbital_correction_from_ephemeris_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_orbital_correction_from_ephemeris_file()</span></code></a> is now <code class="docutils literal notranslate"><span class="pre">DE421</span></code>. For the
+old one, use <code class="docutils literal notranslate"><span class="pre">ephem=&quot;DE405&quot;</span></code>.</p></li>
+</ul>
+</section>
+</section>
+<section id="main-new-features">
+<h2>Main new features<a class="headerlink" href="#main-new-features" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>Bispectra</strong> between different light curves, and as a function of time, with new plots and
+normalizations: see <a class="reference internal" href="api.html#stingray.bispectrum.CrossBispectrum" title="stingray.bispectrum.CrossBispectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossBispectrum</span></code></a>,
+<a class="reference internal" href="api.html#stingray.bispectrum.DynamicalBispectrum" title="stingray.bispectrum.DynamicalBispectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicalBispectrum</span></code></a>, and the <a class="reference internal" href="notebooks/Bispectrum/bispectrum_tutorial.html"><span class="doc">tutorial</span></a>.</p></li>
+<li><p><strong>Power and cross spectra of events without binning them</strong> in a light curve, with
+<code class="docutils literal notranslate"><span class="pre">ft_method=&quot;nufft&quot;</span></code> (it needs the <code class="docutils literal notranslate"><span class="pre">finufft</span></code> package): see <a class="reference internal" href="ft_method.html"><span class="doc">Choosing the Fourier transform method for event data</span></a>. Also the dead-time correction can use it:
+see <a class="reference internal" href="deadtime.html"><span class="doc">Dealing with dead time</span></a>.</p></li>
+<li><p><strong>Coherence between two detectors</strong>, with no need to know the noise level: see
+<a class="reference internal" href="api.html#stingray.crossspectrum.cross_detector_spectral_matrix" title="stingray.crossspectrum.cross_detector_spectral_matrix"><code class="xref py py-func docutils literal notranslate"><span class="pre">cross_detector_spectral_matrix()</span></code></a> and the page on
+<a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a>.</p></li>
+<li><p><strong>Lag, covariance and rms spectra from light curves</strong>, one per energy band, and not only from
+event lists: see <a class="reference internal" href="api.html#stingray.varenergyspectrum.VarEnergySpectrum" title="stingray.varenergyspectrum.VarEnergySpectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">VarEnergySpectrum</span></code></a>.</p></li>
+<li><p><strong>Pulsation searches with weighted photons</strong>, where each photon counts according to its
+probability of coming from the source: see <a class="reference internal" href="api.html#stingray.pulse.z_n" title="stingray.pulse.z_n"><code class="xref py py-func docutils literal notranslate"><span class="pre">z_n()</span></code></a> and
+<a class="reference internal" href="api.html#stingray.pulse.htest" title="stingray.pulse.htest"><code class="xref py py-func docutils literal notranslate"><span class="pre">htest()</span></code></a>. There are also functions for the significance of the H-test,
+such as <a class="reference internal" href="api.html#stingray.stats.htest_probability" title="stingray.stats.htest_probability"><code class="xref py py-func docutils literal notranslate"><span class="pre">htest_probability()</span></code></a>.</p></li>
+<li><p><strong>Following a quasi-periodic oscillation</strong> that moves in frequency, also across gaps, with
+<a class="reference internal" href="api.html#stingray.DynamicalPowerspectrum.trace_maximum" title="stingray.powerspectrum.DynamicalPowerspectrum"><code class="xref py py-meth docutils literal notranslate"><span class="pre">DynamicalPowerspectrum.trace_maximum</span></code></a>.</p></li>
+<li><p><strong>Speed</strong>: <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">stingray</span></code> is about 3.5 times faster, and so are, by different amounts, the
+fits in <code class="docutils literal notranslate"><span class="pre">stingray.modeling</span></code>, the dead-time models and the pulsation searches with weights.</p></li>
+</ul>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">What’s new in Stingray 3.0 and how to migrate</a><ul>
+<li><a class="reference internal" href="#changes-that-break-old-scripts">Changes that break old scripts</a><ul>
+<li><a class="reference internal" href="#python-3-12-and-numpy-2">Python 3.12 and NumPy 2</a></li>
+<li><a class="reference internal" href="#functions-must-be-imported-from-their-modules">Functions must be imported from their modules</a></li>
+<li><a class="reference internal" href="#old-names-were-removed">Old names were removed</a></li>
+<li><a class="reference internal" href="#covariancespectrum-was-removed"><code class="docutils literal notranslate"><span class="pre">Covariancespectrum</span></code> was removed</a></li>
+<li><a class="reference internal" href="#tstart-and-tseg-of-light-curves-are-read-only"><code class="docutils literal notranslate"><span class="pre">tstart</span></code> and <code class="docutils literal notranslate"><span class="pre">tseg</span></code> of light curves are read-only</a></li>
+<li><a class="reference internal" href="#lomb-scargle-time-lags-have-error-bars">Lomb-Scargle time lags have error bars</a></li>
+<li><a class="reference internal" href="#the-bispectrum-is-calculated-in-a-different-way">The bispectrum is calculated in a different way</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#changes-that-alter-the-numbers">Changes that alter the numbers</a><ul>
+<li><a class="reference internal" href="#good-time-intervals-in-power-spectra">Good time intervals in power spectra</a></li>
+<li><a class="reference internal" href="#intrinsic-coherence">Intrinsic coherence</a></li>
+<li><a class="reference internal" href="#time-lags-and-covariance-as-a-function-of-energy">Time lags and covariance as a function of energy</a></li>
+<li><a class="reference internal" href="#light-curves-with-gaussian-error-bars">Light curves with Gaussian error bars</a></li>
+<li><a class="reference internal" href="#simulated-light-curves">Simulated light curves</a></li>
+<li><a class="reference internal" href="#impulse-responses">Impulse responses</a></li>
+<li><a class="reference internal" href="#other-corrections">Other corrections</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#main-new-features">Main new features</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/whats_new_3.0.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

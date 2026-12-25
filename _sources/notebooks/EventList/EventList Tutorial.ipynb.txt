@@ -1,0 +1,975 @@
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Contents"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "This notebook covers the basics of creating an event list object and carrying out various operations such as simulating time and energies, joining, storing and retrieving event lists."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Setup"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Import some useful libraries."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 1,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import numpy as np\n",
+    "\n",
+    "from matplotlib import pyplot as plt\n",
+    "%matplotlib inline"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Import some relevant stingray classes."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "from stingray import EventList, Lightcurve"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Creating EventList from Photon Arrival Times"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Given photon arrival times, an eventlist object can be created. Times are assumed to be seconds from a reference MJD, that can optionally be specified with the `mjdref` keyword and attribute."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "times = [0.5, 1.1, 2.2, 3.7]\n",
+    "mjdref=58000."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Create event list object by passing arrival times as argument."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 4,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([0.5, 1.1, 2.2, 3.7])"
+      ]
+     },
+     "execution_count": 4,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev = EventList(times, mjdref=mjdref)\n",
+    "ev.time"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "One can add all sorts of data to the `EventList` object, it is very flexible. In general, we suggest to stick with easily interpretable attributes, like `energy` or `pi`.\n",
+    "\n",
+    "```\n",
+    "ev.energy = [0., 3., 4., 20.]\n",
+    "```\n",
+    "\n",
+    "is the same as "
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 5,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "energy = [0., 3., 4., 20.]\n",
+    "ev = EventList(times, energy=energy, mjdref=mjdref)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "It is always recommended to specify the good time intervals (GTIs) of the event list, as the time intervals where the instrument was fully operational. If not specified, GTIs are defined automatically as the first and the last event time."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 6,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "gti = [[0, 4]]\n",
+    "ev = EventList(times, gti=gti, energy=energy, mjdref=mjdref)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Roundtrip to Astropy-compatible formats\n",
+    "\n",
+    "`EventList` has the following methods that allow an easy roundtrip to Astropy objects: `to_astropy_table`, `to_astropy_timeseries`, `from_astropy_table`, `from_astropy_timeseries`\n",
+    "\n",
+    "This allows a better interoperability with the Astropy ecosystem. \n",
+    "\n",
+    "In this roundtrip, a `Table` or `Timeseries` object is created, having as columns `time` and all other attributes of the same size (e.g. `pi`, `energy`), and the rest of the attributes (e.g. `gti`, `mjdref`) in the table's metadata."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 7,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/html": [
+       "<div><i>Table length=4</i>\n",
+       "<table id=\"table4749107728\" class=\"table-striped table-bordered table-condensed\">\n",
+       "<thead><tr><th>energy</th><th>time</th></tr></thead>\n",
+       "<thead><tr><th>float64</th><th>float64</th></tr></thead>\n",
+       "<tr><td>0.0</td><td>0.5</td></tr>\n",
+       "<tr><td>3.0</td><td>1.1</td></tr>\n",
+       "<tr><td>4.0</td><td>2.2</td></tr>\n",
+       "<tr><td>20.0</td><td>3.7</td></tr>\n",
+       "</table></div>"
+      ],
+      "text/plain": [
+       "<Table length=4>\n",
+       " energy   time \n",
+       "float64 float64\n",
+       "------- -------\n",
+       "    0.0     0.5\n",
+       "    3.0     1.1\n",
+       "    4.0     2.2\n",
+       "   20.0     3.7"
+      ]
+     },
+     "execution_count": 7,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "table = ev.to_astropy_table()\n",
+    "table"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "When converting to `Timeseries`, times are transformed into `astropy.time.TimeDelta` objects."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 8,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/html": [
+       "<div><i>TimeSeries length=4</i>\n",
+       "<table id=\"table4755559760\" class=\"table-striped table-bordered table-condensed\">\n",
+       "<thead><tr><th>time</th><th>energy</th></tr></thead>\n",
+       "<thead><tr><th>TimeDelta</th><th>float64</th></tr></thead>\n",
+       "<tr><td>5.787037037037037e-06</td><td>0.0</td></tr>\n",
+       "<tr><td>1.2731481481481482e-05</td><td>3.0</td></tr>\n",
+       "<tr><td>2.5462962962962965e-05</td><td>4.0</td></tr>\n",
+       "<tr><td>4.282407407407408e-05</td><td>20.0</td></tr>\n",
+       "</table></div>"
+      ],
+      "text/plain": [
+       "<TimeSeries length=4>\n",
+       "         time           energy\n",
+       "      TimeDelta        float64\n",
+       "---------------------- -------\n",
+       " 5.787037037037037e-06     0.0\n",
+       "1.2731481481481482e-05     3.0\n",
+       "2.5462962962962965e-05     4.0\n",
+       " 4.282407407407408e-05    20.0"
+      ]
+     },
+     "execution_count": 8,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "timeseries = ev.to_astropy_timeseries()\n",
+    "timeseries"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 9,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "{'dt': 0,\n",
+       " 'high_precision': False,\n",
+       " 'mjdref': 58000.0,\n",
+       " 'notes': '',\n",
+       " 'gti': array([[0, 4]])}"
+      ]
+     },
+     "execution_count": 9,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "table.meta"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Of course, these objects can be converted back to event lists. The user should be careful in defining the proper column names and metadata so that the final object is a valid `EventList`"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 10,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "table_ev = EventList.from_astropy_table(table)\n",
+    "table_ts = EventList.from_astropy_timeseries(timeseries)\n"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 11,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "(array([0.5, 1.1, 2.2, 3.7]), array([0.5, 1.1, 2.2, 3.7]))"
+      ]
+     },
+     "execution_count": 11,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "table_ev.time, table_ts.time"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Loading and writing EventList objects\n",
+    "\n",
+    "We made it possible to save and load data in a number of different formats.\n",
+    "\n",
+    "The general syntax is\n",
+    "\n",
+    "```\n",
+    "ev = EventList.read(filename, format)\n",
+    "\n",
+    "ev.write(filename, format)\n",
+    "\n",
+    "```\n",
+    "\n",
+    "There are three main blocks of formats that might be useful:\n",
+    "\n",
+    "1. (read-only) HEASoft-compatible formats -> read event data from HEASOFT-supported missions\n",
+    "\n",
+    "2. `pickle`: reading and saving EventLists from/to Python pickle objects\n",
+    "\n",
+    "3. Any format compatible with `astropy.table.Table` objects."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Loading an EventList from an X-ray observation in HEASoft-compatible format\n",
+    "\n",
+    "Loading event data from HEASoft-supported missions in FITS format is easy. It's sufficient to use the `read` method with `hea` or, equivalently, `ogip`, as format. \n",
+    "\n",
+    "Beware: please use `hea` or `ogip`, not `fits`! It would make the roundrip to Astropy tables more complicated, as Astropy supports a generic FITS writer which is not necessarily compatible with HEASoft."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 12,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "ev = EventList.read('events.fits', 'ogip')"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Times are saved to the `time` attribute, GTIs to the `gti` attribute, MJDREF to the `mjdref` attribute, etc. "
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 13,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([80000617.17802332, 80000353.19656566, 80000056.48970987,\n",
+       "       80000067.3417053 , 80000637.37147714, 80000777.77507702,\n",
+       "       80000158.56582601, 80000630.6828581 , 80000562.67902566,\n",
+       "       80000816.81600319], dtype=float64)"
+      ]
+     },
+     "execution_count": 13,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.time[:10]"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 14,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "np.longdouble('55197.00076601852')"
+      ]
+     },
+     "execution_count": 14,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.mjdref"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 15,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([[80000000., 80001025.]], dtype=float64)"
+      ]
+     },
+     "execution_count": 15,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.gti"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Roundtrip to pickle objects\n",
+    "\n",
+    "It is possible to save and load eventlist objects using `pickle`."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 16,
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "stingray/events.py:638: UserWarning: Loading a pickle file can run arbitrary code. Only read pickle files that you produced yourself with Stingray.\n",
+      "  return super().read(filename=filename, fmt=fmt, **kwargs)\n"
+     ]
+    },
+    {
+     "data": {
+      "text/plain": [
+       "(True, True)"
+      ]
+     },
+     "execution_count": 16,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.write(\"events.p\", \"pickle\")\n",
+    "ev2 = EventList.read(\"events.p\", \"pickle\")\n",
+    "\n",
+    "np.allclose(ev2.time, ev.time), np.allclose(ev2.gti, ev.gti)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Roundtrip to Astropy-compatible formats\n",
+    "\n",
+    "If the `read` and `write` methods receive a format which is not `hea`, `ogip`, or `pickle`, the event list is transformed into an `Astropy` `Table` object with the methods described above, and the readers and writers from the `Table` class are used instead. This allows to extend the save/load operations to a large number of formats, including `hdf5` and enhanced CSV (`ascii.ecsv`).\n",
+    "\n",
+    "Note that columns coming from the `EVENTS` (or equivalent) fits extension, those having the same length as `time`, when converting to `astropy` tables they become columns of the table. All the others, including `gti`, are treated as metadata.\n",
+    "\n",
+    "Care should be used in selecting formats that preserve metadata. For example, simple CSV format loses all metadata, including MJDREF, GTIs etc."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 17,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([80000617.17802332, 80000353.19656566, 80000056.48970987,\n",
+       "       80000067.3417053 , 80000637.37147714, 80000777.77507702,\n",
+       "       80000158.56582601, 80000630.6828581 , 80000562.67902566,\n",
+       "       80000816.81600319])"
+      ]
+     },
+     "execution_count": 17,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.write(\"events.hdf5\", \"hdf5\")\n",
+    "ev3 = EventList.read(\"events.hdf5\", \"hdf5\")\n",
+    "ev3.time[:10]"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 18,
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "stingray/io.py:1753: UserWarning: ascii.ecsv output does not serialize the metadata at the moment. Some attributes will be lost.\n",
+      "  warnings.warn(\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "# %ECSV 1.0\n",
+      "# ---\n",
+      "# datatype:\n",
+      "# - {name: energy, datatype: float64}\n",
+      "# - {name: pi, datatype: int32}\n",
+      "# - {name: time, datatype: float64}\n",
+      "# meta: !!omap\n",
+      "# - {detector_key: NONE}\n",
+      "# - {dt: 0.0}\n",
+      "# - {gtistring: GTI}\n",
+      "# - {hduname: EVENTS}\n",
+      "# - {header: 'XTENSION= ''BINTABLE''           / binary table extension                         BITPIX  =                    8 / array\n",
+      "#     data type                                NAXIS   =                    2 / number of array dimensions                     NAXIS1  =                   12\n",
+      "#     / length of dimension 1                          NAXIS2  =                 1000 / length of dimension 2                          PCOUNT  =                    0\n",
+      "#     / number of group parameters                     GCOUNT  =                    1 / number of groups                               TFIELDS\n",
+      "#     =                    2 / number of table fields                         TTYPE1  = ''TIME    ''                                                            TFORM1  =\n",
+      "#     ''1D      ''                                                            TTYPE2  = ''PI      ''                                                            TFORM2  =\n",
+      "#     ''1J      ''                                                            EXTNAME = ''EVENTS  ''           / extension name                                 OBSERVER=\n",
+      "#     ''Edwige Bubble''                                                       TELESCOP= ''NuSTAR  ''           / Telescope (mission) name                       INSTRUME=\n",
+      "#     ''FPMA    ''           / Instrument name                                OBS_ID  = ''00000000001''        / Observation ID                                 TARG_ID\n",
+      "#     =                    0 / Target ID                                      OBJECT  = ''Fake X-1''           / Name of observed object                        RA_OBJ  =                  0.0\n",
+      "#     / [deg] R.A. Object                              DEC_OBJ =                  0.0 / [deg] Dec Object                               RA_NOM  =                  0.0\n",
+      "#     / Right Ascension used for barycenter correctionsDEC_NOM =                  0.0 / Declination used for barycenter corrections    RA_PNT  =                  0.0\n",
+      "#     / [deg] RA pointing                              DEC_PNT =                  0.0 / [deg] Dec pointing                             PA_PNT  =                  0.0\n",
+      "#     / [deg] Position angle (roll)                    EQUINOX =               2000.0 / Equinox of celestial coord system              RADECSYS=\n"
+     ]
+    },
+    {
+     "data": {
+      "text/plain": [
+       "array([80000617.17802332, 80000353.19656566, 80000056.48970987,\n",
+       "       80000067.3417053 , 80000637.37147714, 80000777.77507702,\n",
+       "       80000158.56582601, 80000630.6828581 , 80000562.67902566,\n",
+       "       80000816.81600319])"
+      ]
+     },
+     "execution_count": 18,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "# Try the round trip again to verify that everything works\n",
+    "\n",
+    "ev.write(\"events.ecsv\", \"ascii.ecsv\")\n",
+    "ev4 = EventList.read(\"events.ecsv\", \"ascii.ecsv\")\n",
+    "!head -n 25 events.ecsv\n",
+    "ev4.time[:10]"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Transforming a Lightcurve into an EventList."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Event lists can be obtained from light curves, where the standard followed is as follows: as many events are created as the counts in the lightcurve at the time specified by time bins.\n",
+    "\n",
+    "To demonstrate this, let us define a light curve."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 19,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "times = np.arange(3)\n",
+    "counts = np.floor(np.random.rand(3)*5)\n",
+    "lc = Lightcurve(times, counts, skip_checks=True, dt=1.)"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 20,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "(array([0, 1, 2]), array([0., 3., 2.]))"
+      ]
+     },
+     "execution_count": 20,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "lc.time, lc.counts"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Now, eventlist can be loaded by calling static `from_lc()` method."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 21,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([1., 1., 1., 2., 2.])"
+      ]
+     },
+     "execution_count": 21,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev = EventList.from_lc(lc)\n",
+    "ev.time"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Simulating EventList from Lightcurve"
+   ]
+  },
+  {
+   "attachments": {},
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "An arguably better way is having proper random events, reproducing the initial light curve within the errors. Stingray does this by using the inverse CDF method, using the light curve as a binned probability distribution.\n",
+    "Please note that in this case we will have to create the EventList object before (in technical terms, `simulate_times` is not a static method.). See simulation tutorial for more details.\n"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 22,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([0.52294742, 1.11708459, 1.33847194, 1.43532698, 1.70865734,\n",
+       "       1.78175507, 1.93206655, 2.20660298])"
+      ]
+     },
+     "execution_count": 22,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev = EventList()\n",
+    "ev.simulate_times(lc)\n",
+    "ev.time"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Creating a light curve from an EventList object"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "After simulating event list, the original light curve can be recovered. Let's demonstrate by creating a light curve."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 23,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "dt = 1.\n",
+    "times = np.arange(50)\n",
+    "counts = np.floor(np.random.rand(50)*50000)\n",
+    "lc = Lightcurve(times, counts, skip_checks=True, dt=1.)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Simulate an event list."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 24,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "ev = EventList()\n",
+    "ev = ev.from_lc(lc)"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 25,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([[-0.5, 49.5]])"
+      ]
+     },
+     "execution_count": 25,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.gti"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Recover original light curve curve using `to_lc()` method. Here, `dt` defines time resolution, `tstart` the starting time, and `tseg` the total time duration."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 26,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "lc_new = ev.to_lc(dt=1)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Let us verify that this has worked properly, by comparing the input and output light curves"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 27,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "image/png": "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6lF7TXpzD0oA9ghNAOCn4la39vUlAHDD8BwA+BHdIkn3lvTFHpQAikZPEwD42dZJ+5Oz5Fb29WLbsgclULYITQhozPlAMGLPScA/EZoQ0JjzAQAoK8xpQsBhzgcAwBfoaULAYc4HAMAXCE0ISMz5AACUNYbnAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALFByAAAAL2J7p+BFaAIAwIvY3il4MTwHAMATYnun0EBPEwAAT4jtnUIDoQkAAC9ge6fgx/AcAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAAAAoQkAAMA76GkCAACwQGgCAACwQGgCAACwQGgCAACwQGgCAACwQGgCAACwQGgCAACwQGgCAACwQGgCAACwUN6mEYDAlZud8VivAQA8EZqAIBe3urWvLwEAggLDc0AQqhJdU7plVrNur231cwAAj0ZPExCEwsLDZX9yltzKvm7VXgOTfg4A4NF8+lNy3759MmDAAKlXr56EhYXJxx9/7PG6w+GQmTNnSt26daVy5cqSkJAgX3/9tUeb7777Tl577TWJioqSmJgYGTFihNy8edOjzZdffinPP/+8VKpUSRo0aCDz589/6Fo2bNggzZs3N23atGkjW7ZsKaX/aqBsaAiKjK1tdRCYAMDPQ1Nubq7Ex8fL0qVLC31dw827774ry5Ytky+++EIiIyOlb9++cufOHVcbDUxnz56VHTt2yObNm00Q+/nPf+56/caNG9KnTx9p1KiRHD9+XN555x2ZPXu2/Pa3v3W1OXTokLz66qsmcJ08eVIGDhxojjNnzpTyHQAAAIHCp8Nz/fr1M0dhtJdp0aJFMmPGDHn55ZfNc7///e8lLi7O9Ei98sorcu7cOdm6dascPXpUOnbsaNq899578tJLL8m//uu/mh6s//iP/5C7d+/KihUrpEKFCtKqVSs5deqUJCcnu8LV4sWL5cUXX5TJkyeb8zfffNOEsCVLlpjABgAA4LeTGC5duiSpqalmSM4pOjpaOnfuLCkpKeZcH3VIzhmYlLYPDw83PVPONi+88IIJTE7aW3XhwgXJzMx0tXH/Os42zq9TmLy8PNOL5X4AAIDg5bcTwTUwKe1Zcqfnztf0sXbt2h6vly9fXqpXr+7RpkmTJg+9h/O12NhY81jU1ynMvHnzZM6cOU/03wgAwJN6VL016rCFUGjyd9OnT5ekpCTXufY06SRzAADKErXYyo7fDs/VqVPHPKalpXk8r+fO1/QxPT3d4/X79++bFXXubQp7D/ev8ag2ztcLU7FiRbNiz/0AAMDfarFRhy0Eepp0SE1Dy65du6Rdu3au3hydqzRmzBhz3rVrV8nKyjKr4jp06GCe2717txQUFJi5T842r7/+uty7d08iIiLMczrJu1mzZmZoztlGv87EiRNdX1/b6PMAypajoID6UoAXa7FRhy1IQpPWU7p48aLH5G9d2aZzkho2bGhCzFtvvSVPP/20CVFvvPGGWRGn5QBUixYtzKq3UaNGmVVuGozGjRtnVtZpO/V3f/d3Zu6RlhOYOnWqKSOgq+UWLlzo+roTJkyQH/3oR7JgwQLp37+/rF27Vo4dO+ZRlgBA2QSm7kkxcig2x/ovaP3FQZ0phHItNoRIaNJg0rNnT9e5c45QYmKirFq1SqZMmWJqOWlpAO1R6t69uykxoAUonbSkgAal3r17m1VzgwcPNrWd3Ffcbd++XcaOHWt6o2rWrGkKZrrXcnruuedkzZo1przBv/zLv5iQpmUNWrdmzy6gLOlfzbaBSR2MzTGfwy8OAEEfmnr06GHqMT2KVgmfO3euOR5Fe6U08BSlbdu2sn///iLb/PSnPzUHAP+QlnhGIqNrPXJVEJNfAZQ1v53TBCC0aWCiBwmAP/Hb1XMAAAD+hNAEAABggdAEAABggdAEAABggdAEAABggdAEAABggdAEAABggdAEAABggdAEAABggYrggA/oNiAleR4A4HuEJsAH2DcNAAIPw3NAGakSXVO6ZVazaqvttD0AwH/Q0wSUkbDwcNmfnCW3sq8X21YDk7YHAPgPQhNQhjQIRcbW5p4DQADiT1kAAAALhCYAAAALDM8BAIAyl1tMiRV/nNtJaAIAAH5XeqVbZjWzeMafghOhCQAAlGnplYOxOcW21TYZl89JZHSth97DV0GK0AQAAPym9EpudoarF6qw3qibv0zz2SpkQhMABDm27UEglV6pUoLeqLJGaAKAIMe2PQim3qgqPtwtgdAEAEGoJH+ts20P/E2YnxYCJjQBQBBi2x7A+whNABCk/PWvdSBQ+U/xAwAAAD9GaAIAALBAaAIAALBAaAIAALBAaAIAALBAaAIAALBAaAIAALBAaAIAALBAccsQwGadAAA8OUJTCGCzTgAAnhzDc0G+WacNNusEAKB49DQFKTbrBADAuwhNQYzNOgEA8B5CE4Ayx+IEAIGI0ASgzLE4AUAgIjQBKNPFCQdjc4pty+IEoOzRA1w8QhOAMsHiBMC/0QNcPEITgIBenMBfx8Djowe4ZAhNAAKav/11/KgQV9xrgC/QA1wyhCYAAcef/zr2txAHFIfyNPYITQACjr/9dVySEKeY6A4EJkITgIDkT38dlyTElVWQA+B9hCYACLIQB6B08KcOAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABYpbAgC86lEbE7NhMQIdoekBS5culXfeeUdSU1MlPj5e3nvvPenUqZNv/nUAIACxaTGCFcNzbtatWydJSUkya9YsOXHihAlNffv2lfT0dN/9CwFAAHBuWmyDDYsRqMIcDofD1xfhLzp37izPPvusLFmyxJwXFBRIgwYNZPz48TJt2jSPtnl5eeZwunHjhmmbnZ0tUVFRZX7tAOBrjoICq02L2bAY/kR/f0dHR1v9/mZ47nt3796V48ePy/Tp0103Jzw8XBISEiQlJeWhGzdv3jyZM2eOt//tACBgsWkxgh3Dc9+7fv265OfnS1xcnMcN0nOd3/QgDVeaSp3HlStXyuZfDAAA+AQ9TY+pYsWK5gAAAKGBnqbv1axZU8qVKydpaWkeN0jP69Sp44t/GwAA4EcITd+rUKGCdOjQQXbt2uW6OToRXM+7du3qq38fAADgJxiec6PlBhITE6Vjx46mNtOiRYskNzdXhg0b5rt/IQAA4BcITW6GDBkiGRkZMnPmTDP5u127drJ169aHJocDAIDQQ50mH9R5AAAAgff7mzlNAAAAFghNAAAAFghNAAAAFghNAAAAFghNAAAAFghNAAAAFqjT5CUOh8O1dBEAAAQG5+9t5+/xohCavCQnJ8c8NmjQwFtvCQAAyvD3uNZrKgrFLb1E96m7evWqVKtWTcLCwsTbKVjD2JUrVyicWQa432WL+839DmZ8f/v//dYeJg1M9erVk/Dwomct0dPkJXqj69evL6VJvwGoNl52uN9li/vN/Q5mfH/79/0urofJiYngAAAAFghNAAAAFghNAaBixYoya9Ys8wjud7Dh+5v7Hcz4/g6u+81EcAAAAAv0NAEAAFggNAEAAFggNAEAAFggNAEAAFggNPm5pUuXSuPGjaVSpUrSuXNnOXLkiK8vKSjs27dPBgwYYCrAagX3jz/++KEKsTNnzpS6detK5cqVJSEhQb7++mufXW+gmzdvnjz77LOmYn7t2rVl4MCBcuHCBY82d+7ckbFjx0qNGjWkatWqMnjwYElLS/PZNQeyDz74QNq2besq8Ne1a1f57LPPXK9zr0vX22+/bX6uTJw4kXteCmbPnm3ur/vRvHnzMvn+JjT5sXXr1klSUpJZPnnixAmJj4+Xvn37Snp6uq8vLeDl5uaa+6mhtDDz58+Xd999V5YtWyZffPGFREZGmnuv/2dEye3du9f8EDt8+LDs2LFD7t27J3369DH/Dk6TJk2STZs2yYYNG0x73ZZo0KBB3O7HoLsT6C/u48ePy7Fjx6RXr17y8ssvy9mzZ7nXpezo0aPym9/8xoRWd3x/e1erVq3k2rVrruPAgQNlc68d8FudOnVyjB071nWen5/vqFevnmPevHk+va5go/832Lhxo+u8oKDAUadOHcc777zjei4rK8tRsWJFxx/+8AcfXWVwSU9PN/d97969rvsbERHh2LBhg6vNuXPnTJuUlBQfXmnwiI2NdSxfvpx7XYpycnIcTz/9tGPHjh2OH/3oR44JEyaY5/n+9q5Zs2Y54uPjC32ttO81PU1+6u7du+avRB0Wct/fTs9TUlJ8em3B7tKlS5Kamupx73VfIh0e5d57R3Z2tnmsXr26edTvde19cr/n2t3esGFD7vkTys/Pl7Vr15pePR2m416XHu1N7d+/v8f3seKee59Ol9DpFU899ZS89tprcvny5TK512zY66euX79uftjFxcV5PK/n58+f99l1hQINTKqwe+98DY+voKDAzPXo1q2btG7d2nXPK1SoIDExMdxzLzl9+rQJSTqkrPM6Nm7cKC1btpRTp05xr0uBBlOdRqHDcw/i+9u79A/YVatWSbNmzczQ3Jw5c+T555+XM2fOlPq9JjQBKPO/xvWHm/scBHif/kLRgKS9eh999JEkJiaa+R3wvitXrsiECRPMfD1dtIPS1a9fP9fHOndMQ1SjRo1k/fr1ZuFOaWJ4zk/VrFlTypUr99CMfz2vU6eOz64rFDjvL/fe+8aNGyebN2+Wzz//3ExWdr/nOiSdlZXl0Z7v98enf203bdpUOnToYFYv6sKHxYsXc69LgQ4J6QKd9u3bS/ny5c2hAVUXk+jH2svB93fp0V6lZ555Ri5evFjq39+EJj/+gac/7Hbt2uUxrKHn2uWO0tOkSRPzfy73e3/jxg2zio57/3h0vr0GJh0i2r17t7nH7vR7PSIiwuOea0kCnafAPfcO/fmRl5fHvS4FvXv3NsOh2rPnPDp27Gjm2jg/5vu79Ny8eVO++eYbUyKm1H+WPPFUcpSatWvXmhVbq1atcnz11VeOn//8546YmBhHamoqd90Lq1xOnjxpDv2/QXJysvn4f/7nf8zrb7/9trnXn3zyiePLL790vPzyy44mTZo4bt++zb1/DGPGjHFER0c79uzZ47h27ZrruHXrlqvN6NGjHQ0bNnTs3r3bcezYMUfXrl3NgZKbNm2aWZl46dIl8/2r52FhYY7t27dzr8uI++o5xfe39/zTP/2T+Vmi398HDx50JCQkOGrWrGlW5Zb2vSY0+bn33nvP/ONXqFDBlCA4fPiwry8pKHz++ecmLD14JCYmusoOvPHGG464uDgTXHv37u24cOGCry87YBV2r/VYuXKlq40G0n/8x380S+OrVKni+MlPfmKCFUpu+PDhjkaNGpmfG7Vq1TLfv87AxL32TWji+9t7hgwZ4qhbt675/v7BD35gzi9evFgm9zpM/+fJ+6sAAACCG3OaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAAAALBCaAISsn/3sZzJw4EBfXwaAAFHe1xcAAKUhLCysyNdnzZolixcvNpsJA4ANQhOAoHTt2jXXx+vWrZOZM2ea3c6dqlatag4AsMXwHICgVKdOHdcRHR1tep7cn9PA9ODwXI8ePWT8+PEyceJEiY2Nlbi4OPnd734nubm5MmzYMKlWrZo0bdpUPvvsM4+vdebMGenXr595T/2coUOHyvXr112vf/TRR9KmTRupXLmy1KhRQxISEsx7AggshCYAcLN69WqpWbOmHDlyxASoMWPGyE9/+lN57rnn5MSJE9KnTx8Tim7dumXaZ2VlSa9eveSHP/yhHDt2TLZu3SppaWnyt3/7t64er1dffVWGDx8u586dkz179sigQYMYFgQCUJiDAX0AQW7VqlWm90gDjjvtadLnPv74Y1dPU35+vuzfv9+c68faS6Uh5/e//715LjU1VerWrSspKSnSpUsXeeutt0z7bdu2ud7322+/lQYNGpjhwJs3b0qHDh3kz3/+szRq1KhM/7sBeBdzmgDATdu2bV0flytXzgyn6dCakw6/qfT0dPP4pz/9ST7//PNC50d98803pmeqd+/e5j369u1rzv/mb/7GDP8BCCwMzwGAm4iICI/7oXOh3J9zrsorKCgwj9qTNGDAADl16pTH8fXXX8sLL7xggteOHTvMPKiWLVvKe++9J82aNZNLly5x34EAQ2gCgCfQvn17OXv2rDRu3NhMEnc/IiMjXUGrW7duMmfOHDl58qRUqFBBNm7cyH0HAgyhCQCewNixY+W7774zk72PHj1qhuR0fpOuttM5UV988YX8+te/NpPEL1++LH/84x8lIyNDWrRowX0HAgxzmgDgCdSrV08OHjwoU6dONfOV8vLyzITvF198UcLDwyUqKkr27dsnixYtkhs3bpjXFixYYEoUAAgsrJ4DAACwwPAcAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACABUITAACAFO//Ac8KnJyvYBNaAAAAAElFTkSuQmCC",
+      "text/plain": [
+       "<Figure size 640x480 with 1 Axes>"
+      ]
+     },
+     "metadata": {},
+     "output_type": "display_data"
+    }
+   ],
+   "source": [
+    "plt.plot(lc.time, lc.counts,'r-', lc_new.counts, 'g-', drawstyle=\"steps-mid\")\n",
+    "plt.xlabel('Times')\n",
+    "plt.ylabel('Counts');"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "... and their difference"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 28,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "image/png": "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fPzxx/Hoo49WlZ100klx3HHHxfjx42v8GbNnz44TTzwx3nvvvejUqdN2ndeaNWuiZcuWsXr16mjRosUOXx8AsPNs7+d32bQsbdy4MebOnRv9+vWrKmvUqFHxeubMmTXuk8qrb5+klqhtbZ+kCquoqIhWrVptc5sNGzYUFVx9AQAaprIJSytXrozNmzdH27ZttypPr5cuXVrjPqn882y/fv36og9TunWXS5ijR48ukmjlklq3AICGqWzCUl1Lnb2/9a1vRborec8992S3HTFiRNECVbksWrRop50nALBzNYky0aZNm2jcuHEsW7Zsq/L0ul27djXuk8q3Z/vKoJT6Kc2YMeMz+x01b968WACAhq9sWpaaNWsWPXr0iOnTp1eVpQ7e6XXv3r1r3CeVV98+mTZt2lbbVwalt956K5544olo3bp1HV4FAFBuyqZlKUnTBgwaNCh69uxZjFgbO3ZsMdrtkksuKdanOZIOOuigok9RMmzYsDj55JNjzJgxceaZZ8akSZNizpw5ce+991YFpXPPPbeYNiCNmEt9oir7M+2///5FQAMAdm9lFZbSVAArVqyIkSNHFqEmTQEwderUqk7cCxcuLEbIVerTp09MnDgxbrjhhrjuuuviiCOOiIceeiiOOuqoYv3ixYvj4YcfLr5Px6ruySefjK9//es79foAgF1PWc2ztKsyzxIAlJ8GN88SAEB9EJYAADKEJQCADGEJACBDWAIAyBCWAAAyhCUAgAxhCQAgQ1gCAMgQlgAAMoQlAIAMYQkAIENYAgDIEJYAADKEJQCADGEJACBDWAIAyBCWAAAyhCUAgAxhCQAgQ1gCAMgQlgAAMoQlAIAMYQkAIENYAgDIEJYAADKEJQCADGEJACBDWAIAyBCWAAAyhCUAgAxhCQAgQ1gCAMgQlgAAMoQlAIAMYQkAIENYAgDIEJYAADKEJQCA2g5L8+bNi1dffbXq9a9//es4++yz47rrrouNGzfuyCEBABpOWPrOd74T//u//1t8/3//939x/vnnx1577RVTpkyJ73//+7V9jgAA5RWWUlA67rjjiu9TQPra174WEydOjAkTJsQvf/nL2j5HAIDyCkulUim2bNlSfP/EE0/EGWecUXzfsWPHWLlyZe2eIQBAuYWlnj17xi233BL//u//Hk8//XSceeaZRfk777wTbdu2re1zBAAor7B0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",
+      "text/plain": [
+       "<Figure size 640x480 with 1 Axes>"
+      ]
+     },
+     "metadata": {},
+     "output_type": "display_data"
+    }
+   ],
+   "source": [
+    "plt.plot(lc.time, lc.counts - lc_new.counts, 'g-', drawstyle=\"steps-mid\")\n",
+    "plt.xlabel('Times')\n",
+    "plt.ylabel('Counts');"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "As can be seen from the figure above, the recovered light curve is aligned with the original light curve."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Simulating Energies"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "In order to simulate photon energies, a spectral distribution needs to be passed.\n",
+    "The `spectrum` input is a two-dimensional array, with the energies in keV in the first dimension and the number of counts in the second. The count array will be normalized before the simulation: the raw counts do not matter, but only the ratio of the counts in each bin to the total.\n",
+    "Again, the energies are simulated using an inverse CDF method."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 29,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "spectrum = [[1, 2, 3, 4, 5, 6],[1000, 2040, 1000, 3000, 4020, 2070]]"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 30,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "ev = EventList(time=np.sort(np.random.uniform(0, 1000, 12)))\n",
+    "ev.simulate_energies(spectrum)"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 31,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "array([5.98113079, 4.79251803, 5.05466369, 1.97417485, 5.18552551,\n",
+       "       5.46296562, 4.81861178, 4.07166958, 1.99180418, 4.60527817,\n",
+       "       4.46519492, 6.19191288])"
+      ]
+     },
+     "execution_count": 31,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev.energy"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Joining EventLists"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "Two event lists can also be joined together. If the GTI do not overlap, the event times and GTIs are appended. Otherwise, the GTIs are crossed (i.e., only the overlapping parts are saved) and the events merged together."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 32,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "(array([1, 2, 3, 4, 5]), array([[0.5, 5.5]]))"
+      ]
+     },
+     "execution_count": 32,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev1 = EventList(time=[1,2,3], gti=[[0.5, 3.5]])\n",
+    "ev2 = EventList(time=[4,5], gti=[[3.5, 5.5]])\n",
+    "ev = ev1.join(ev2)\n",
+    "ev.time, ev.gti"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 33,
+   "metadata": {},
+   "outputs": [
+    {
+     "data": {
+      "text/plain": [
+       "(array([1. , 1.2, 2. , 3. , 3.3, 5.6]), array([[0.6, 3.5]]))"
+      ]
+     },
+     "execution_count": 33,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ev1 = EventList(time=[1,2,3], gti=[[0.5, 3.5]])\n",
+    "ev2 = EventList(time=[1.2, 3.3, 5.6], gti=[[0.6, 7.8]])\n",
+    "ev = ev1.join(ev2)\n",
+    "ev.time, ev.gti"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": []
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": "Python 3",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.8.8"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 1
+}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Time lags from Lomb-Scargle cross spectra &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=8e589072"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Working with more generic time series" href="timeseries.html" />
+    <link rel="prev" title="Time lags as a function of energy" href="lag_energy.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="timeseries.html" title="Working with more generic time series">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="lag_energy.html" title="Time lags as a function of energy">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      
+      <li>Time lags from Lomb-Scargle cross spectra</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="time-lags-from-lomb-scargle-cross-spectra">
+<h1>Time lags from Lomb-Scargle cross spectra<a class="headerlink" href="#time-lags-from-lomb-scargle-cross-spectra" title="Link to this heading">¶</a></h1>
+<p>The Lomb-Scargle cross spectrum (<a class="reference internal" href="api.html#stingray.LombScargleCrossspectrum" title="stingray.lombscargle.LombScargleCrossspectrum"><code class="xref py py-class docutils literal notranslate"><span class="pre">LombScargleCrossspectrum</span></code></a>)
+measures the time lag between two light curves that have gaps, at frequencies too low for
+the averaged cross spectrum. This page explains how the phases are calculated, and how
+the lag errors are estimated.</p>
+<section id="phases">
+<h2>Phases<a class="headerlink" href="#phases" title="Link to this heading">¶</a></h2>
+<p>The Lomb-Scargle transform of each light curve is calculated with times shifted by an
+offset <span class="math notranslate nohighlight">\(\tau\)</span>, which depends on the frequency and on the sampling times (Scargle
+1989, ApJ 343, 874). After the sums, the transform is rotated back, so that its phase is
+measured from a reference time <span class="math notranslate nohighlight">\(t_{\rm ref}\)</span>, the same for both light curves. Then, the
+phase of the cross spectrum gives the lag even if the light curves are sampled at different
+times (different good time intervals, or time bins offset from each other).</p>
+</section>
+<section id="how-many-independent-powers">
+<h2>How many independent powers?<a class="headerlink" href="#how-many-independent-powers" title="Link to this heading">¶</a></h2>
+<p>A single cross spectrum gives no information on the phase error: as for the coherence
+(see <a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a>), we need to average <span class="math notranslate nohighlight">\(M\)</span> independent estimates. For the
+Lomb-Scargle cross spectrum, we average neighbouring frequencies with <code class="docutils literal notranslate"><span class="pre">rebin</span></code> or
+<code class="docutils literal notranslate"><span class="pre">rebin_log</span></code>.</p>
+<p>Neighbouring frequencies are independent only if their distance is larger than
+<span class="math notranslate nohighlight">\(1/T\)</span>, where <span class="math notranslate nohighlight">\(T\)</span> is the time during which we have data. With gaps, the
+frequencies are spaced by <span class="math notranslate nohighlight">\(\delta f = 1/T_{\rm span}\)</span>, where <span class="math notranslate nohighlight">\(T_{\rm span}\)</span> is
+the time from the first to the last point, but the light curve only contains
+<span class="math notranslate nohighlight">\(T_{\rm GTI} &lt; T_{\rm span}\)</span> seconds of data. So, a bin with <code class="docutils literal notranslate"><span class="pre">m</span></code> frequencies only
+contains</p>
+<div class="math notranslate nohighlight">
+\[M = m \, \delta f \, T_{\rm GTI}\]</div>
+<p>independent powers (and at most <code class="docutils literal notranslate"><span class="pre">m</span></code>). For an observation in low Earth orbit,
+<span class="math notranslate nohighlight">\(T_{\rm GTI}/T_{\rm span}\)</span> is about 0.6, and using <code class="docutils literal notranslate"><span class="pre">m</span></code> instead of <span class="math notranslate nohighlight">\(M\)</span>
+would underestimate the errors by about 30%.</p>
+</section>
+<section id="the-error-formula-and-where-it-stops-working">
+<h2>The error formula, and where it stops working<a class="headerlink" href="#the-error-formula-and-where-it-stops-working" title="Link to this heading">¶</a></h2>
+<p>The phase error is the usual one (Bendat &amp; Piersol 2010, <em>Random Data</em>):</p>
+<div class="math notranslate nohighlight">
+\[\Delta\phi = \sqrt{\frac{1 - \gamma^2}{2 \gamma^2 M}},\]</div>
+<p>where <span class="math notranslate nohighlight">\(\gamma^2\)</span> is the raw coherence, with the bias from Poisson noise removed
+(<a class="reference internal" href="api.html#stingray.fourier.raw_coherence" title="stingray.fourier.raw_coherence"><code class="xref py py-func docutils literal notranslate"><span class="pre">raw_coherence()</span></code></a>). This formula assumes that <span class="math notranslate nohighlight">\(\gamma^2 M\)</span>
+is large. When noise dominates, the phase becomes almost uniformly distributed between
+<span class="math notranslate nohighlight">\(-\pi\)</span> and <span class="math notranslate nohighlight">\(\pi\)</span>, and the formula fails in a dangerous way: whenever the noise
+makes the measured coherence larger than the true one, the error bar comes out much too
+small.</p>
+<p>To check this, we simulated pairs of light curves of red noise (a zero-centred Lorentzian
+with half width 0.05 Hz and 30% rms), 100 counts/s, delayed by 0.5 s, with gaps like those
+of a satellite in low Earth orbit (200 simulations). Grouping all lags by the error that the
+formula predicts:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Predicted error</p></th>
+<th class="head"><p>68% of the true errors</p></th>
+<th class="head"><p>True lag within the error bar</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>&lt; 0.2 rad</p></td>
+<td><p>same as predicted</p></td>
+<td><p>69% of the times</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.4 - 0.7 rad</p></td>
+<td><p>1.5 rad</p></td>
+<td><p>36% of the times</p></td>
+</tr>
+<tr class="row-even"><td><p>0.7 - 1 rad</p></td>
+<td><p>1.8 rad</p></td>
+<td><p>39% of the times</p></td>
+</tr>
+</tbody>
+</table>
+<p>Grouping instead by the measured <span class="math notranslate nohighlight">\(\gamma^2 M\)</span>, the error bars are right (the true lag
+falls within them 63-69% of the times) when <span class="math notranslate nohighlight">\(\gamma^2 M \geq 6\)</span>, and too small below.
+Pure noise gives <span class="math notranslate nohighlight">\(\gamma^2 M \geq 6\)</span> only about 0.25% of the times. So,
+<code class="docutils literal notranslate"><span class="pre">phase_lag</span></code> and <code class="docutils literal notranslate"><span class="pre">time_lag</span></code> return an error of <span class="math notranslate nohighlight">\(\pi\)</span> (half a period, for the time
+lag) where the measured <span class="math notranslate nohighlight">\(\gamma^2 M &lt; 6\)</span>: there, the phase is unconstrained. This is
+always the case before rebinning.</p>
+</section>
+<section id="different-good-time-intervals">
+<h2>Different good time intervals<a class="headerlink" href="#different-good-time-intervals" title="Link to this heading">¶</a></h2>
+<p>The same simulations give correct errors also when the time bins of the two light curves
+are offset by half a bin. If the good time intervals differ (in our test, those of the
+second light curve started 300 s later, so that ~10% of the exposure was not shared), the
+error bars are about 30% <em>larger</em> than the true scatter. When possible, use the same good
+time intervals for both light curves, for example with <a class="reference internal" href="api.html#stingray.gti.cross_two_gtis" title="stingray.gti.cross_two_gtis"><code class="xref py py-func docutils literal notranslate"><span class="pre">cross_two_gtis()</span></code></a>.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Time lags from Lomb-Scargle cross spectra</a><ul>
+<li><a class="reference internal" href="#phases">Phases</a></li>
+<li><a class="reference internal" href="#how-many-independent-powers">How many independent powers?</a></li>
+<li><a class="reference internal" href="#the-error-formula-and-where-it-stops-working">The error formula, and where it stops working</a></li>
+<li><a class="reference internal" href="#different-good-time-intervals">Different good time intervals</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/lombscargle_lags.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>

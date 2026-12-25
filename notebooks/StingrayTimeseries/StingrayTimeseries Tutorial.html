@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Introduction &#8212; stingray v3.0.0rc1</title>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/nbsphinx-code-cells.css?v=2aa19091" />
+    <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=8e589072"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Why using weights?" href="Working%20with%20weights%20and%20polarization.html" />
+    <link rel="prev" title="Working with more generic time series" href="../../timeseries.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="Working%20with%20weights%20and%20polarization.html" title="Why using weights?">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="../../timeseries.html" title="Working with more generic time series">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="../../index.html">stingray v3.0.0rc1</a>
+	 &#187;
+      </li>
+      <li><a href="../../timeseries.html" accesskey="U">Working with more generic time series</a> &#187;</li>
+      
+      <li>Introduction</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <p>Start here to begin with Stingray.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[1]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">load_ext</span> autoreload
+<span class="o">%</span><span class="k">autoreload</span> 2
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="o">%</span><span class="k">matplotlib</span> inline
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="n">warnings</span><span class="o">.</span><span class="n">filterwarnings</span><span class="p">(</span><span class="s1">'ignore'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<section id="Introduction">
+<h1>Introduction<a class="headerlink" href="#Introduction" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> is a generic time series object, and also acts as the base class for Stingray’s <code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code> and <code class="docutils literal notranslate"><span class="pre">EventList</span></code>. It is a data container that associate times with measurements. The only compulsory element in such a series is indeed the <code class="docutils literal notranslate"><span class="pre">time</span></code> attribute.</p>
+<p>Many of the methods in <code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code> and <code class="docutils literal notranslate"><span class="pre">EventList</span></code>, indeed, are implemented in this class. For example, methods that truncate, add, subtract the series, or that filter it in some way (e.g. by adding a mask or applying the good time intervals)</p>
+<section id="Internal-Class-structure">
+<h2>Internal Class structure<a class="headerlink" href="#Internal-Class-structure" title="Link to this heading">¶</a></h2>
+<p>For most of this internal behavior, all turns around the concept of “Array attributes”, “Internal attributes”, “Meta attributes”, and “Not array attributes”.</p>
+<p><strong>Array attributes</strong> Ideally, if one were to create a new object based on a table format, array attributes would be the table columns (so, they all have the same length of the <code class="docutils literal notranslate"><span class="pre">time</span></code> column). Example array attributes are</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">counts</span></code>, the number of counts in each bin of a typical X-ray light curve;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dt</span></code>, the sampling time, <em>if data are not evenly sampled</em>;</p></li>
+</ul>
+<p>Note that array attributes can have any dimension. The only important thing is that the <em>first dimension’s size</em> is equal to the size of <code class="docutils literal notranslate"><span class="pre">time</span></code>. E.g. if time is <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">2,</span> <span class="pre">3]</span></code> (shape (3,) ), an array attribute could be <code class="docutils literal notranslate"><span class="pre">[[4,</span> <span class="pre">4],</span> <span class="pre">[2,</span> <span class="pre">3],</span> <span class="pre">[4,</span> <span class="pre">5]]</span></code> (shape (3, 2)), but not <code class="docutils literal notranslate"><span class="pre">[[1,</span> <span class="pre">2,</span> <span class="pre">3]]</span></code> (shape (1, 3))</p>
+<p><strong>Meta attributes</strong> The most useful attributes are probably</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">gti</span></code>, or the Good Time Intervals where measurements are supposed to be reliable;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dt</span></code>, the sampling time, when <em>constant</em> (evenly sampled time series);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mjdref</span></code> the reference MJD for all the time measurements in the series</p></li>
+</ul>
+<p><strong>Internal array attributes</strong> Some classes, like <code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code>, expose attributes (such as <code class="docutils literal notranslate"><span class="pre">counts</span></code>, <code class="docutils literal notranslate"><span class="pre">counts_err</span></code>) that are not arrays but properties. This is done for a flexible manipulation of counts, count rates etc, that can be set asynchronously depending on which one was set first (see the <code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code> documentation). The actual arrays containing data are internal attributes (such as <code class="docutils literal notranslate"><span class="pre">_counts</span></code>) that get set only if needed. Another thing that lightcurve does is throwing an error if
+one wants to set the time to a different length than its array attributes. The actual time is stored in the <code class="docutils literal notranslate"><span class="pre">_time</span></code> attribute, and this check is done when one tries to modify the time through the <code class="docutils literal notranslate"><span class="pre">time</span></code> property (by setting <code class="docutils literal notranslate"><span class="pre">lc.time</span></code>).</p>
+<p><strong>Not array attributes</strong> Some quantities, such as GTI, might in principle have the same length of <code class="docutils literal notranslate"><span class="pre">time</span></code>. One can then add <code class="docutils literal notranslate"><span class="pre">gti</span></code> to the list of <code class="docutils literal notranslate"><span class="pre">not_array_attributes</span></code>, that protects from the hypothesis of considering <code class="docutils literal notranslate"><span class="pre">gti</span></code> a standard array attribute.</p>
+</section>
+</section>
+<section id="Creating-a-time-series">
+<h1>Creating a time series<a class="headerlink" href="#Creating-a-time-series" title="Link to this heading">¶</a></h1>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[2]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">StingrayTimeseries</span>
+</pre></div>
+</div>
+</div>
+<p>A <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> object is usually created in one of the following two ways:</p>
+<ol class="arabic">
+<li><p>From an array of time stamps and an array of any name.</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ts = StingrayTimeseries(times, array_attrs=dict(my_array_attr=my_attr), **opts)
+</pre></div>
+</div>
+<p>where <code class="docutils literal notranslate"><span class="pre">**opts</span></code> are any (optional) keyword arguments (e.g. <code class="docutils literal notranslate"><span class="pre">dt=0.1</span></code>, <code class="docutils literal notranslate"><span class="pre">mjdref=55000</span></code>, etc.) In principle, array attributes can be specified as simple keyword arguments. But when we use the <code class="docutils literal notranslate"><span class="pre">array_attrs</span></code> keyword, we will run a check on the length of the arrays, and raise an error if they are not of a shape compatible with the <code class="docutils literal notranslate"><span class="pre">time</span></code> array.</p>
+</li>
+<li><p>A binned <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code>, a generalization of a uniformly sampled light curve, can be obtained from an EventList object, through the <code class="docutils literal notranslate"><span class="pre">to_binned_timeseries</span></code> method.</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ev = EventList(times, mjdref=55000)
+ev.my_attr = my_attr_array
+ts = ev.to_binned_timeseries(ev, dt=1, array_attrs={"my_attr": my_attr}, **opts)
+</pre></div>
+</div>
+</li>
+</ol>
+<p>as will be described in the next sections.</p>
+<p>An additional possibility is creating an empty <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> object, whose attributes will be filled in later:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ts = StingrayTimeseries()
+</pre></div>
+</div>
+<p>or, if one wants to specify any keyword arguments:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>ts = StingrayTimeseries(**opts)
+</pre></div>
+</div>
+<p>This option is usually only relevant to advanced users, but we mention it here for reference</p>
+<section id="1.-Array-of-time-stamps-and-counts">
+<h2>1. Array of time stamps and counts<a class="headerlink" href="#1.-Array-of-time-stamps-and-counts" title="Link to this heading">¶</a></h2>
+<p>Create 1000 time stamps</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1000</span><span class="p">)</span>
+<span class="n">times</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+</pre></div></div>
+</div>
+<p>Create 1000 random Poisson-distributed counts:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">my_attr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">))</span>
+<span class="n">my_attr</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 0.47143516, -1.19097569,  1.43270697, -0.3126519 , -0.72058873,
+        0.88716294,  0.85958841, -0.6365235 ,  0.01569637, -2.24268495])
+</pre></div></div>
+</div>
+<p>Create a Lightcurve object with the times and counts array.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"my_attr"</span><span class="p">:</span> <span class="n">my_attr</span><span class="p">})</span>
+</pre></div>
+</div>
+</div>
+<p>The number of data points can be counted with the <code class="docutils literal notranslate"><span class="pre">len</span></code> function, or through the <code class="docutils literal notranslate"><span class="pre">n</span></code> property.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">ts</span><span class="p">),</span> <span class="n">ts</span><span class="o">.</span><span class="n">n</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(1000, 1000)
+</pre></div></div>
+</div>
+</section>
+<section id="2.-From-an-event-list">
+<h2>2. From an event list<a class="headerlink" href="#2.-From-an-event-list" title="Link to this heading">¶</a></h2>
+<p>Often, you might have an event list with associated properties such as weight, polarization, etc. If this is the case, you can use the <code class="docutils literal notranslate"><span class="pre">to_binned_timeseries</span></code> method of <code class="docutils literal notranslate"><span class="pre">EventList</span></code> to turn these photon arrival times into a regularly binned timeseries.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventList</span>
+
+<span class="n">arrival_times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">1000</span><span class="p">))</span>
+<span class="n">goofy</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="n">arrival_times</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+<span class="n">mickey</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">chisquare</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">arrival_times</span><span class="o">.</span><span class="n">size</span><span class="p">)</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">EventList</span><span class="p">(</span><span class="n">arrival_times</span><span class="p">,</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">100</span><span class="p">]])</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">goofy</span> <span class="o">=</span> <span class="n">goofy</span>
+<span class="n">ev</span><span class="o">.</span><span class="n">mickey</span> <span class="o">=</span> <span class="n">mickey</span>
+</pre></div>
+</div>
+</div>
+<p>To create the time series, it’s necessary to specify the sampling time <code class="docutils literal notranslate"><span class="pre">dt</span></code>. By default, the time series will create histograms with all the array attributes of <code class="docutils literal notranslate"><span class="pre">EventLists</span></code> with the same length as <code class="docutils literal notranslate"><span class="pre">ev.time</span></code>.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">to_binned_timeseries</span><span class="p">(</span><span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>One can specify which attributes to use through the <code class="docutils literal notranslate"><span class="pre">array_attrs</span></code> keyword</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[9]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new_small</span> <span class="o">=</span> <span class="n">ev</span><span class="o">.</span><span class="n">to_binned_timeseries</span><span class="p">(</span><span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">[</span><span class="s2">"goofy"</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+<p>All attributes that have been histogrammed can be accessed through the <code class="docutils literal notranslate"><span class="pre">array_attrs</span></code> method:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[10]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span><span class="o">.</span><span class="n">array_attrs</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[10]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+[&#39;counts&#39;, &#39;goofy&#39;, &#39;mickey&#39;]
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new_small</span><span class="o">.</span><span class="n">array_attrs</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[11]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+[&#39;counts&#39;, &#39;goofy&#39;]
+</pre></div></div>
+</div>
+<p>Note the <code class="docutils literal notranslate"><span class="pre">counts</span></code> attribute, which is always created by the <code class="docutils literal notranslate"><span class="pre">to_binned_timeseries</span></code> method and gives the number of photons which concurred to creating each value of the time series.</p>
+<p>The time bins can be seen with the <code class="docutils literal notranslate"><span class="pre">.time</span></code> attribute</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[12]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[12]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 0.5,  1.5,  2.5,  3.5,  4.5,  5.5,  6.5,  7.5,  8.5,  9.5, 10.5,
+       11.5, 12.5, 13.5, 14.5, 15.5, 16.5, 17.5, 18.5, 19.5, 20.5, 21.5,
+       22.5, 23.5, 24.5, 25.5, 26.5, 27.5, 28.5, 29.5, 30.5, 31.5, 32.5,
+       33.5, 34.5, 35.5, 36.5, 37.5, 38.5, 39.5, 40.5, 41.5, 42.5, 43.5,
+       44.5, 45.5, 46.5, 47.5, 48.5, 49.5, 50.5, 51.5, 52.5, 53.5, 54.5,
+       55.5, 56.5, 57.5, 58.5, 59.5, 60.5, 61.5, 62.5, 63.5, 64.5, 65.5,
+       66.5, 67.5, 68.5, 69.5, 70.5, 71.5, 72.5, 73.5, 74.5, 75.5, 76.5,
+       77.5, 78.5, 79.5, 80.5, 81.5, 82.5, 83.5, 84.5, 85.5, 86.5, 87.5,
+       88.5, 89.5, 90.5, 91.5, 92.5, 93.5, 94.5, 95.5, 96.5, 97.5, 98.5,
+       99.5])
+</pre></div></div>
+</div>
+</section>
+</section>
+<section id="Good-Time-Intervals">
+<h1>Good Time Intervals<a class="headerlink" href="#Good-Time-Intervals" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> (and most other core <code class="docutils literal notranslate"><span class="pre">stingray</span></code> classes) support the use of <em>Good Time Intervals</em> (or GTIs), which denote the parts of an observation that are reliable for scientific purposes. Often, GTIs introduce gaps (e.g. where the instrument was off, or affected by solar flares). By default. GTIs are passed and don’t apply to the data within a <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> object, but become relevant in a number of circumstances, such as when generating <code class="docutils literal notranslate"><span class="pre">Powerspectrum</span></code> objects.</p>
+<p>If no GTIs are given at instantiation of the <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> class, an artificial GTI will be created spanning the entire length of the data set being passed in, including half a sample time before and after:</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[13]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1000</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">times</span><span class="p">))</span>
+
+<span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"counts"</span><span class="p">:</span><span class="n">counts</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[14]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([[-5.000e-01,  9.995e+02]])
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">counts</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[15]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 95, 131, 116,  90, 108,  90, 105, 102, 116, 114])
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[16]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="c1"># first time stamp in the light curve</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="c1"># last time stamp in the light curve</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">gti</span><span class="p">)</span> <span class="c1"># the GTIs generated within Lightcurve</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+0
+999
+[[-5.000e-01  9.995e+02]]
+</pre></div></div>
+</div>
+GTIs are defined as 2-dimensional array (or a list of 2-tuples):<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[17]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">gti</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">500</span><span class="p">),</span> <span class="p">(</span><span class="mi">600</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)]</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[18]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"counts"</span><span class="p">:</span><span class="n">counts</span><span class="p">},</span> <span class="n">gti</span><span class="o">=</span><span class="n">gti</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[19]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">gti</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+[[   0  500]
+ [ 600 1000]]
+</pre></div></div>
+</div>
+<p>We’ll get back to these when we talk more about some of the methods that apply GTIs to the data.</p>
+</section>
+<section id="Combining-StingrayTimeseries-objects">
+<h1>Combining StingrayTimeseries objects<a class="headerlink" href="#Combining-StingrayTimeseries-objects" title="Link to this heading">¶</a></h1>
+<p>A <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> object can be combined with others in various ways. The best way is using the <code class="docutils literal notranslate"><span class="pre">join</span></code> operation, that combines the data according to the strategy defined by the user.</p>
+<p>The default strategy is <code class="docutils literal notranslate"><span class="pre">infer</span></code>. Similar to what can be seen in <code class="docutils literal notranslate"><span class="pre">EventLists</span></code>, it decides what to do depending on the fact that GTIs have overlaps or not. If there are overlaps, GTIs are intersected. Otherwise, they are appended and merged. But one can select between:</p>
+<ul class="simple">
+<li><p>“intersection”, the GTIs are merged using the intersection of the GTIs.</p></li>
+<li><p>“union”, the GTIs are merged using the union of the GTIs.</p></li>
+<li><p>“append”, the GTIs are simply appended but <em>they must be mutually exclusive</em> (have no overlaps).</p></li>
+<li><p>“none”, a single GTI with the minimum and the maximum time stamps of all GTIs is returned.</p></li>
+</ul>
+<p>The data are always all merged. No filtering is applied for the new GTIs. But the user can always use the <code class="docutils literal notranslate"><span class="pre">apply_gtis</span></code> method to filter them out later.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[20]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span>
+    <span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span>
+    <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">]],</span>
+    <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blah"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]},</span>
+<span class="p">)</span>
+<span class="n">ts_other</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span>
+    <span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mf">1.1</span><span class="p">,</span> <span class="mf">2.1</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mf">6.5</span><span class="p">],</span>
+    <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blah"</span><span class="p">:</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]},</span>
+    <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">],</span> <span class="p">[</span><span class="mf">4.5</span><span class="p">,</span> <span class="mf">7.5</span><span class="p">]],</span>
+<span class="p">)</span>
+
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"union"</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"gti"</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">,</span> <span class="s2">"blah"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"New </span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ts_new</span><span class="p">,</span> <span class="n">attr</span><span class="p">))</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+New gti: [[0.5 3.5]
+ [4.5 7.5]]
+New time: [1.  1.1 2.  2.1 3.  4.  5.  6.5]
+New blah: [1 2 1 2 1 2 2 2]
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[21]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"intersect"</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"gti"</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">,</span> <span class="s2">"blah"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"New </span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ts_new</span><span class="p">,</span> <span class="n">attr</span><span class="p">))</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+New gti: [[0.5 3.5]]
+New time: [1.  1.1 2.  2.1 3.  4.  5.  6.5]
+New blah: [1 2 1 2 1 2 2 2]
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[22]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"none"</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"gti"</span><span class="p">,</span> <span class="s2">"time"</span><span class="p">,</span> <span class="s2">"blah"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"New </span><span class="si">{</span><span class="n">attr</span><span class="si">}</span><span class="s2">:"</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">ts_new</span><span class="p">,</span> <span class="n">attr</span><span class="p">))</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+New gti: [[1.  6.5]]
+New time: [1.  1.1 2.  2.1 3.  4.  5.  6.5]
+New blah: [1 2 1 2 1 2 2 2]
+</pre></div></div>
+</div>
+<p>In this case, <code class="docutils literal notranslate"><span class="pre">append</span></code> will fail, because the GTIs intersect.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[23]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"append"</span><span class="p">)</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+<span class="ansi-red-fg">---------------------------------------------------------------------------</span>
+<span class="ansi-red-fg">ValueError</span>                                Traceback (most recent call last)
+<span class="ansi-cyan-fg">Cell</span><span class="ansi-cyan-fg"> </span><span class="ansi-green-fg">In[24]</span><span class="ansi-green-fg">, line 1</span>
+<span class="ansi-green-fg">----&gt; </span><span class="ansi-green-fg">1</span> ts_new = <span class="ansi-yellow-bg">ts</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">join</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">ts_other</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">=</span><span class="ansi-yellow-fg ansi-yellow-bg">&#34;</span><span class="ansi-yellow-fg ansi-yellow-bg">append</span><span class="ansi-yellow-fg ansi-yellow-bg">&#34;</span><span class="ansi-yellow-bg">)</span>
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/base.py:2165</span>, in <span class="ansi-cyan-fg">StingrayTimeseries.join</span><span class="ansi-blue-fg">(self, *args, **kwargs)</span>
+<span class="ansi-green-fg">   2121</span> <span class="ansi-bold" style="color: rgb(0,135,0)">def</span><span style="color: rgb(188,188,188)"> </span><span class="ansi-blue-fg">join</span>(<span style="color: rgb(0,135,0)">self</span>, *args, **kwargs):
+<span class="ansi-green-fg">   2122</span> <span style="color: rgb(188,188,188)">    </span><span class="ansi-yellow-fg">&#34;&#34;&#34;</span>
+<span class="ansi-green-fg">   2123</span> <span class="ansi-yellow-fg">    Join other :class:`~stingray.base.StingrayTimeseries` objects with the current one.</span>
+<span class="ansi-green-fg">   2124</span>
+<span class="ansi-green-fg">   (...)</span><span class="ansi-green-fg">   2163</span> <span class="ansi-yellow-fg">        The resulting :class:`~stingray.base.StingrayTimeseries` object.</span>
+<span class="ansi-green-fg">   2164</span> <span class="ansi-yellow-fg">    &#34;&#34;&#34;</span>
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">2165</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> <span class="ansi-yellow-bg" style="color: rgb(0,135,0)">self</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">_join_timeseries</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">*</span><span class="ansi-yellow-bg">args</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">*</span><span class="ansi-yellow-bg">*</span><span class="ansi-yellow-bg">kwargs</span><span class="ansi-yellow-bg">)</span>
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/base.py:2033</span>, in <span class="ansi-cyan-fg">StingrayTimeseries._join_timeseries</span><span class="ansi-blue-fg">(self, others, strategy, ignore_meta)</span>
+<span class="ansi-green-fg">   2030</span>     new_gti = <span class="ansi-bold" style="color: rgb(0,135,0)">None</span>
+<span class="ansi-green-fg">   2031</span> <span class="ansi-bold" style="color: rgb(0,135,0)">else</span>:
+<span class="ansi-green-fg">   2032</span>     <span style="color: rgb(95,135,135)"># For this, initialize the GTIs</span>
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">2033</span>     new_gti = <span class="ansi-yellow-bg">merge_gtis</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">[</span><span class="ansi-yellow-bg">obj</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">gti</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg ansi-bold" style="color: rgb(0,135,0)">for</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">obj</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg ansi-bold" style="color: rgb(175,0,255)">in</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">all_objs</span><span class="ansi-yellow-bg">]</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">=</span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">)</span>
+<span class="ansi-green-fg">   2035</span> all_time_arrays = [obj.time <span class="ansi-bold" style="color: rgb(0,135,0)">for</span> obj <span class="ansi-bold" style="color: rgb(175,0,255)">in</span> all_objs <span class="ansi-bold" style="color: rgb(0,135,0)">if</span> obj.time <span class="ansi-bold" style="color: rgb(175,0,255)">is</span> <span class="ansi-bold" style="color: rgb(175,0,255)">not</span> <span class="ansi-bold" style="color: rgb(0,135,0)">None</span>]
+<span class="ansi-green-fg">   2037</span> new_ts.time = np.concatenate(all_time_arrays)
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/gti.py:1072</span>, in <span class="ansi-cyan-fg">merge_gtis</span><span class="ansi-blue-fg">(gti_list, strategy)</span>
+<span class="ansi-green-fg">   1070</span>         gti0 = join_gtis(gti0, gti)
+<span class="ansi-green-fg">   1071</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">elif</span> strategy == <span class="ansi-yellow-fg">&#34;</span><span class="ansi-yellow-fg">append</span><span class="ansi-yellow-fg">&#34;</span>:
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">1072</span>         gti0 = <span class="ansi-yellow-bg">append_gtis</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">gti0</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">gti</span><span class="ansi-yellow-bg">)</span>
+<span class="ansi-green-fg">   1073</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> gti0
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/gti.py:1113</span>, in <span class="ansi-cyan-fg">append_gtis</span><span class="ansi-blue-fg">(gti0, gti1)</span>
+<span class="ansi-green-fg">   1111</span> <span style="color: rgb(95,135,135)"># Check if GTIs are mutually exclusive.</span>
+<span class="ansi-green-fg">   1112</span> <span class="ansi-bold" style="color: rgb(0,135,0)">if</span> <span class="ansi-bold" style="color: rgb(175,0,255)">not</span> check_separate(gti0, gti1):
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">1113</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">raise</span> <span class="ansi-bold" style="color: rgb(215,95,95)">ValueError</span>(<span class="ansi-yellow-fg">&#34;</span><span class="ansi-yellow-fg">In order to append, GTIs must be mutually exclusive.</span><span class="ansi-yellow-fg">&#34;</span>)
+<span class="ansi-green-fg">   1115</span> new_gtis = np.concatenate([gti0, gti1])
+<span class="ansi-green-fg">   1116</span> order = np.argsort(new_gtis[:, <span class="ansi-green-fg">0</span>])
+
+<span class="ansi-red-fg">ValueError</span>: In order to append, GTIs must be mutually exclusive.
+</pre></div></div>
+</div>
+<p>Empty <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> will throw warnings but try to be accommodating</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[24]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">StingrayTimeseries</span><span class="p">()</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">StingrayTimeseries</span><span class="p">())</span><span class="o">.</span><span class="n">time</span> <span class="ow">is</span> <span class="kc">None</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[24]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+True
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<span class="n">ts_other</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">()</span>
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">)</span>
+<span class="n">ts_new</span><span class="o">.</span><span class="n">time</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[25]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([1, 2, 3])
+</pre></div></div>
+</div>
+<p>When the data being merged have a different time resolution (e.g. unevenly sampled data, events from instruments with different frame times), the time resolution becomes an array attribute:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[26]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">30</span><span class="p">],</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">ts_other</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">40</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="mi">60</span><span class="p">],</span> <span class="n">dt</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"union"</span><span class="p">)</span>
+
+<span class="n">ts_new</span><span class="o">.</span><span class="n">dt</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[26]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([1, 1, 1, 3, 3, 3])
+</pre></div></div>
+</div>
+<p>In all other cases, meta attributes are simply transformed into a comma-separated list (if strings) or tuples</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[27]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">30</span><span class="p">],</span> <span class="n">a</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">b</span><span class="o">=</span><span class="s2">"a"</span><span class="p">)</span>
+<span class="n">ts_other</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">40</span><span class="p">,</span> <span class="mi">50</span><span class="p">,</span> <span class="mi">60</span><span class="p">],</span> <span class="n">a</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">b</span><span class="o">=</span><span class="s2">"b"</span><span class="p">)</span>
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"union"</span><span class="p">)</span>
+
+<span class="n">ts_new</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="n">ts_new</span><span class="o">.</span><span class="n">b</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[27]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+((1, 3), &#39;a,b&#39;)
+</pre></div></div>
+</div>
+<p>Array attributes that are only in one series will receive <code class="docutils literal notranslate"><span class="pre">nan</span></code> values in the data corresponding to the other series</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[28]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">blah</span><span class="o">=</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<span class="n">ts_other</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts_other</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"union"</span><span class="p">)</span>
+
+<span class="n">ts_new</span><span class="o">.</span><span class="n">blah</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[28]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 3.,  3.,  3., nan, nan])
+</pre></div></div>
+</div>
+<p>When using <code class="docutils literal notranslate"><span class="pre">strategy=&quot;infer&quot;</span></code>, the intersection or the union will be used depending on the fact that GTI overlap or not</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[29]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">blah</span><span class="o">=</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">]])</span>
+<span class="n">ts1</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">4.5</span><span class="p">,</span> <span class="mf">6.5</span><span class="p">]])</span>
+<span class="n">ts2</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mf">2.1</span><span class="p">,</span> <span class="mf">2.9</span><span class="p">],</span> <span class="n">blah</span><span class="o">=</span><span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mf">1.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">]])</span>
+<span class="n">ts_new_1</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts1</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"infer"</span><span class="p">)</span>
+<span class="n">ts_new_2</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ts2</span><span class="p">,</span> <span class="n">strategy</span><span class="o">=</span><span class="s2">"infer"</span><span class="p">)</span>
+
+<span class="n">ts_new_1</span><span class="o">.</span><span class="n">blah</span><span class="p">,</span> <span class="n">ts_new_2</span><span class="o">.</span><span class="n">blah</span>
+<br/></pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[29]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([ 3.,  3.,  3., nan, nan]), array([3, 3, 4, 4, 3]))
+</pre></div></div>
+</div>
+</section>
+<section id="Operations">
+<h1>Operations<a class="headerlink" href="#Operations" title="Link to this heading">¶</a></h1>
+<section id="Addition/Subtraction">
+<h2>Addition/Subtraction<a class="headerlink" href="#Addition/Subtraction" title="Link to this heading">¶</a></h2>
+<p>Two time series can be summed up or subtracted from each other <strong>if they have same time arrays.</strong></p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[30]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span><span class="n">counts</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">ts_rand</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">times</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span> <span class="p">[</span><span class="mi">600</span><span class="p">]</span><span class="o">*</span><span class="mi">1000</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[31]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_sum</span> <span class="o">=</span> <span class="n">ts</span> <span class="o">+</span> <span class="n">ts_rand</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[32]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"Counts in light curve 1: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">blabla</span><span class="p">[:</span><span class="mi">5</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Counts in light curve 2: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_rand</span><span class="o">.</span><span class="n">blabla</span><span class="p">[:</span><span class="mi">5</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Counts in summed light curve: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_sum</span><span class="o">.</span><span class="n">blabla</span><span class="p">[:</span><span class="mi">5</span><span class="p">]))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Counts in light curve 1: [ 95 131 116  90 108]
+Counts in light curve 2: [600 600 600 600 600]
+Counts in summed light curve: [695 731 716 690 708]
+</pre></div></div>
+</div>
+</section>
+<section id="Negation">
+<h2>Negation<a class="headerlink" href="#Negation" title="Link to this heading">¶</a></h2>
+<p>A negation operation on the time series object inverts the count array from positive to negative values.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[33]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_neg</span> <span class="o">=</span> <span class="o">-</span><span class="n">ts</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[34]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_sum</span> <span class="o">=</span> <span class="n">ts</span> <span class="o">+</span> <span class="n">ts_neg</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[35]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">ts_sum</span><span class="o">.</span><span class="n">blabla</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>  <span class="c1"># All the points on ts and ts_neg cancel each other</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[35]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+np.True_
+</pre></div></div>
+</div>
+</section>
+<section id="Indexing">
+<h2>Indexing<a class="headerlink" href="#Indexing" title="Link to this heading">¶</a></h2>
+<p>Count value at a particular time can be obtained using indexing.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[36]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="p">[</span><span class="mi">120</span><span class="p">];</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[37]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="p">[</span><span class="mi">120</span><span class="p">]</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ts</span><span class="p">[</span><span class="mi">120</span><span class="p">]</span><span class="o">.</span><span class="n">blabla</span><span class="p">,</span> <span class="n">ts</span><span class="o">.</span><span class="n">time</span><span class="p">[</span><span class="mi">120</span><span class="p">],</span> <span class="n">ts</span><span class="o">.</span><span class="n">blabla</span><span class="p">[</span><span class="mi">120</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[37]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([120]), array([96]), np.int64(120), np.int64(96))
+</pre></div></div>
+</div>
+<p>A Lightcurve can also be sliced to generate a new object.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[38]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_sliced</span> <span class="o">=</span> <span class="n">ts</span><span class="p">[</span><span class="mi">100</span><span class="p">:</span><span class="mi">200</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[39]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">ts_sliced</span><span class="o">.</span><span class="n">blabla</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[39]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+100
+</pre></div></div>
+</div>
+</section>
+</section>
+<section id="Other-useful-Methods">
+<h1>Other useful Methods<a class="headerlink" href="#Other-useful-Methods" title="Link to this heading">¶</a></h1>
+<p>Two time series can be combined into a single object using the <code class="docutils literal notranslate"><span class="pre">concatenate</span></code> method. Note that both of them must not have overlapping time arrays.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[40]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_1</span> <span class="o">=</span> <span class="n">ts</span>
+<span class="n">ts_2</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">2000</span><span class="p">),</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">rand</span><span class="p">(</span><span class="mi">1000</span><span class="p">)</span><span class="o">*</span><span class="mi">1000</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">ts_long</span> <span class="o">=</span> <span class="n">ts_1</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">ts_2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p>The method will fail if the time series have overlaps:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[41]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_1</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">800</span><span class="p">,</span> <span class="mi">1000</span><span class="p">),</span> <span class="n">gti</span><span class="o">=</span><span class="p">[[</span><span class="mi">800</span><span class="p">,</span> <span class="mi">1000</span><span class="p">]]))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+<span class="ansi-red-fg">---------------------------------------------------------------------------</span>
+<span class="ansi-red-fg">ValueError</span>                                Traceback (most recent call last)
+<span class="ansi-cyan-fg">Cell</span><span class="ansi-cyan-fg"> </span><span class="ansi-green-fg">In[42]</span><span class="ansi-green-fg">, line 1</span>
+<span class="ansi-green-fg">----&gt; </span><span class="ansi-green-fg">1</span> <span class="ansi-yellow-bg">ts_1</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">concatenate</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">StingrayTimeseries</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">np</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">arange</span><span class="ansi-yellow-bg">(</span><span class="ansi-green-fg ansi-yellow-bg">800</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-green-fg ansi-yellow-bg">1000</span><span class="ansi-yellow-bg">)</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">gti</span><span class="ansi-yellow-bg">=</span><span class="ansi-yellow-bg">[</span><span class="ansi-yellow-bg">[</span><span class="ansi-green-fg ansi-yellow-bg">800</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-green-fg ansi-yellow-bg">1000</span><span class="ansi-yellow-bg">]</span><span class="ansi-yellow-bg">]</span><span class="ansi-yellow-bg">)</span><span class="ansi-yellow-bg">)</span>
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/base.py:1943</span>, in <span class="ansi-cyan-fg">StingrayTimeseries.concatenate</span><span class="ansi-blue-fg">(self, other, check_gti)</span>
+<span class="ansi-green-fg">   1941</span> <span class="ansi-bold" style="color: rgb(0,135,0)">else</span>:
+<span class="ansi-green-fg">   1942</span>     treatment = <span class="ansi-yellow-fg">&#34;</span><span class="ansi-yellow-fg">none</span><span class="ansi-yellow-fg">&#34;</span>
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">1943</span> new_ts = <span class="ansi-yellow-bg" style="color: rgb(0,135,0)">self</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">_join_timeseries</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">other</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">=</span><span class="ansi-yellow-bg">treatment</span><span class="ansi-yellow-bg">)</span>
+<span class="ansi-green-fg">   1944</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> new_ts
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/base.py:2033</span>, in <span class="ansi-cyan-fg">StingrayTimeseries._join_timeseries</span><span class="ansi-blue-fg">(self, others, strategy, ignore_meta)</span>
+<span class="ansi-green-fg">   2030</span>     new_gti = <span class="ansi-bold" style="color: rgb(0,135,0)">None</span>
+<span class="ansi-green-fg">   2031</span> <span class="ansi-bold" style="color: rgb(0,135,0)">else</span>:
+<span class="ansi-green-fg">   2032</span>     <span style="color: rgb(95,135,135)"># For this, initialize the GTIs</span>
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">2033</span>     new_gti = <span class="ansi-yellow-bg">merge_gtis</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">[</span><span class="ansi-yellow-bg">obj</span><span class="ansi-yellow-bg">.</span><span class="ansi-yellow-bg">gti</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg ansi-bold" style="color: rgb(0,135,0)">for</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">obj</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg ansi-bold" style="color: rgb(175,0,255)">in</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">all_objs</span><span class="ansi-yellow-bg">]</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">=</span><span class="ansi-yellow-bg">strategy</span><span class="ansi-yellow-bg">)</span>
+<span class="ansi-green-fg">   2035</span> all_time_arrays = [obj.time <span class="ansi-bold" style="color: rgb(0,135,0)">for</span> obj <span class="ansi-bold" style="color: rgb(175,0,255)">in</span> all_objs <span class="ansi-bold" style="color: rgb(0,135,0)">if</span> obj.time <span class="ansi-bold" style="color: rgb(175,0,255)">is</span> <span class="ansi-bold" style="color: rgb(175,0,255)">not</span> <span class="ansi-bold" style="color: rgb(0,135,0)">None</span>]
+<span class="ansi-green-fg">   2037</span> new_ts.time = np.concatenate(all_time_arrays)
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/gti.py:1072</span>, in <span class="ansi-cyan-fg">merge_gtis</span><span class="ansi-blue-fg">(gti_list, strategy)</span>
+<span class="ansi-green-fg">   1070</span>         gti0 = join_gtis(gti0, gti)
+<span class="ansi-green-fg">   1071</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">elif</span> strategy == <span class="ansi-yellow-fg">&#34;</span><span class="ansi-yellow-fg">append</span><span class="ansi-yellow-fg">&#34;</span>:
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">1072</span>         gti0 = <span class="ansi-yellow-bg">append_gtis</span><span class="ansi-yellow-bg">(</span><span class="ansi-yellow-bg">gti0</span><span class="ansi-yellow-bg">,</span><span class="ansi-yellow-bg"> </span><span class="ansi-yellow-bg">gti</span><span class="ansi-yellow-bg">)</span>
+<span class="ansi-green-fg">   1073</span> <span class="ansi-bold" style="color: rgb(0,135,0)">return</span> gti0
+
+<span class="ansi-cyan-fg">File </span><span class="ansi-green-fg">stingray/gti.py:1113</span>, in <span class="ansi-cyan-fg">append_gtis</span><span class="ansi-blue-fg">(gti0, gti1)</span>
+<span class="ansi-green-fg">   1111</span> <span style="color: rgb(95,135,135)"># Check if GTIs are mutually exclusive.</span>
+<span class="ansi-green-fg">   1112</span> <span class="ansi-bold" style="color: rgb(0,135,0)">if</span> <span class="ansi-bold" style="color: rgb(175,0,255)">not</span> check_separate(gti0, gti1):
+<span class="ansi-green-fg">-&gt; </span><span class="ansi-green-fg">1113</span>     <span class="ansi-bold" style="color: rgb(0,135,0)">raise</span> <span class="ansi-bold" style="color: rgb(215,95,95)">ValueError</span>(<span class="ansi-yellow-fg">&#34;</span><span class="ansi-yellow-fg">In order to append, GTIs must be mutually exclusive.</span><span class="ansi-yellow-fg">&#34;</span>)
+<span class="ansi-green-fg">   1115</span> new_gtis = np.concatenate([gti0, gti1])
+<span class="ansi-green-fg">   1116</span> order = np.argsort(new_gtis[:, <span class="ansi-green-fg">0</span>])
+
+<span class="ansi-red-fg">ValueError</span>: In order to append, GTIs must be mutually exclusive.
+</pre></div></div>
+</div>
+<section id="Truncation">
+<h2>Truncation<a class="headerlink" href="#Truncation" title="Link to this heading">¶</a></h2>
+<p>A light curve can also be truncated.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[42]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_cut</span> <span class="o">=</span> <span class="n">ts_long</span><span class="o">.</span><span class="n">truncate</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[43]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">len</span><span class="p">(</span><span class="n">ts_cut</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[43]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+1000
+</pre></div></div>
+</div>
+<p><strong>Note</strong> : By default, the <code class="docutils literal notranslate"><span class="pre">start</span></code> and <code class="docutils literal notranslate"><span class="pre">stop</span></code> parameters are assumed to be given as <strong>indices</strong> of the time array. However, the <code class="docutils literal notranslate"><span class="pre">start</span></code> and <code class="docutils literal notranslate"><span class="pre">stop</span></code> values can also be given as time values in the same value as the time array.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[44]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_cut</span> <span class="o">=</span> <span class="n">ts_long</span><span class="o">.</span><span class="n">truncate</span><span class="p">(</span><span class="n">start</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mi">1500</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'time'</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[45]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_cut</span><span class="o">.</span><span class="n">time</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ts_cut</span><span class="o">.</span><span class="n">time</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[45]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(np.int64(500), np.int64(1499))
+</pre></div></div>
+</div>
+</section>
+<section id="Re-binning">
+<h2>Re-binning<a class="headerlink" href="#Re-binning" title="Link to this heading">¶</a></h2>
+<p>The time resolution (<code class="docutils literal notranslate"><span class="pre">dt</span></code>) can also be changed to a larger value.</p>
+<p><strong>Note</strong> : While the new resolution need not be an integer multiple of the previous time resolution, be aware that if it is not, the last bin will be cut off by the fraction left over by the integer division.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[46]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_rebinned</span> <span class="o">=</span> <span class="n">ts_long</span><span class="o">.</span><span class="n">rebin</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[47]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"Old time resolution = "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_long</span><span class="o">.</span><span class="n">dt</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Number of data points = "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_long</span><span class="o">.</span><span class="n">n</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"New time resolution = "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_rebinned</span><span class="o">.</span><span class="n">dt</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Number of data points = "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_rebinned</span><span class="o">.</span><span class="n">n</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Old time resolution = 1
+Number of data points = 2000
+New time resolution = 2
+Number of data points = 1000
+</pre></div></div>
+</div>
+</section>
+<section id="Sorting">
+<h2>Sorting<a class="headerlink" href="#Sorting" title="Link to this heading">¶</a></h2>
+<p>A time series can be sorted using the <code class="docutils literal notranslate"><span class="pre">sort</span></code> method. This function sorts <code class="docutils literal notranslate"><span class="pre">time</span></code> array and the <code class="docutils literal notranslate"><span class="pre">counts</span></code> array is changed accordingly.</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[48]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new_ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="o">=</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span> <span class="p">[</span><span class="mi">200</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">300</span><span class="p">]},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[49]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new_ts_sort</span> <span class="o">=</span> <span class="n">new_ts</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[50]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">new_ts_sort</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">new_ts_sort</span><span class="o">.</span><span class="n">blabla</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[50]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+(array([3, 2, 1]), array([300, 200, 100]))
+</pre></div></div>
+</div>
+</section>
+<section id="Plotting">
+<h2>Plotting<a class="headerlink" href="#Plotting" title="Link to this heading">¶</a></h2>
+<p>A curve can be plotted with the <code class="docutils literal notranslate"><span class="pre">plot</span></code> method. Time intervals outside GTIs will be plotted as vertical red bands.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[51]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">gti</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">300</span><span class="p">],</span> <span class="p">[</span><span class="mi">600</span><span class="p">,</span> <span class="mi">800</span><span class="p">]])</span>
+<span class="n">ts</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"blabla"</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_96_0.png" src="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_96_0.png" />
+</div>
+</div>
+<p>If a given array attr has an error bar (indicated by the attribute name + <code class="docutils literal notranslate"><span class="pre">_err</span></code>), one can specify <code class="docutils literal notranslate"><span class="pre">witherrors=True</span></code> to plot the attribute.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[52]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">blabla_err</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">blabla</span> <span class="o">/</span> <span class="mf">10.</span>
+<span class="n">ts</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"blabla"</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="p">[</span><span class="s2">"Time (s)"</span><span class="p">,</span> <span class="s2">"blabla (cts)"</span><span class="p">],</span> <span class="n">witherrors</span><span class="o">=</span><span class="kc">True</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_98_0.png" src="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_98_0.png" />
+</div>
+</div>
+<p>A plot can also be customized using several keyword arguments.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[53]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">help</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">plot</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Help on method plot in module stingray.base:
+
+plot(
+    attr,
+    witherrors=False,
+    labels=None,
+    ax=None,
+    title=None,
+    marker=&#39;-&#39;,
+    save=False,
+    filename=None,
+    plot_btis=True,
+    axis_limits=None
+) method of stingray.base.StingrayTimeseries instance
+    Plot the time series using ``matplotlib``.
+
+    Plot the time series object on a graph ``self.time`` on x-axis and
+    ``self.counts`` on y-axis with ``self.counts_err`` optionally
+    as error bars.
+
+    Parameters
+    ----------
+    attr: str
+        Attribute to plot.
+
+    Other parameters
+    ----------------
+    witherrors: boolean, default False
+        Whether to plot the StingrayTimeseries with errorbars or not
+    labels : iterable, default ``None``
+        A list or tuple with ``xlabel`` and ``ylabel`` as strings. E.g.
+        if the attribute is ``&#39;counts&#39;``, the list of labels
+        could be ``[&#39;Time (s)&#39;, &#39;Counts (s^-1)&#39;]``
+    ax : ``matplotlib.pyplot.axis`` object
+        Axis to be used for plotting. Defaults to creating a new one.
+    axis_limits : list, tuple, string, default ``None``
+        Parameter to set axis properties of the ``matplotlib`` figure. For example
+        it can be a list like ``[xmin, xmax, ymin, ymax]`` or any other
+        acceptable argument for the``matplotlib.pyplot.axis()`` method.
+    title : str, default ``None``
+        The title of the plot.
+    marker : str, default &#39;-&#39;
+        Line style and color of the plot. Line styles and colors are
+        combined in a single format string, as in ``&#39;bo&#39;`` for blue
+        circles. The curve is black if ``marker`` contains no color.
+        See ``matplotlib.pyplot.plot`` for more options.
+    save : boolean, optional, default ``False``
+        If ``True``, save the figure with specified filename.
+    filename : str
+        File name of the image to save. Depends on the boolean ``save``.
+    plot_btis : bool
+        Plot the bad time intervals as red areas on the plot
+</pre></div></div>
+</div>
+<p>The figure drawn can also be saved in a file using keywords arguments in the plot method itself.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[54]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="s2">"blabla"</span><span class="p">,</span> <span class="n">marker</span> <span class="o">=</span> <span class="s1">'k'</span><span class="p">,</span> <span class="n">save</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">filename</span><span class="o">=</span><span class="s2">"lightcurve.png"</span><span class="p">);</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<img alt="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_102_0.png" src="../../_images/notebooks_StingrayTimeseries_StingrayTimeseries_Tutorial_102_0.png" />
+</div>
+</div>
+</section>
+<section id="MJDREF-and-Shifting-Times">
+<h2>MJDREF and Shifting Times<a class="headerlink" href="#MJDREF-and-Shifting-Times" title="Link to this heading">¶</a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">mjdref</span></code> keyword argument defines a reference time in Modified Julian Date. Often, X-ray missions count their internal time in seconds from a given reference date and time (so that numbers don’t become arbitrarily large). The data is then in the format of Mission Elapsed Time (MET), or seconds since that reference time.</p>
+<p><code class="docutils literal notranslate"><span class="pre">mjdref</span></code> is generally passed into the <code class="docutils literal notranslate"><span class="pre">Lightcurve</span></code> object at instantiation, but it can be changed later:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[55]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mjdref</span> <span class="o">=</span> <span class="mi">91254</span>
+<span class="n">time</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1000</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">time</span><span class="p">))</span>
+
+<span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"counts"</span><span class="p">:</span> <span class="n">counts</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">skip_checks</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">mjdref</span><span class="o">=</span><span class="n">mjdref</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">mjdref</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+91254
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[56]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">mjdref_new</span> <span class="o">=</span> <span class="n">mjdref</span> <span class="o">-</span> <span class="mi">20</span> <span class="o">/</span> <span class="mi">86400</span>  <span class="c1"># Subtract 20 seconds from MJDREF</span>
+<span class="n">ts_new</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">change_mjdref</span><span class="p">(</span><span class="n">mjdref_new</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ts_new</span><span class="o">.</span><span class="n">mjdref</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+91253.99976851852
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[57]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">10</span><span class="p">]</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[57]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([19.99999965, 20.99999965, 21.99999965, 22.99999965, 23.99999965,
+       24.99999965, 25.99999965, 26.99999965, 27.99999965, 28.99999965])
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[58]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_new</span><span class="o">.</span><span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[58]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([[  19.49999965, 1019.49999965]])
+</pre></div></div>
+</div>
+<p>This changes the reference time and all the times referred to it. It’s very useful when manipulating time series from different missions. Alternatively, one can shift the times (by a value in seconds) without modifying the MJDREF</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[59]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">gti</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span><span class="mi">500</span><span class="p">),</span> <span class="p">(</span><span class="mi">600</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)]</span>
+<span class="n">ts</span><span class="o">.</span><span class="n">gti</span> <span class="o">=</span> <span class="n">gti</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[60]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"first three time bins: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">3</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"GTIs: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">gti</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+first three time bins: [0 1 2]
+GTIs: [[   0  500]
+ [ 600 1000]]
+</pre></div></div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[61]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">time_shift</span> <span class="o">=</span> <span class="mf">10.0</span>
+<span class="n">ts_shifted</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">shift</span><span class="p">(</span><span class="n">time_shift</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[62]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"Shifted first three time bins: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_shifted</span><span class="o">.</span><span class="n">time</span><span class="p">[:</span><span class="mi">3</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Shifted GTIs: "</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">ts_shifted</span><span class="o">.</span><span class="n">gti</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+Shifted first three time bins: [10. 11. 12.]
+Shifted GTIs: [[  10.  510.]
+ [ 610. 1010.]]
+</pre></div></div>
+</div>
+</section>
+<section id="Splitting-by-GTI">
+<h2>Splitting by GTI<a class="headerlink" href="#Splitting-by-GTI" title="Link to this heading">¶</a></h2>
+<p>A special case of splitting your light curve object is to split by GTIs. This can be helpful if you want to look at individual contiguous segments separately:</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[63]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># make a time array with a big gap and a small gap</span>
+<span class="n">time</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">time</span><span class="p">))</span>
+<span class="n">gti</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span><span class="mi">8</span><span class="p">),</span> <span class="p">(</span><span class="mi">12</span><span class="p">,</span><span class="mi">20</span><span class="p">)]</span>
+
+
+<span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span> <span class="n">counts</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">gti</span><span class="o">=</span><span class="n">gti</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[64]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts_split</span> <span class="o">=</span> <span class="n">ts</span><span class="o">.</span><span class="n">split_by_gti</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[65]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ts</span><span class="o">.</span><span class="n">blabla</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">ts_tmp</span> <span class="ow">in</span> <span class="n">ts_split</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">ts_tmp</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">ts_tmp</span><span class="o">.</span><span class="n">blabla</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+[ 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19] [104  84  96 102  98 108  97  93 105 116  86 101  97  92 123 100  98  85
+ 110  95]
+[1 2 3 4 5 6 7] [ 84  96 102  98 108  97  93]
+[13 14 15 16 17 18 19] [ 92 123 100  98  85 110  95]
+</pre></div></div>
+</div>
+<p>Because I’d passed in GTIs that define the range from 0-8 and from 12-20 as good time intervals, the light curve will be split into two individual ones containing all data points falling within these ranges.</p>
+<p>You can also apply the GTIs <em>directly</em> to the original light curve, which will filter <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">counts</span></code>, <code class="docutils literal notranslate"><span class="pre">countrate</span></code>, <code class="docutils literal notranslate"><span class="pre">counts_err</span></code> and <code class="docutils literal notranslate"><span class="pre">countrate_err</span></code> to only fall within the bounds of the GTIs:</p>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[66]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># make a time array with a big gap and a small gap</span>
+<span class="n">time</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">poisson</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">time</span><span class="p">))</span>
+<span class="n">gti</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span><span class="mi">8</span><span class="p">),</span> <span class="p">(</span><span class="mi">12</span><span class="p">,</span><span class="mi">20</span><span class="p">)]</span>
+
+
+<span class="n">ts</span> <span class="o">=</span> <span class="n">StingrayTimeseries</span><span class="p">(</span><span class="n">time</span><span class="p">,</span> <span class="n">array_attrs</span><span class="o">=</span><span class="p">{</span><span class="s2">"blabla"</span><span class="p">:</span> <span class="n">counts</span><span class="p">},</span> <span class="n">dt</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">gti</span><span class="o">=</span><span class="n">gti</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+<p><strong>Caution</strong>: This is one of the few methods that change the original state of the object, rather than returning a new copy of it with the changes applied! So any events falling outside of the range of the GTIs will be lost:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[67]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># time array before applying GTIs:</span>
+<span class="n">ts</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[67]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+       17, 18, 19])
+</pre></div></div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[68]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ts</span><span class="o">.</span><span class="n">apply_gtis</span><span class="p">();</span>
+</pre></div>
+</div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[69]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># time array after applying GTIs</span>
+<span class="n">ts</span><span class="o">.</span><span class="n">time</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[69]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+array([ 1,  2,  3,  4,  5,  6,  7, 13, 14, 15, 16, 17, 18, 19])
+</pre></div></div>
+</div>
+<p>As you can see, the time bins 8-12 have been dropped, since they fall outside of the GTIs.</p>
+</section>
+</section>
+<section id="Reading/Writing-Stingray-Timeseries-to/from-files">
+<h1>Reading/Writing Stingray Timeseries to/from files<a class="headerlink" href="#Reading/Writing-Stingray-Timeseries-to/from-files" title="Link to this heading">¶</a></h1>
+<p>The <code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> class has roundtrip reading/writing capabilities via the <code class="docutils literal notranslate"><span class="pre">read</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> methods. Most of the I/O is managed by the <code class="docutils literal notranslate"><span class="pre">astropy.io</span></code> infrastructure. We regularly test the roundtrip to Enhanced CSV (<code class="docutils literal notranslate"><span class="pre">.ecsv</span></code>) and Hierarchical Data Format v.5 (<code class="docutils literal notranslate"><span class="pre">.hdf5</span></code>) formats.</p>
+</section>
+<section id="Converting-StingrayTimeseries-to-pandas,-xarray-and-Astropy-Table/Timeseries">
+<h1>Converting StingrayTimeseries to pandas, xarray and Astropy Table/Timeseries<a class="headerlink" href="#Converting-StingrayTimeseries-to-pandas,-xarray-and-Astropy-Table/Timeseries" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">StingrayTimeseries</span></code> can be converted back and forth to <code class="docutils literal notranslate"><span class="pre">xarray</span></code>, <code class="docutils literal notranslate"><span class="pre">pandas</span></code>, <code class="docutils literal notranslate"><span class="pre">astropy.table.Table</span></code> and <code class="docutils literal notranslate"><span class="pre">astropy.timeseries.TimeSeries</span></code> objects through the relevant <code class="docutils literal notranslate"><span class="pre">to_FORMAT</span></code> and <code class="docutils literal notranslate"><span class="pre">from_FORMAT</span></code>, e.g. Refer to the methods’ documentation for more information on how data are stored in each case.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[70]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">type</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[70]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+pandas.core.frame.DataFrame
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[71]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">type</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">to_xarray</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[71]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+xarray.core.dataset.Dataset
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[72]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">type</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">to_astropy_table</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[72]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+astropy.table.table.Table
+</pre></div></div>
+</div>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[73]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="nb">type</span><span class="p">(</span><span class="n">ts</span><span class="o">.</span><span class="n">to_astropy_timeseries</span><span class="p">())</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[73]:
+</pre></div>
+</div>
+<div class="output_area docutils container">
+<div class="highlight"><pre>
+astropy.timeseries.sampled.TimeSeries
+</pre></div></div>
+</div>
+<div class="nbinput nblast docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[ ]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span>
+</pre></div>
+</div>
+</div>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Introduction</a><ul>
+<li><a class="reference internal" href="#Internal-Class-structure">Internal Class structure</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Creating-a-time-series">Creating a time series</a><ul>
+<li><a class="reference internal" href="#1.-Array-of-time-stamps-and-counts">1. Array of time stamps and counts</a></li>
+<li><a class="reference internal" href="#2.-From-an-event-list">2. From an event list</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Good-Time-Intervals">Good Time Intervals</a></li>
+<li><a class="reference internal" href="#Combining-StingrayTimeseries-objects">Combining StingrayTimeseries objects</a></li>
+<li><a class="reference internal" href="#Operations">Operations</a><ul>
+<li><a class="reference internal" href="#Addition/Subtraction">Addition/Subtraction</a></li>
+<li><a class="reference internal" href="#Negation">Negation</a></li>
+<li><a class="reference internal" href="#Indexing">Indexing</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Other-useful-Methods">Other useful Methods</a><ul>
+<li><a class="reference internal" href="#Truncation">Truncation</a></li>
+<li><a class="reference internal" href="#Re-binning">Re-binning</a></li>
+<li><a class="reference internal" href="#Sorting">Sorting</a></li>
+<li><a class="reference internal" href="#Plotting">Plotting</a></li>
+<li><a class="reference internal" href="#MJDREF-and-Shifting-Times">MJDREF and Shifting Times</a></li>
+<li><a class="reference internal" href="#Splitting-by-GTI">Splitting by GTI</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Reading/Writing-Stingray-Timeseries-to/from-files">Reading/Writing Stingray Timeseries to/from files</a></li>
+<li><a class="reference internal" href="#Converting-StingrayTimeseries-to-pandas,-xarray-and-Astropy-Table/Timeseries">Converting StingrayTimeseries to pandas, xarray and Astropy Table/Timeseries</a></li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="../../_sources/notebooks/StingrayTimeseries/StingrayTimeseries Tutorial.ipynb.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2026, [{&#39;name&#39;: &#39;Stingray Developers&#39;, &#39;email&#39;: &#39;spectraltiming-stingray@googlegroups.com&#39;}].<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 25 Dec 2026. <br/>
+  </p>
+</footer>
+  </body>
+</html>
