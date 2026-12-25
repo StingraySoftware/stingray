@@ -11,7 +11,7 @@ you use the bispectrum.
 
 **Do I need to check my old results?** Yes, if you used one of these:
 
-* good time intervals (GTIs) in power spectra, or the ``gti`` argument;
+* good time intervals (GTIs) in power spectra or bispectra, or the ``gti`` argument;
 * the intrinsic coherence;
 * time lags of faint sources, or the error bars of lag and covariance spectra;
 * light curves with Gaussian error bars, or read from text files;
@@ -236,7 +236,8 @@ Good time intervals in power spectra
 **Who is affected:** those who passed ``gti`` to :class:`~stingray.Powerspectrum`,
 :class:`~stingray.AveragedPowerspectrum` or :class:`~stingray.powerspectrum.DynamicalPowerspectrum`,
 or to :class:`~stingray.Crossspectrum` with light curves; and those who used
-:class:`~stingray.Powerspectrum` with a light curve that has GTIs.
+:class:`~stingray.Powerspectrum` or :class:`~stingray.bispectrum.Bispectrum` with a light curve that
+has GTIs.
 
 The argument was ignored, without any warning: the spectra used all the data. Now they only use the
 data in the intervals:
@@ -247,10 +248,10 @@ data in the intervals:
     pds = AveragedPowerspectrum(lc, segment_size=10, gti=[[20, 60]])
     print(pds.m)  # The number of segments: 10 before, 4 now
 
-The GTIs saved *inside* the event list or the light curve were already used, with one exception: a
-:class:`~stingray.Powerspectrum` of a light curve (not of an event list) used also the bins before
-the first GTI and after the last one, unless you called ``lc.apply_gtis()`` first. This is now
-corrected.
+The GTIs saved *inside* the event list or the light curve were already used, with two exceptions:
+:class:`~stingray.Powerspectrum` and :class:`~stingray.bispectrum.Bispectrum` of a light curve (not
+of an event list) used also the bins before the first GTI and after the last one, unless you called
+``lc.apply_gtis()`` first. This is now corrected.
 
 Intrinsic coherence
 -------------------
@@ -409,8 +410,9 @@ Other corrections
   rates and short bin times. With a dead time of 2.5 ms and 350 *detected* counts per second, the error
   was up to 37% with ``dt=1/4096``, below 1000 Hz. With 300 counts per second and ``dt=1/2048``, there is no change.
 * :class:`~stingray.CrossCorrelation` with ``norm="variance"`` was wrong for light curves with few
-  counts per bin. For two light curves with the same signal, and 5 counts per bin, the peak was 3.1
-  instead of 1.
+  counts per bin. The peak, that should be about 1 for two light curves with the same signal, could be
+  too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
+  was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
