@@ -14,7 +14,8 @@ For each energy band:
 1. We calculate the cross spectrum :math:`C(\nu)` between the band and the reference band,
    averaged over many segments of the observation. If the two bands have photons in common, we
    subtract their noise. This noise is the same in both bands, so it looks like a signal with
-   no delay, and it would make the lags too small (Ingram 2019, MNRAS, 489, 3927).
+   no delay, and it would make the lags too small (Ingram 2019; see `The reference
+   band`_ below).
 2. We average :math:`C(\nu)` over all the frequencies in ``freq_interval``. The result,
    :math:`\bar{C}`, is a complex number. Its angle is the **phase lag** :math:`\phi`: the delay
    as a fraction of a cycle, times :math:`2\pi`.
@@ -70,16 +71,32 @@ center. To compare with a paper that uses the center:
 It is safer to compare the phase lags, or to use narrow frequency intervals, where all choices
 give similar values.
 
+.. _The reference band:
+
 **The reference band.** Many papers remove the photons of each energy band from the reference
-band, so that they do not have noise in common (e.g. Uttley et al. 2014, section 2.2.2). The reference band is then slightly different for
-each energy. Stingray always uses the same one, and subtracts the noise in common. A different
-reference band also shifts all the lags by about the same amount: only the differences between
-energies are easy to compare.
+band, so that they do not have noise in common (e.g. Uttley et al. 2014, section 2.2.2). The
+reference band is then slightly different for each energy. This is not necessary: Stingray always
+uses the same reference band, and corrects the cross spectrum with the formulas by `Ingram (2019,
+MNRAS, 489, 3927) <https://scixplorer.org/abs/2019MNRAS.489.3927I/abstract>`_. If :math:`S` and
+:math:`R` are the Fourier transforms of the energy band and of the reference band, and
+:math:`\langle\,\rangle` is the average over the segments, the corrected cross spectrum is
+(equation 6 of the paper)
+
+.. math::
+
+    C(\nu) = \langle S^*(\nu) R(\nu) \rangle - N
+
+where :math:`N` is the noise power of the photons in common. With only Poisson noise, and powers in
+absolute rms normalization, :math:`N = 2\mu`, where :math:`\mu` is the count rate of these photons
+(equation 10). If there are no photons in common, :math:`N = 0`.
+
+A different reference band also shifts all the lags by about the same amount: only the differences
+between energies are easy to compare.
 
 **The sign.** Check how the paper defines a positive lag: the opposite convention is also possible.
 
-**The error bars.** Those of ``LagSpectrum`` describe the scatter between energy bands (Ingram
-2019). They do not include the uncertainty from the noise of the reference band, that moves all
+**The error bars.** Those of ``LagSpectrum`` describe the scatter between energy bands
+(equation 19 of Ingram 2019). They do not include the uncertainty from the noise of the reference band, that moves all
 the points together. Other formulas include it, and give larger errors.
 
 The method :meth:`~stingray.AveragedCrossspectrum.time_lag` of the averaged cross spectrum, used
