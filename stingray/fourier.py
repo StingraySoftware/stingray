@@ -4338,6 +4338,9 @@ def avg_bispectrum_from_timeseries(
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif binned:
+        # only the bins inside the GTIs count, as in avg_pds_from_timeseries
+        if gti is not None:
+            times, fluxes, errors = _select_bins_inside_gti(times, gti, fluxes, errors)
         n_bin = fluxes.size
     else:
         _, n_bin = fix_segment_size_to_integer_samples(gti.max() - gti.min(), dt)
@@ -4623,6 +4626,12 @@ def avg_cross_bispectrum_from_timeseries(
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif binned:
+        # Only the bins inside the GTIs count. The same GTI cuts all three channels,
+        # so they keep the same number of bins.
+        if gti is not None:
+            times1, fluxes1, _ = _select_bins_inside_gti(times1, gti, fluxes1)
+            times2, fluxes2, _ = _select_bins_inside_gti(times2, gti, fluxes2)
+            times3, fluxes3, _ = _select_bins_inside_gti(times3, gti, fluxes3)
         n_bin = fluxes1.size
     else:
         _, n_bin = fix_segment_size_to_integer_samples(gti.max() - gti.min(), dt)

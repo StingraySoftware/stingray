@@ -1770,3 +1770,60 @@ class TestDynamicalCrossBispectrum(object):
                 segment_size=self.segment_size,
                 bin_size=self.bin_size,
             )
+
+
+@pytest.mark.parametrize("cls", ["Bispectrum", "CrossBispectrum"])
+@pytest.mark.parametrize("gti_source", ["argument", "light_curve"])
+def test_gti_selects_data_for_single_bispectra(cls, gti_source):
+    """
+    A gti, given as argument or as the light curve's own GTI, must select the bins of a single bispectrum.
+
+    The result must have 40 bins for 100 s of data with gti=[[20, 60]], and equal the bispectrum
+    of the same data cut to that interval beforehand, for the auto and the cross bispectrum.
+    """
+    gti = [[20.0, 60.0]]
+    rng = np.random.default_rng(11)
+    times = np.arange(0.5, 100, 1.0)
+    counts = [rng.poisson(50, size=times.size).astype(float) for _ in range(3)]
+    keep = (times > 20) & (times < 60)
+    if gti_source == "argument":
+        lcs = [Lightcurve(times, c, dt=1) for c in counts]
+        kwargs = {"gti": gti}
+    else:
+        lcs = [Lightcurve(times, c, dt=1, gti=gti) for c in counts]
+        kwargs = {}
+    refs = [Lightcurve(times[keep], c[keep], dt=1, gti=gti) for c in counts]
+    if cls == "Bispectrum":
+        spec = Bispectrum(lcs[0], dt=1, **kwargs)
+        ref = Bispectrum(refs[0], dt=1)
+    else:
+        spec = CrossBispectrum(lcs[0], lcs[1], lcs[2], dt=1, **kwargs)
+        ref = CrossBispectrum(refs[0], refs[1], refs[2], dt=1)
+    assert spec.n == 40
+    np.testing.assert_allclose(spec.bispec, ref.bispec)
+
+
+@pytest.mark.parametrize("gti_source", ["argument", "light_curve"])
+def test_gti_selects_data_for_cumulant_bispectrum(gti_source):
+    """
+    A gti must also select the bins of a single bispectrum computed with ``method="cumulant"``.
+
+    The cumulant estimator must see 40 bins for 100 s of data with gti=[[20, 60]],
+    and give the same result as the data cut to that interval beforehand.
+    """
+    gti = [[20.0, 60.0]]
+    rng = np.random.default_rng(12)
+    times = np.arange(0.5, 100, 1.0)
+    counts = rng.poisson(50, size=times.size).astype(float)
+    keep = (times > 20) & (times < 60)
+    if gti_source == "argument":
+        lc = Lightcurve(times, counts, dt=1)
+        kwargs = {"gti": gti}
+    else:
+        lc = Lightcurve(times, counts, dt=1, gti=gti)
+        kwargs = {}
+    ref_lc = Lightcurve(times[keep], counts[keep], dt=1, gti=gti)
+    spec = Bispectrum(lc, dt=1, method="cumulant", **kwargs)
+    ref = Bispectrum(ref_lc, dt=1, method="cumulant")
+    assert spec.n == 40
+    np.testing.assert_allclose(spec.bispec, ref.bispec)
