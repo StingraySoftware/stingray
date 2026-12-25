@@ -1,0 +1,1 @@
+A new documentation page, "What's new in Stingray 3.0 and how to migrate", explains how to update old scripts and which results change.
