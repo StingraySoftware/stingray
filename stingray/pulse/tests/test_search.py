@@ -540,6 +540,18 @@ class TestAll(object):
         with pytest.raises(ValueError, match="variances"):
             search(times, [0.3], weights=weights, variances=weights[:-1])
 
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_weighted_search_special_weights(self, search):
+        """If all weights and variances are 1, the result is the same as without weights. If they
+        are all 0, there is no signal and the statistic is 0, not NaN."""
+        frequencies = [9.8, self.pulse_frequency]
+        _, expected = search(self.event_times, frequencies, nbin=16)
+        _, stat = search(self.event_times, frequencies, nbin=16, weights=1, variances=1)
+        assert np.allclose(stat, expected)
+        zeros = np.zeros(len(self.event_times))
+        _, stat = search(self.event_times, frequencies, nbin=16, weights=zeros, variances=zeros)
+        assert np.array_equal(stat, [0, 0])
+
     def test_epoch_folding_search_photon_probability_weights(self):
         """Epoch folding with photon probability weights and variances=w**2 boosts detection."""
         rng = np.random.default_rng(12345)

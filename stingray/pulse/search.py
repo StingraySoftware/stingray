@@ -99,7 +99,7 @@ def _profile_fast(phase, nbin=128):
 
 
 @jit(nopython=True)
-def _weighted_profile_fast(time, f, fdot, weights, nbin):
+def _weighted_profile_fast(time, f, fdot, weights, nbin):  # pragma: no cover
     """Sum the weights in each phase bin, as :func:`~stingray.pulse.fold_events` does."""
     profile = np.zeros(nbin)
     for i in range(len(time)):
