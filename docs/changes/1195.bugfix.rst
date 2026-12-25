@@ -1,0 +1,1 @@
+``Powerspectrum`` and ``AveragedPowerspectrum`` now apply the ``gti`` argument, which was silently ignored for light curves and single spectra: results change for those who passed ``gti=``, and for single spectra of light curves whose own GTIs exclude some of their bins.

@@ -2104,3 +2104,70 @@ def test_dynamical_power_of_constant_light_curve_is_zero_without_warnings():
     assert np.all(dps.dyn_ps == 0)
     assert np.isnan(dps.unnorm_conversion)
     assert not [r for r in record if issubclass(r.category, RuntimeWarning)]
+
+
+def _light_curve_or_events_for_gti_test(data_kind, interval=None):
+    """
+    Build the same 100 s of data as a light curve or as events, for gti tests.
+
+    If ``interval`` is given, only the data inside it are kept, and the
+    object gets that interval as its own GTI. Otherwise, the GTI is the
+    default one covering all the data.
+    """
+    rng = np.random.default_rng(42)
+    times = np.arange(0.5, 100, 1.0)
+    counts = rng.poisson(50, size=times.size).astype(float)
+    events = np.sort(rng.uniform(0, 100, 5000))
+    if interval is None:
+        if data_kind == "lc":
+            return Lightcurve(times, counts, dt=1)
+        return EventList(events)
+    start, stop = interval
+    if data_kind == "lc":
+        keep = (times > start) & (times < stop)
+        return Lightcurve(times[keep], counts[keep], dt=1, gti=[[start, stop]])
+    keep = (events > start) & (events < stop)
+    return EventList(events[keep], gti=[[start, stop]])
+
+
+@pytest.mark.parametrize("data_kind", ["lc", "events"])
+@pytest.mark.parametrize("gti_type", ["array", "list"])
+@pytest.mark.parametrize("segment_size", [None, 10])
+def test_gti_argument_selects_data_for_power_spectra(data_kind, gti_type, segment_size):
+    """
+    A gti passed to a power spectrum must select the data, as if they had been cut beforehand.
+
+    Checks that a single spectrum has 40 bins and an averaged one has 4 segments,
+    for both light curves and events, and that the powers equal those of the cut data.
+    """
+    gti = np.array([[20.0, 60.0]]) if gti_type == "array" else [[20.0, 60.0]]
+    data = _light_curve_or_events_for_gti_test(data_kind)
+    ref_data = _light_curve_or_events_for_gti_test(data_kind, interval=(20.0, 60.0))
+    if segment_size is None:
+        spec = Powerspectrum(data, dt=1, gti=gti, norm="leahy")
+        ref = Powerspectrum(ref_data, dt=1, norm="leahy")
+        assert spec.n == 40
+    else:
+        spec = AveragedPowerspectrum(
+            data, segment_size=segment_size, dt=1, gti=gti, norm="leahy", silent=True
+        )
+        ref = AveragedPowerspectrum(
+            ref_data, segment_size=segment_size, dt=1, norm="leahy", silent=True
+        )
+        assert spec.m == 4
+    np.testing.assert_allclose(spec.power, ref.power)
+
+
+def test_gti_argument_selects_data_for_dynamical_power_spectrum():
+    """
+    A gti passed to a dynamical power spectrum must be applied to the segments it averages.
+
+    The dynamical spectrum calls the averaged power spectrum, so this checks that
+    the gti reaches it: the result must equal that of the data cut beforehand.
+    """
+    gti = [[20.0, 60.0]]
+    data = _light_curve_or_events_for_gti_test("lc")
+    ref_data = _light_curve_or_events_for_gti_test("lc", interval=(20.0, 60.0))
+    dps = DynamicalPowerspectrum(data, segment_size=10, norm="leahy", gti=gti, sample_time=1)
+    ref = DynamicalPowerspectrum(ref_data, segment_size=10, norm="leahy", sample_time=1)
+    np.testing.assert_allclose(dps.dyn_ps, ref.dyn_ps)

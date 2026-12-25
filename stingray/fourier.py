@@ -3676,6 +3676,52 @@ def _avg_cs_from_ft_iterables(
     return results
 
 
+def _select_bins_inside_gti(times, gti, fluxes, errors=None):
+    """
+    Keep only the bins of a binned light curve that lie between the GTIs.
+
+    Used when the full light curve is a single segment (``segment_size=None``),
+    so that bins outside the GTIs do not count in the number of bins. The
+    selection is between the start of the first GTI and the end of the last one,
+    so the gaps between GTIs are kept: ``GtiCorrPowerspectrum`` fills them on
+    purpose. The input arrays are not modified: new arrays are returned.
+
+    Parameters
+    ----------
+    times : float ``np.array``
+        Times of the bins (bin centers).
+    gti : 2-d ``np.array``
+        Good time intervals, ``[[gti00, gti01], [gti10, gti11], ...]``.
+    fluxes : float ``np.array``
+        Counts or fluxes in each bin.
+
+    Other Parameters
+    ----------------
+    errors : float ``np.array``, default None
+        Errors on the fluxes above.
+
+    Returns
+    -------
+    times : float ``np.array``
+        Times of the selected bins.
+    fluxes : float ``np.array``
+        Fluxes of the selected bins.
+    errors : float ``np.array`` or None
+        Errors of the selected bins, or None if ``errors`` was None.
+
+    Raises
+    ------
+    ValueError
+        If no bin is inside the GTIs.
+    """
+    inside = (times > gti[0, 0]) & (times < gti[-1, 1])
+    if not np.any(inside):
+        raise ValueError("No bins of the light curve are inside the GTIs.")
+    if errors is not None:
+        errors = errors[inside]
+    return times[inside], fluxes[inside], errors
+
+
 def avg_pds_from_timeseries(
     times,
     gti,
@@ -3757,7 +3803,10 @@ def avg_pds_from_timeseries(
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif fluxes is not None:
-        n_bin = fluxes.size  # this is the already binned case
+        # this is the already binned case: only the bins inside the GTIs count
+        if gti is not None:
+            times, fluxes, errors = _select_bins_inside_gti(times, gti, fluxes, errors)
+        n_bin = fluxes.size
     else:
         # segment_size is None, fluxes is None; times are read as event times
         # now the gti is used as the observation length,
@@ -4702,6 +4751,10 @@ def avg_cs_from_timeseries(
     if segment_size is not None:
         segment_size, n_bin = fix_segment_size_to_integer_samples(segment_size, dt)
     elif binned and segment_size is None:
+        # Only the bins inside the GTIs count, as in avg_pds_from_timeseries
+        if gti is not None:
+            times1, fluxes1, errors1 = _select_bins_inside_gti(times1, gti, fluxes1, errors1)
+            times2, fluxes2, errors2 = _select_bins_inside_gti(times2, gti, fluxes2, errors2)
         n_bin = fluxes1.size
     else:
         _, n_bin = fix_segment_size_to_integer_samples(gti.max() - gti.min(), dt)
