@@ -1,0 +1,1 @@
+A new documentation page explains how ``LagSpectrum`` calculates the time lags, what changed between versions, and why they can differ from published values.

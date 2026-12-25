@@ -325,6 +325,7 @@ Stingray fundamentals
    deadtime
    error_bars
    coherence
+   lag_energy
    lombscargle_lags
 
 Advanced

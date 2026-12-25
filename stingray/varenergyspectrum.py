@@ -1118,7 +1118,8 @@ class LagSpectrum(VarEnergySpectrum):
     The phase lag is converted to a time lag using the mean frequency of the signal in
     ``freq_interval``, weighted with the cross spectrum. This frequency is different for each energy
     band, and is stored in ``mean_freq``: to get the phase lags in radians, multiply ``spectrum``
-    and ``spectrum_error`` by ``2 * np.pi * mean_freq``.
+    and ``spectrum_error`` by ``2 * np.pi * mean_freq``. See :doc:`/lag_energy` for the details, the
+    changes between versions, and why the values can differ from published ones.
 
     The error bars describe the scatter between energy bands, as needed to compare the lags at
     different energies or to fit a model to them (Ingram 2019, MNRAS, 489, 3927). They do not
