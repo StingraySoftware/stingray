@@ -235,9 +235,9 @@ Good time intervals in power spectra
 
 **Who is affected:** those who passed ``gti`` to :class:`~stingray.Powerspectrum`,
 :class:`~stingray.AveragedPowerspectrum` or :class:`~stingray.powerspectrum.DynamicalPowerspectrum`,
-or to :class:`~stingray.Crossspectrum` with light curves; and those who used
-:class:`~stingray.Powerspectrum` or :class:`~stingray.bispectrum.Bispectrum` with a light curve that
-has GTIs.
+or to :class:`~stingray.Crossspectrum` (with event lists, only if they had their own GTIs); and
+those who used :class:`~stingray.Powerspectrum` or :class:`~stingray.bispectrum.Bispectrum` with a
+light curve that has GTIs.
 
 The argument was ignored, without any warning: the spectra used all the data. Now they only use the
 data in the intervals:
@@ -247,6 +247,11 @@ data in the intervals:
     # A light curve of 100 s. We only want the data between 20 and 60 s
     pds = AveragedPowerspectrum(lc, segment_size=10, gti=[[20, 60]])
     print(pds.m)  # The number of segments: 10 before, 4 now
+
+If the data already have GTIs, the ``gti`` argument replaces them. In version 2.5,
+:class:`~stingray.Crossspectrum` of event lists dropped the photons outside the original GTIs, and
+treated that time as if no photons had arrived. If the original GTIs did not cover all of ``gti``,
+this gave far too much power at low frequencies.
 
 The GTIs saved *inside* the event list or the light curve were already used, with two exceptions:
 :class:`~stingray.Powerspectrum` and :class:`~stingray.bispectrum.Bispectrum` of a light curve (not
