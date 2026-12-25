@@ -443,8 +443,8 @@ def power_color(
     pc0_err = pc0 * (var00_err / var00 + var01_err / var01)
     pc1_err = pc1 * (var10_err / var10 + var11_err / var11)
     if return_log:
-        pc0_err = 1 / pc0 * pc0_err
-        pc1_err = 1 / pc1 * pc1_err
+        pc0_err = pc0_err / (pc0 * np.log(10))
+        pc1_err = pc1_err / (pc1 * np.log(10))
         pc0 = np.log10(pc0)
         pc1 = np.log10(pc1)
     return pc0, pc0_err, pc1, pc1_err

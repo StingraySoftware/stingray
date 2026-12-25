@@ -32,6 +32,16 @@ class TestPowerColor(object):
         assert np.isclose(self.lpc0, 0, atol=0.001)
         assert np.isclose(self.lpc1, 0, atol=0.001)
 
+    def test_return_log_errors(self):
+        """The errors on log10 colors are the linear errors divided by (color * ln(10))."""
+        power = self.power * (1 + self.freq)
+        pc0, pc0e, pc1, pc1e = power_color(self.freq, power)
+        lpc0, lpc0e, lpc1, lpc1e = power_color(self.freq, power, return_log=True)
+        assert np.isclose(lpc0, np.log10(pc0))
+        assert np.isclose(lpc1, np.log10(pc1))
+        assert np.isclose(lpc0e, pc0e / (pc0 * np.log(10)))
+        assert np.isclose(lpc1e, pc1e / (pc1 * np.log(10)))
+
     def test_bad_edges(self):
         good = self.freq > 1 / 255  # the smallest frequency is 1/256
         with pytest.raises(ValueError, match="The minimum frequency is larger "):
