@@ -1429,6 +1429,21 @@ class TestJoinEvents:
         assert (ts_new.energy == np.array([10, 6, 2, 2, 11, 8, 1, 3, 3, 2])).all()
         assert np.allclose(ts_new.gti, np.array([[5, 6]]))
 
+    @pytest.mark.parametrize("mjd_diff", [0.25, -1 / 86400])
+    def test_join_close_mjdref(self, mjd_diff):
+        """The times must be shifted also if the reference dates differ by less than one day."""
+        ts = StingrayTimeseries(time=[100000], gti=[[99999, 100001]], mjdref=55000)
+        ts_other = StingrayTimeseries(time=[20], gti=[[19, 21]], mjdref=55000 + mjd_diff)
+        with pytest.warns(UserWarning, match="Attribute mjdref is different"):
+            ts_new = ts.join(ts_other, strategy="append")
+
+        shift = mjd_diff * 86400
+        # The precision of MJDREF, about 1 microsecond, limits that of the times
+        np.testing.assert_allclose(ts_new.time, [20 + shift, 100000], rtol=0, atol=2e-6)
+        expected_gti = [[19 + shift, 21 + shift], [99999, 100001]]
+        np.testing.assert_allclose(ts_new.gti, expected_gti, rtol=0, atol=2e-6)
+        assert ts_new.mjdref == 55000
+
     def test_multiple_join(self):
         """Test if multiple event lists can be joined."""
         ts = StingrayTimeseries(time=[1, 2, 4], instr="a", mission=1)

@@ -2016,8 +2016,8 @@ class StingrayTimeseries(StingrayObject):
             )
 
         for i, other in enumerate(others):
-            # Tolerance for MJDREF:1 microsecond
-            if not np.isclose(self.mjdref, other.mjdref, atol=1e-6 / 86400):
+            # Tolerance for MJDREF: 1 microsecond. The default rtol would add about half a day
+            if not np.isclose(self.mjdref, other.mjdref, rtol=0, atol=1e-6 / 86400):
                 warnings.warn("Attribute mjdref is different in the time series being merged.")
                 others[i] = other.change_mjdref(self.mjdref)
 
