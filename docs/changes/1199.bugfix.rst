@@ -1,0 +1,1 @@
+``RmsSpectrum`` no longer crashes with an ``IndexError`` for event lists when ``segment_size`` is not a whole number of ``bin_time``: the segment is now rounded to whole bins, as light curves already were.

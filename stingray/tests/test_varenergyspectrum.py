@@ -1192,3 +1192,17 @@ def test_spectrum_without_frequencies_in_interval_is_nan(func):
     lcs = [Lightcurve(times, np.arange(times.size) % n, dt=0.125, gti=[[0, 256]]) for n in (5, 7)]
     spec = func(lcs, freq_interval=[0.101, 0.102], energy_spec=[1, 2, 3], segment_size=32)
     assert np.all(np.isnan(spec.spectrum))
+
+
+def test_rms_spectrum_segment_not_multiple_of_bin_time():
+    """A segment that is not a whole number of time bins (5 s with 0.03 s bins) must not crash
+    RmsSpectrum, and the segment must be rounded to the same number of bins as in fourier.py."""
+    rng = np.random.default_rng(856)
+    times = np.sort(rng.uniform(0, 50, 5000))
+    energy = rng.uniform(1, 10, times.size)
+    events = EventList(times, gti=[[0, 50]], energy=energy)
+    spec = RmsSpectrum(events, energy_spec=[1, 3, 10], segment_size=5, bin_time=0.03)
+    # 5 / 0.03 = 166.67 bins: the segment is rounded to 166 bins, i.e. 4.98 s.
+    assert np.isclose(spec.segment_size, 166 * 0.03)
+    assert np.isclose(spec.delta_nu, 1 / (166 * 0.03))
+    assert np.all(np.isfinite(spec.spectrum))

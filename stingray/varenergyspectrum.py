@@ -332,8 +332,9 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
 
         self.segment_size = self.delta_nu = None
         if segment_size is not None:
-            if self._use_lightcurves:
-                segment_size, _ = fix_segment_size_to_integer_samples(segment_size, self.bin_time)
+            # Round the segment to whole bins for event lists too, as fourier.py does, so that
+            # the frequency mask in _get_good_frequency_bins has the same length as the spectrum.
+            segment_size, _ = fix_segment_size_to_integer_samples(segment_size, self.bin_time)
             self.segment_size = segment_size
             self.delta_nu = 1 / self.segment_size
 
