@@ -361,6 +361,44 @@ def test_mean_phase_difference_recovers_input(psi):
     np.testing.assert_allclose(measured, psi, atol=1e-6)
 
 
+def test_mean_phase_difference_stddev_reflects_segment_scatter():
+    """Regression test for #1186: the standard deviation on the mean phase
+    difference must reflect the segment-to-segment scatter, not the mean
+    phase itself. With identical segments it is ~0; with scattered segments
+    it is > 0 (circular RMS scatter divided by sqrt(n_seg))."""
+    dt = 1 / 64
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    def make_lc(psi):
+        time = np.arange(8 * 64) * dt
+        phase = 2 * np.pi * 2 * time
+        counts = 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 2 * (psi + 0.3))
+        return Lightcurve(time, counts, dt=dt)
+
+    # Identical segments: zero scatter -> zero uncertainty on the mean.
+    cs = AveragedCrossspectrum(make_lc(1.5), make_lc(1.5), segment_size=2, norm="none")
+    avg_psi, stddev = spec.get_mean_phase_difference(cs, model)
+    np.testing.assert_allclose(avg_psi, 1.5, atol=1e-6)
+    assert stddev < 1e-9
+
+    # Scattered segments: uncertainty > 0 but small (reporter's example:
+    # psi alternates 0.05, 3.09 -> circular RMS scatter / 2 ~= 0.025).
+    seg_psis = [0.05, 3.09, 0.05, 3.09]
+    time_pieces, counts_pieces = [], []
+    for i, psi in enumerate(seg_psis):
+        t = np.arange(i * 128, (i + 1) * 128) * dt
+        ph = 2 * np.pi * 2 * t
+        c = 10 + np.cos(ph + 0.3) + 0.5 * np.cos(2 * ph + 2 * (psi + 0.3))
+        time_pieces.append(t)
+        counts_pieces.append(c)
+    lc = Lightcurve(np.concatenate(time_pieces), np.concatenate(counts_pieces), dt=dt)
+    cs = AveragedCrossspectrum(lc, lc, segment_size=2, norm="none")
+    avg_psi, stddev = spec.get_mean_phase_difference(cs, model)
+    # Phases are defined modulo pi, so a mean of pi is equivalent to 0.
+    assert spec.psi_distance(avg_psi, 0.0) < 0.05
+    assert 1e-3 < stddev < 0.1
+
+
 def test_mean_phase_difference_of_simulated_qpo():
     """Averaging over segments recovers the waveform of a QPO with drifting phase."""
     times = np.arange(0, 1000, 1 / 60)

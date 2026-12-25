@@ -344,7 +344,13 @@ def get_mean_phase_difference(cs, model):
     avg_psi, _, _, _ = brent(x_2_function, args=tuple(small_psis), full_output=True)
     avg_psi = avg_psi % np.pi
 
-    stddev = avg_psi / n_seg
+    # Standard deviation on the mean: circular scatter of the per-segment
+    # phase differences around the mean phase, divided by sqrt(n_seg).
+    # The previous value (avg_psi / n_seg) scaled with the mean phase itself
+    # rather than with the segment-to-segment scatter, so it returned a
+    # non-zero "uncertainty" even when all segments agreed (issue #1186).
+    segment_dispersions = psi_distance(avg_psi, small_psis)
+    stddev = np.sqrt(np.mean(segment_dispersions**2)) / np.sqrt(n_seg)
 
     return avg_psi, stddev
 
