@@ -268,11 +268,24 @@ if HAS_NUMBA:
             try:
                 return _LazyDUFunc(func, signatures, cache=True, **kwargs)
             except RuntimeError:
-                # There is no folder where Numba can write (e.g. in a container with a
-                # read-only file system): compile the function in each process
+                # As in cached_njit, defined below
                 return _LazyDUFunc(func, signatures, **kwargs)
 
         return decorator
+
+
+def cached_njit(func):
+    """Like ``numba.njit(nogil=True)``, but keep the compiled function on disk if possible.
+
+    The function is compiled only once, and not again in each new Python process. If there is
+    no folder where Numba can write (e.g. in a container with a read-only file system), Numba
+    raises a ``RuntimeError`` as soon as the function is defined, that is, when Stingray is
+    imported. In this case, the function is compiled in each process.
+    """
+    try:
+        return njit(nogil=True, cache=True)(func)
+    except RuntimeError:
+        return njit(nogil=True)(func)
 
 
 try:
@@ -1792,7 +1805,7 @@ def check_allclose_and_print(
         )
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def compute_bin(x, bin_edges):
     """Given a list of bin edges, get what bin will a number end up to
 
@@ -1836,7 +1849,7 @@ def compute_bin(x, bin_edges):
     return bin
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist1d_numba_seq(H, tracks, bins, ranges):
     delta = 1 / ((ranges[1] - ranges[0]) / bins)
 
@@ -1955,7 +1968,7 @@ def _as_numba_tracks(*arrays):
     return arrays
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist2d_numba_seq(H, x, y, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
@@ -2021,7 +2034,7 @@ def hist2d_numba_seq(x, y, bins, range, use_memmap=False, tmp=None):
     return _hist2d_numba_seq(H, x, y, np.asanyarray(list(bins)), np.asanyarray(range))
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist3d_numba_seq(H, x, y, z, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
@@ -2086,7 +2099,7 @@ def hist3d_numba_seq(tracks, bins, range, use_memmap=False, tmp=None):
     return _hist3d_numba_seq(H, x, y, z, np.asanyarray(list(bins)), np.asanyarray(range))
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist1d_numba_seq_weight(H, tracks, weights, bins, ranges):
     delta = 1 / ((ranges[1] - ranges[0]) / bins)
 
@@ -2159,7 +2172,7 @@ def hist1d_numba_seq_weight(a, weights, bins, range, use_memmap=False, tmp=None)
     return _hist1d_numba_seq_weight(hist_arr, a, weights, bins, np.asanyarray(range))
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist2d_numba_seq_weight(H, x, y, weights, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
@@ -2233,7 +2246,7 @@ def hist2d_numba_seq_weight(x, y, weights, bins, range, use_memmap=False, tmp=No
     )
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _hist3d_numba_seq_weight(H, x, y, z, weights, bins, ranges):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 
@@ -2308,21 +2321,21 @@ def hist3d_numba_seq_weight(tracks, weights, bins, range, use_memmap=False, tmp=
     )
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _index_arr(a, ix_arr):
     strides = np.array(a.strides) / a.itemsize
     ix = int((ix_arr * strides).sum())
     return a.ravel()[ix]
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _index_set_arr(a, ix_arr, val):
     strides = np.array(a.strides) / a.itemsize
     ix = int((ix_arr * strides).sum())
     a.ravel()[ix] = val
 
 
-@njit(nogil=True, parallel=False)
+@cached_njit
 def _histnd_numba_seq(H, tracks, bins, ranges, slice_int):
     delta = 1 / ((ranges[:, 1] - ranges[:, 0]) / bins)
 

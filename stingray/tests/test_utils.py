@@ -972,9 +972,18 @@ class TestNumbaCache:
         exec("def add_one(x):\n    return x + 1", namespace)
         cls.add_one = staticmethod(namespace["add_one"])
 
-    def test_lazy_vectorize_works_if_storing_is_impossible(self):
+    def test_histograms_are_stored_on_disk(self):
+        """The compiled histograms are kept on disk, not compiled again in each new process."""
+        utils.hist1d_numba_seq(np.array([0.1, 0.2]), 2, (0, 1))
+        assert utils._hist1d_numba_seq.stats.cache_path is not None
+
+    def test_cached_njit_works_if_storing_is_impossible(self):
         """If Numba cannot write to disk the function is compiled anyway, otherwise
         ``import stingray`` would fail on read-only file systems."""
+        assert utils.cached_njit(self.add_one)(1.0) == 2.0
+
+    def test_lazy_vectorize_works_if_storing_is_impossible(self):
+        """As above, for the functions of single numbers that work on arrays."""
         add_one = utils.lazy_vectorize(["float64(float64)"], nopython=True, cache=True)(
             self.add_one
         )
