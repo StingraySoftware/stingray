@@ -1,0 +1,1 @@
+``CrossCorrelation(..., norm="variance")`` now raises a ``ValueError`` when the excess variance is non-positive.
