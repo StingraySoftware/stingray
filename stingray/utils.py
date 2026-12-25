@@ -222,9 +222,15 @@ if HAS_NUMBA:
         """
 
         def decorator(func):
-            return _LazyDUFunc(
-                func, signatures, identity=identity, cache=cache, targetoptions=targetoptions
-            )
+            kwargs = dict(identity=identity, targetoptions=targetoptions)
+            if not cache:
+                return _LazyDUFunc(func, signatures, **kwargs)
+            try:
+                return _LazyDUFunc(func, signatures, cache=True, **kwargs)
+            except RuntimeError:
+                # There is no folder where Numba can write (e.g. in a container with a
+                # read-only file system): compile the function in each process
+                return _LazyDUFunc(func, signatures, **kwargs)
 
         return decorator
 
