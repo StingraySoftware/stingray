@@ -1,7 +1,7 @@
 import numpy as np
 from collections.abc import Iterable
 from .pulsar import ef_profile_stat, pdm_profile_stat
-from .pulsar import fold_events, z_n, pulse_phase
+from .pulsar import _per_event_array, fold_events, z_n, pulse_phase
 from ..utils import jit, HAS_NUMBA
 from ..utils import contiguous_regions
 from astropy.stats import poisson_conf_interval
@@ -56,18 +56,18 @@ def _folding_search(
         if len(ts) < 1 or ts[-1] - ts[0] < 0.2 * segment_size:
             continue
         buffer = np.zeros_like(ts)
+        # Quantities with one value per time, such as the weights, are cut as the times
+        segment_kwargs = {}
+        for key, value in kwargs.items():
+            if isinstance(value, Iterable) and len(value) == len(times):
+                value = value[good]
+            segment_kwargs[key] = value
         for i in range(stats.shape[0]):
             for j in range(stats.shape[1]):
                 f = fgrid[i, j]
                 fd = fdgrid[i, j]
                 if use_times:
-                    kwargs_copy = {}
-                    for key in kwargs.keys():
-                        if isinstance(kwargs[key], Iterable) and len(kwargs[key]) == len(times):
-                            kwargs_copy[key] = kwargs[key][good]
-                        else:
-                            kwargs_copy[key] = kwargs[key]
-                    stats[i, j] += stat_func(ts, f, fd, **kwargs_copy)
+                    stats[i, j] += stat_func(ts, f, fd, **segment_kwargs)
                 else:
                     phases = _pulse_phase_fast(ts, f, fd, buffer)
                     stats[i, j] += stat_func(phases)
@@ -96,6 +96,72 @@ def _profile_fast(phase, nbin=128):
     bc[0] -= 1
     bc[-1] -= 1
     return bc
+
+
+@jit(nopython=True)
+def _weighted_profile_fast(time, f, fdot, weights, nbin):
+    """Sum the weights in each phase bin, as :func:`~stingray.pulse.fold_events` does."""
+    profile = np.zeros(nbin)
+    for i in range(len(time)):
+        phase = time[i] * f + 0.5 * time[i] ** 2 * fdot
+        phase -= np.floor(phase)
+        # False if the phase is NaN, which has no bin
+        if phase >= 0:
+            # Rounding can give a phase of exactly 1, which belongs to the last bin
+            profile[min(int(phase * nbin), nbin - 1)] += weights[i]
+    return profile
+
+
+def _fold_with_variance(time, f, fdot=0, weights=None, variances=None, nbin=128):
+    """Fold weighted data quickly, with no exposure correction.
+
+    Parameters
+    ----------
+    time : array of floats
+        The times, measured from the reference time of the folding
+    f, fdot : float
+        The frequency and its first derivative
+
+    Other Parameters
+    ----------------
+    weights : array of floats
+        The weight of each time
+    variances : array of floats
+        The variance of each weight. If None, the weights are Poisson counts
+    nbin : int
+        The number of bins of the profile
+
+    Returns
+    -------
+    profile : array of floats
+        The folded profile
+    total_variance : float
+        The sum of the variances of all bins of the profile
+    """
+    profile = _weighted_profile_fast(time, f, fdot, weights, nbin)
+    if variances is None:
+        # The variance of Poisson counts is their number. The square root makes the result NaN
+        # if there are negative bins, as in fold_events: they cannot be Poisson counts.
+        return profile, np.sum(np.sqrt(profile) ** 2)
+    return profile, np.sum(variances)
+
+
+def _prepare_weights(times, weights, variances):
+    """Return weights and variances as arrays with one element per time.
+
+    The variances can also be None, and stay so.
+    """
+    size = np.size(times)
+    weights = np.asarray(weights, dtype=float)
+    if weights.ndim == 0:
+        weights = np.full(size, weights)
+    elif weights.shape != (size,):
+        raise ValueError(
+            f"weights must be a scalar or have one element per time ({size}), got {weights.size}"
+        )
+    if variances is not None:
+        variances = _per_event_array(variances, size, "variances", non_negative=True)
+    return weights, variances
 
 
 def epoch_folding_search(
@@ -168,7 +234,11 @@ def epoch_folding_search(
         the epoch folding statistics corresponding to each frequency bin.
     """
 
-    if expocorr or not HAS_NUMBA or isinstance(weights, Iterable) or variances is not None:
+    weighted = isinstance(weights, Iterable) or variances is not None
+    if weighted:
+        weights, variances = _prepare_weights(times, weights, variances)
+
+    if expocorr or not HAS_NUMBA:
         if expocorr and gti is None:
             raise ValueError("To calculate exposure correction, you need to specify the GTIs")
 
@@ -189,6 +259,25 @@ def epoch_folding_search(
             weights=weights,
             gti=gti,
             nbin=nbin,
+            fdots=fdots,
+            variances=variances,
+        )
+
+    if weighted:
+
+        def weighted_stat_fun(t, f, fd=0, **kwargs):
+            profile, total_variance = _fold_with_variance(t, f, fd, nbin=nbin, **kwargs)
+            if total_variance == 0:
+                return 0.0
+            return ef_profile_stat(profile, err=np.sqrt(total_variance / nbin))
+
+        return _folding_search(
+            weighted_stat_fun,
+            times,
+            frequencies,
+            segment_size=segment_size,
+            use_times=True,
+            weights=weights,
             fdots=fdots,
             variances=variances,
         )
@@ -373,7 +462,11 @@ def z_n_search(
         the Z^2_n statistics corresponding to each frequency bin.
     """
     phase = np.arange(0, 1, 1 / nbin)
-    if expocorr or not HAS_NUMBA or isinstance(weights, Iterable) or variances is not None:
+    weighted = isinstance(weights, Iterable) or variances is not None
+    if weighted:
+        weights, variances = _prepare_weights(times, weights, variances)
+
+    if expocorr or not HAS_NUMBA:
         if expocorr and gti is None:
             raise ValueError("To calculate exposure correction, you need to specify the GTIs")
 
@@ -390,6 +483,23 @@ def z_n_search(
             expocorr=expocorr,
             weights=weights,
             gti=gti,
+            fdots=fdots,
+            variances=variances,
+        )
+
+    if weighted:
+
+        def weighted_stat_fun(t, f, fd=0, **kwargs):
+            profile, total_variance = _fold_with_variance(t, f, fd, nbin=nbin, **kwargs)
+            return z_n(profile, n=nharm, datatype="binned", total_variance=total_variance)
+
+        return _folding_search(
+            weighted_stat_fun,
+            times,
+            frequencies,
+            segment_size=segment_size,
+            use_times=True,
+            weights=weights,
             fdots=fdots,
             variances=variances,
         )

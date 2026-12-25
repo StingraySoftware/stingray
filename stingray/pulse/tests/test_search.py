@@ -7,7 +7,7 @@ from stingray.pulse import phase_dispersion_search
 from stingray.pulse import phaseogram, plot_phaseogram
 from stingray.pulse.search import _profile_fast, _folding_search
 from stingray.pulse import plot_profile
-from stingray.pulse import fold_events
+from stingray.pulse import ef_profile_stat, fold_events, z_n
 from stingray import Lightcurve
 from stingray.events import EventList
 from stingray.utils import StingrayWarning
@@ -474,6 +474,71 @@ class TestAll(object):
                 )
                 zs.append(z_mc[0])
         assert np.isclose(np.mean(zs), 4.0, rtol=0.15)
+
+    @pytest.mark.parametrize("variances", [None, "squared weights", 2.0])
+    @pytest.mark.parametrize("nbin", [16, 43])
+    @pytest.mark.parametrize("statistic", ["ef", "z_n"])
+    def test_weighted_search_equals_folding_each_trial(self, statistic, nbin, variances):
+        """Weighted searches give the same statistics as folding the data with ``fold_events``
+        at each trial, also when many times fall exactly on the edges of the phase bins."""
+        times = np.arange(0, 128, 0.125)
+        frequencies = np.arange(1, 20) / 64
+        fdots = [0, 1e-4]
+        weights = np.random.default_rng(76).uniform(0, 1, times.size)
+        if variances == "squared weights":
+            variances = weights**2
+
+        search = epoch_folding_search if statistic == "ef" else z_n_search
+        fgrid, fdgrid, stats = search(
+            times, frequencies, nbin=nbin, fdots=fdots, weights=weights, variances=variances
+        )
+
+        for f, fdot, stat in zip(fgrid.flatten(), fdgrid.flatten(), stats.flatten()):
+            _, profile, err = fold_events(
+                times, f, fdot, nbin=nbin, weights=weights, variances=variances
+            )
+            if statistic == "ef":
+                expected = ef_profile_stat(profile, err=np.sqrt(np.mean(err**2)))
+            else:
+                expected = z_n(profile, n=4, datatype="binned", total_variance=np.sum(err**2))
+            assert np.isclose(stat, expected)
+
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_weighted_search_segments(self, search):
+        """With segments, each photon keeps its own weight: the result is the average of the
+        searches done on each segment."""
+        rng = np.random.default_rng(77)
+        times = np.concatenate([[0], np.sort(rng.uniform(0, 20, 500)), [20]])
+        weights = rng.uniform(0, 1, times.size)
+        frequencies = [0.9, 1.0, 1.1]
+
+        _, stat = search(
+            times, frequencies, nbin=16, segment_size=10, weights=weights, variances=weights**2
+        )
+        expected = np.zeros(len(frequencies))
+        for good in (times < 10, times >= 10):
+            t, w = times[good], weights[good]
+            for i, f in enumerate(frequencies):
+                _, profile, err = fold_events(t, f, nbin=16, weights=w, variances=w**2)
+                if search is epoch_folding_search:
+                    expected[i] += ef_profile_stat(profile, err=np.sqrt(np.mean(err**2))) / 2
+                else:
+                    z2 = z_n(profile, n=4, datatype="binned", total_variance=np.sum(err**2))
+                    expected[i] += z2 / 2
+        assert np.allclose(stat, expected)
+
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_weighted_search_input(self, search):
+        """Weights and variances can be lists, and must have one element per photon."""
+        times = np.arange(0, 32, 0.25)
+        weights = np.random.default_rng(78).uniform(0, 1, times.size)
+        _, expected = search(times, [0.3], weights=weights, variances=weights**2)
+        _, stat = search(times, [0.3], weights=list(weights), variances=list(weights**2))
+        assert np.allclose(stat, expected)
+        with pytest.raises(ValueError, match="weights"):
+            search(times, [0.3], weights=weights[:-1])
+        with pytest.raises(ValueError, match="variances"):
+            search(times, [0.3], weights=weights, variances=weights[:-1])
 
     def test_epoch_folding_search_photon_probability_weights(self):
         """Epoch folding with photon probability weights and variances=w**2 boosts detection."""
