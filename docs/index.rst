@@ -26,6 +26,11 @@ Stingray is designed to be easy to extend, and easy to incorporate into data ana
 
    If you use Stingray for work presented in a publication or talk, please help the project by providing a proper :doc:`citation <citing>`.
 
+.. note::
+
+   Are you upgrading from Stingray 2? Some scripts need small changes, and some results are
+   different: see :doc:`whats_new_3.0`.
+
 Features
 ========
 Current Capabilities
@@ -344,6 +349,7 @@ Additional information
 .. toctree::
    :maxdepth: 2
 
+   whats_new_3.0
    history
    contributing
    ai_policy
