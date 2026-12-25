@@ -1116,7 +1116,10 @@ class LagSpectrum(VarEnergySpectrum):
     event list, while the energy bands from ``events``.
 
     The phase lag is converted to a time lag using the mean frequency of the signal in
-    ``freq_interval``, weighted with the cross spectrum.
+    ``freq_interval``, weighted with the cross spectrum. This frequency is different for each energy
+    band, and is stored in ``mean_freq``: to get the phase lags in radians, multiply ``spectrum``
+    and ``spectrum_error`` by ``2 * np.pi * mean_freq``. See :doc:`/lag_energy` for the details, the
+    changes between versions, and why the values can differ from published ones.
 
     The error bars describe the scatter between energy bands, as needed to compare the lags at
     different energies or to fit a model to them (Ingram 2019, MNRAS, 489, 3927). They do not
@@ -1170,6 +1173,10 @@ class LagSpectrum(VarEnergySpectrum):
 
     spectrum_error : array-like
         the errorbars corresponding to spectrum
+
+    mean_freq : array-like
+        the mean frequency of the signal in each energy interval, used to convert the phase lags
+        to time lags
     """
 
     # events, freq_interval, energy_spec, ref_band = None
@@ -1195,6 +1202,10 @@ class LagSpectrum(VarEnergySpectrum):
             segment_size=segment_size,
             events2=events2,
         )
+
+    def _create_empty_spectrum(self):
+        super()._create_empty_spectrum()
+        self.mean_freq = np.full_like(self.spectrum, np.nan)
 
     def _spectrum_function(self):
         # Extract the photon arrival times from the reference band
@@ -1270,6 +1281,7 @@ class LagSpectrum(VarEnergySpectrum):
             lag_e = phi_e / (2 * np.pi * fmean)
             self.spectrum[i] = lag
             self.spectrum_error[i] = lag_e
+            self.mean_freq[i] = fmean
 
 
 LagEnergySpectrum = LagSpectrum

@@ -1097,6 +1097,7 @@ class TestLagEnergySpectrum(object):
 
         assert np.all(np.isnan(lag.spectrum))
         assert np.all(np.isnan(lag.spectrum_error))
+        assert np.all(np.isnan(lag.mean_freq))
 
 
 def _faint_source_lags(signal_freq, amplitude, seed, n_bands=1):
@@ -1126,6 +1127,17 @@ def test_lag_of_faint_source_is_not_biased(signal_freq):
     signal is at the low or at the high end of the frequency interval (issue 1187)."""
     lag = _faint_source_lags(signal_freq, amplitude=0.5, seed=1)
     assert np.isclose(lag.spectrum[0], 0.15 / signal_freq, rtol=0.1)
+
+
+def test_lag_spectrum_mean_freq_gives_phase_lag():
+    """The stored mean frequency is that of the signal, not the middle of the frequency interval,
+    and converts the time lag to the input phase lag."""
+    lag = _faint_source_lags(2.5, amplitude=0.5, seed=1, n_bands=2)
+    to_phase = 2 * np.pi * lag.mean_freq
+    assert np.allclose(lag.mean_freq, 2.5, rtol=0.1)
+    assert np.allclose(
+        lag.spectrum * to_phase, 0.15 * 2 * np.pi, rtol=0, atol=3 * lag.spectrum_error * to_phase
+    )
 
 
 def test_lag_errors_are_positive_without_signal():

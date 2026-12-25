@@ -1,0 +1,1 @@
+``LagSpectrum`` has a new attribute, ``mean_freq``, with the mean frequency of the signal in each energy band, needed to convert the time lags to phase lags.
