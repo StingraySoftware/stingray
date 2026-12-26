@@ -111,9 +111,7 @@ class TestMultitaper(object):
     def test_init_with_explicit_gti_filters_lightcurve(self):
         """Passing ``gti`` restricts the spectrum to that interval."""
         rng = np.random.default_rng(42)
-        lc = Lightcurve(
-            np.arange(0.5, 20.5, 1.0), rng.poisson(10, 20), dt=1.0, gti=[[0.0, 20.0]]
-        )
+        lc = Lightcurve(np.arange(0.5, 20.5, 1.0), rng.poisson(10, 20), dt=1.0, gti=[[0.0, 20.0]])
         sub_gti = [[2.0, 12.0]]
         mtp = Multitaper(lc, gti=sub_gti)
         expected = Multitaper(lc.split_by_gti(gti=sub_gti)[0])
@@ -134,6 +132,18 @@ class TestMultitaper(object):
         """Raise ValueError when no lightcurve segment matches the requested GTI."""
         with pytest.raises(ValueError, match="Invalid time interval|No data points"):
             Multitaper(self.lc, gti=[[100.0, 101.0]])
+
+    def test_init_with_gti_in_gap_raises(self):
+        """Raise ValueError when requested GTI falls in a gap with no data points."""
+        lc = Lightcurve(
+            [0.5, 1.5, 8.5, 9.5],
+            [1.0, 2.0, 3.0, 4.0],
+            dt=1.0,
+            gti=[[0.0, 2.0], [8.0, 10.0]],
+            skip_checks=True,
+        )
+        with pytest.raises(ValueError, match="No data points found within the specified GTI"):
+            Multitaper(lc, gti=[[3.0, 6.0]])
 
     def test_init_with_wrong_norm_type(self):
         nonsense_norm = 1.0
