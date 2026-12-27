@@ -34,12 +34,16 @@ from .gti import (
     cross_two_gtis,
 )
 
+# Some of these are not used here, but other packages import them from this module.
 from .mission_support import (
+    get_instrument_info_from_header,
+    get_key_from_mission_info,
     read_mission_info,
     rough_calibration,
     get_rough_conversion_function,
     mission_specific_event_interpretation,
 )
+from .mission_support.instruments import get_own_record
 
 # Python 3
 import pickle
@@ -92,6 +96,7 @@ __all__ = [
     "save_as_xspec",
     "savefig",
     "to_portable_table",
+    "MissionNotFoundError",
 ]
 
 logger = setup_logger()
@@ -257,7 +262,7 @@ def from_portable_table(ts):
     return ts
 
 
-def read_rmf(rmf_file):
+def read_rmf(rmf_file, extension="EBOUNDS"):
     """Load RMF info.
 
     .. note:: Preliminary: only EBOUNDS are read.
@@ -266,6 +271,11 @@ def read_rmf(rmf_file):
     ----------
     rmf_file : str
         The rmf file used to read the calibration.
+
+    Other Parameters
+    ----------------
+    extension : str, default "EBOUNDS"
+        The extension with the energies of the channels.
 
     Returns
     -------
@@ -279,7 +289,7 @@ def read_rmf(rmf_file):
 
     with pf.open(rmf_file, checksum=True, memmap=False) as lchdulist:
         lchdulist.verify("warn")
-        lctable = lchdulist["EBOUNDS"].data
+        lctable = lchdulist[extension].data
         pis = np.array(lctable.field("CHANNEL"))
         e_mins = np.array(lctable.field("E_MIN"))
         e_maxs = np.array(lctable.field("E_MAX"))
@@ -287,18 +297,33 @@ def read_rmf(rmf_file):
     return pis, e_mins, e_maxs
 
 
-def pi_to_energy(pis, rmf_file):
+def pi_to_energy(pis, rmf_file, mission=None, instrument=None, mode=None):
     """Read the energy channels corresponding to the given PI channels.
+
+    Channels that are not in the response get zero energy.
 
     Parameters
     ----------
     pis : array-like
         The channels to lookup in the rmf
+    rmf_file : str
+        The rmf file used to read the calibration.
 
     Other Parameters
     ----------------
-    rmf_file : str
-        The rmf file used to read the calibration.
+    mission : str
+        Mission name. For some missions, like XMM-Newton, the channels of the response are wider
+        than those of the events. If the mission is known, this is taken into account, and a
+        response that cannot be used with the events raises a ``ValueError``.
+    instrument : str
+        Instrument onboard the mission
+    mode : str
+        Observing mode of the instrument
+
+    Returns
+    -------
+    energies : array-like
+        The energy at the center of each channel, in keV
     """
     calp, cal_emin, cal_emax = read_rmf(rmf_file)
     pis = np.asarray(pis)
@@ -306,6 +331,47 @@ def pi_to_energy(pis, rmf_file):
     if len(calp) == 0:
         return es
 
+    record = {} if mission is None else get_own_record(mission, instrument, mode)
+    n_channels = record.get("n_channels")
+    if n_channels is not None and len(calp) != n_channels:
+        raise ValueError(
+            f"{rmf_file} has {len(calp)} channels, but the events of {mission} {instrument} "
+            f"have {n_channels}. It is probably the response of another observing mode."
+        )
+    width = record.get("kev_per_channel")
+    if width is not None:
+        rmf_width = np.median(cal_emax - cal_emin)
+        ratio = rmf_width / width
+        # The width in our records can be approximate
+        if ratio < 0.9 or abs(ratio - np.round(ratio)) > 0.1:
+            raise ValueError(
+                f"The channels of {mission} events are {width:g} keV wide. Those in {rmf_file} "
+                f"are {rmf_width:g} keV wide, which is not a multiple."
+            )
+        n_joined = int(np.round(ratio))
+        if n_joined > 1:
+            # Match by channel number and not by energy: the energies in the response are more
+            # precise than ours, and can differ from them by a few channels. The standard XMM
+            # spectra join 5 channels of 1 eV, starting from 0 (evselect, spectralbinsize=5), and
+            # rmfgen makes the response for those channels. Sources and checks are in
+            # docs/instruments.rst, "Where the numbers come from".
+            # The number of the first channel does not tell if other channels were removed before it,
+            # but its energy does: it is then higher by at least one channel of the response. The
+            # responses made by rmfgen start exactly from the energy in our records.
+            first_energy = record.get("energy_offset_kev", width / 2) - width / 2
+            if abs(cal_emin.min() - first_energy) > rmf_width / 2:
+                raise ValueError(
+                    f"The channels of {rmf_file} are {n_joined} times wider than those of "
+                    f"{mission} events, but the file does not start from the first channel."
+                )
+            pis = (pis - record.get("first_channel", 0)) // n_joined + calp.min()
+
+    return _find_channel_energies(pis, calp, cal_emin, cal_emax)
+
+
+def _find_channel_energies(pis, calp, cal_emin, cal_emax):
+    """Find the central energy of each event in a table of channels. It is 0 if not found."""
+    es = np.zeros(len(pis), dtype=float)
     # Sort the RMF channels once. The sort is stable, so repeated channels keep their RMF order.
     order = np.argsort(calp, kind="stable")
     channels = calp[order]
@@ -437,70 +503,6 @@ def _get_additional_data(lctable, additional_columns, warn_if_missing=True):
                 additional_data[a] = np.zeros(len(lctable))
 
     return additional_data
-
-
-def get_key_from_mission_info(info, key, default, inst=None, mode=None):
-    """Get the name of a header key or table column from the mission database.
-
-    Many entries in the mission database have default values that can be
-    altered for specific instruments or observing modes. Here, if there is a
-    definition for a given instrument and mode, we take that, otherwise we use
-    the default).
-
-    Parameters
-    ----------
-    info : dict
-        Nested dictionary containing all the information for a given mission.
-        It can be nested, e.g. contain some info for a given instrument, and
-        for each observing mode of that instrument.
-    key : str
-        The key to read from the info dictionary
-    default : object
-        The default value. It can be of any type, depending on the expected
-        type for the entry.
-
-    Other parameters
-    ----------------
-    inst : str
-        Instrument
-    mode : str
-        Observing mode
-
-    Returns
-    -------
-    retval : object
-        The wanted entry from the info dictionary
-
-    Examples
-    --------
-    >>> info = {'ecol': 'PI', "A": {"ecol": "BLA"}, "C": {"M1": {"ecol": "X"}}}
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode=None)
-    'BLA'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="B", mode=None)
-    'PI'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode="M1")
-    'BLA'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="C", mode="M1")
-    'X'
-    >>> get_key_from_mission_info(info, "ghghg", "BU", inst="C", mode="M1")
-    'BU'
-    """
-    filt_info = make_dictionary_lowercase(info, recursive=True)
-    key = key.lower()
-    if inst is not None:
-        inst = inst.lower()
-        if inst in filt_info:
-            filt_info.update(filt_info[inst])
-            filt_info.pop(inst)
-    if mode is not None:
-        mode = mode.lower()
-        if mode in filt_info:
-            filt_info.update(filt_info[mode])
-            filt_info.pop(mode)
-
-    if key in filt_info:
-        return filt_info[key]
-    return default
 
 
 def lcurve_from_fits(
@@ -694,6 +696,31 @@ def lcurve_from_fits(
     return res
 
 
+def _rough_energies(channels, detector_id, mission, instrument, mode, epoch, fname):
+    """Calculate approximate energies, or return ``None`` if it is not possible."""
+    extension = get_own_record(mission, instrument, mode).get("energy_extension")
+    if extension is not None:
+        with fits_open_including_remote(fname) as hdulist:
+            if extension in hdulist and len(hdulist[extension].data) > 0:
+                table = hdulist[extension].data
+                bounds = [np.array(table[col]) for col in ("CHANNEL", "E_MIN", "E_MAX")]
+                return _find_channel_energies(np.asarray(channels), *bounds)
+        warnings.warn(
+            "The energies of the events were not calculated. "
+            f"The {extension} extension, with the energies of the channels, is missing or empty."
+        )
+        return None
+    try:
+        func = get_rough_conversion_function(mission, instrument, epoch, mode)
+    except ValueError:
+        return None
+    try:
+        return func(channels, detector_id=detector_id)
+    except ValueError as e:
+        warnings.warn(f"The energies of the events were not calculated. {e}")
+        return None
+
+
 def load_events_and_gtis(
     fits_file,
     additional_columns=None,
@@ -774,29 +801,17 @@ def load_events_and_gtis(
     # and the remaining information from header 1.
     if "TELESCOP" not in probe_header:
         probe_header = hdulist[1].header
-    mission_key = "MISSION"
-    if mission_key not in probe_header:
-        mission_key = "TELESCOP"
-    mission = probe_header[mission_key].lower()
+    info, mission, instr, mode = get_instrument_info_from_header(probe_header)
 
-    mission_specific_processing = mission_specific_event_interpretation(mission)
+    mission_specific_processing = mission_specific_event_interpretation(mission, instr, mode)
+    original_hdulist = hdulist
     if mission_specific_processing is not None:
-        mission_specific_processing(hdulist)
-
-    db = read_mission_info(mission)
-    instkey = get_key_from_mission_info(db, "instkey", "INSTRUME")
-    instr = mode = None
-    if instkey in probe_header:
-        instr = probe_header[instkey].strip()
-
-    modekey = get_key_from_mission_info(db, "dmodekey", None, instr)
-    if modekey is not None and modekey in probe_header:
-        mode = probe_header[modekey].strip()
+        hdulist = mission_specific_processing(hdulist)
 
     if gtistring is None:
-        gtistring = get_key_from_mission_info(db, "gti", "GTI,STDGTI", instr, mode)
+        gtistring = info.gti_extensions
     if hduname is None:
-        hduname = get_key_from_mission_info(db, "events", "EVENTS", instr, mode)
+        hduname = info.events_extension
 
     if hduname not in hdulist:
         warnings.warn(f"HDU {hduname} not found. Trying first extension")
@@ -817,11 +832,11 @@ def load_events_and_gtis(
         timesys = header["TIMESYS"].strip().lower()
 
     if column is None:
-        column = get_key_from_mission_info(db, "time", "TIME", instr, mode)
+        column = info.time_column
     ev_list = np.array(datatable.field(column), dtype=np.longdouble)
 
     detector_id = None
-    ckey = get_key_from_mission_info(db, "ccol", "NONE", instr, mode)
+    ckey = info.detector_column
     if ckey != "NONE" and ckey in datatable.columns.names:
         detector_id = datatable.field(ckey)
 
@@ -830,6 +845,8 @@ def load_events_and_gtis(
     timedel = np.longdouble(0.0)
     if "TIMEDEL" in header:
         timedel = np.longdouble(header["TIMEDEL"])
+    # TIMEZERO is a clock correction, and has to be added to all times, including the GTIs. See
+    # "Where the numbers come from" in docs/instruments.rst.
     timezero = np.longdouble(0.0)
     if "TIMEZERO" in header:
         timezero = np.longdouble(header["TIMEZERO"])
@@ -839,12 +856,14 @@ def load_events_and_gtis(
 
     ev_list += timezero
 
-    t_start = ev_list[0]
-    t_stop = ev_list[-1]
+    t_start = t_stop = np.longdouble(0.0)
+    if len(ev_list) > 0:
+        t_start = ev_list[0]
+        t_stop = ev_list[-1]
     if "TSTART" in header:
-        t_start = np.longdouble(header["TSTART"])
+        t_start = np.longdouble(header["TSTART"]) + timezero
     if "TSTOP" in header:
-        t_stop = np.longdouble(header["TSTOP"])
+        t_stop = np.longdouble(header["TSTOP"]) + timezero
 
     mjdref = np.longdouble(high_precision_keyword_read(header, "MJDREF"))
 
@@ -859,6 +878,7 @@ def load_events_and_gtis(
                 accepted_gtistrings=accepted_gtistrings,
                 det_numbers=det_number,
             )
+            gti_list = gti_list + timezero
         except Exception as e:  # pragma: no cover
             warnings.warn(
                 (
@@ -869,9 +889,9 @@ def load_events_and_gtis(
             )
             gti_list = np.array([[t_start, t_stop]], dtype=np.longdouble)
     else:
-        gti_list = load_gtis(gti_file, gtistring)
+        gti_list = load_gtis(gti_file, gtistring) + timezero
 
-    pi_col = get_key_from_mission_info(db, "ecol", "PI", instr, mode)
+    pi_col = info.channel_column
     if additional_columns is None:
         additional_columns = [pi_col]
     if pi_col not in additional_columns:
@@ -882,7 +902,7 @@ def load_events_and_gtis(
         additional_data.update(_get_additional_data(datatable, ["energy"], warn_if_missing=False))
     del additional_columns
 
-    hdulist.close()
+    original_hdulist.close()
     # Sort event list
     if not is_sorted(ev_list):
         warnings.warn("Warning: input data are not sorted. Sorting them for you.")
@@ -909,11 +929,10 @@ def load_events_and_gtis(
     if "energy" in additional_data and np.any(additional_data["energy"] > 0.0):
         returns.energy_list = additional_data["energy"]
     else:
-        try:
-            func = get_rough_conversion_function(
-                mission, instrument=instr, epoch=t_start / 86400 + mjdref
-            )
-            returns.energy_list = func(cal_pi, detector_id=detector_id)
+        returns.energy_list = _rough_energies(
+            cal_pi, detector_id, mission, instr, mode, t_start / 86400 + mjdref, fits_file
+        )
+        if returns.energy_list is not None:
             logger.info(
                 f"A default calibration was applied to the {mission} data. "
                 "See io.rough_calibration for details. "
@@ -921,8 +940,6 @@ def load_events_and_gtis(
                 "`EventList.convert_pi_to_energy(rmf_file)`, if you want to apply a specific "
                 "response matrix"
             )
-        except ValueError:
-            returns.energy_list = None
     returns.instr = instr.lower()
     returns.mission = mission.lower()
     returns.mjdref = mjdref
@@ -947,6 +964,10 @@ class EventReadOutput:
 
     def __init__(self):
         pass
+
+
+class MissionNotFoundError(ValueError):
+    """No header of a FITS file contains the name of the mission."""
 
 
 class FITSTimeseriesReader(object):
@@ -1074,15 +1095,17 @@ class FITSTimeseriesReader(object):
             self.main_array_attr,
             data[self.time_column][:] + self.timezero,
         )
-        # Get conversion function PI->Energy
-        try:
-            pi_energy_func = get_rough_conversion_function(
-                self.mission,
-                instrument=self.instr,
-                epoch=self.t_start / 86400 + self.mjdref,
-            )
-        except ValueError:
-            pi_energy_func = None
+        # In some instruments, the energy depends on the detector
+        detector_id = None
+        if self.detector_key is not None and self.detector_key in data.dtype.names:
+            detector_id = data[self.detector_key]
+
+        has_pi = self.pi_column is not None and self.pi_column.lower() in [
+            col.lower() for col in data.dtype.names
+        ]
+        if has_pi:
+            new_ts.pi = data[self.pi_column]
+
         if self.energy_column in data.dtype.names:
             conversion = 1
             if (
@@ -1091,16 +1114,20 @@ class FITSTimeseriesReader(object):
             ):
                 conversion = (1 * u.Unit(unit)).to(u.keV).value
             new_ts.energy = data[self.energy_column] * conversion
-        elif self.pi_column is not None and self.pi_column.lower() in [
-            col.lower() for col in data.dtype.names
-        ]:
-            new_ts.pi = data[self.pi_column]
-            if pi_energy_func is not None:
-                new_ts.energy = pi_energy_func(new_ts.pi)
+        elif has_pi:
+            new_ts.energy = _rough_energies(
+                new_ts.pi,
+                detector_id,
+                self.mission,
+                self.instr,
+                self.mode,
+                None if self.t_start is None else self.t_start / 86400 + self.mjdref,
+                self.fname,
+            )
 
         det_numbers = None
-        if self.detector_key is not None and self.detector_key in data.dtype.names:
-            new_ts.detector_id = data[self.detector_key]
+        if detector_id is not None:
+            new_ts.detector_id = detector_id
             det_numbers = list(set(new_ts.detector_id))
             self._read_gtis(self.gti_file, det_numbers=det_numbers)
 
@@ -1112,11 +1139,8 @@ class FITSTimeseriesReader(object):
                     setattr(new_ts, col.replace(".", "_").lower(), data[col])
 
         for attr in self.meta_attrs():
-            local_value = getattr(self, attr)
-            if attr in ["t_start", "t_stop", "gti"] and local_value is not None:
-                setattr(new_ts, attr, local_value + self.timezero)
-            else:
-                setattr(new_ts, attr, local_value)
+            # Copy, or changing the GTIs of a slice would change those of the reader
+            setattr(new_ts, attr, copy.copy(getattr(self, attr)))
 
         return new_ts
 
@@ -1139,48 +1163,37 @@ class FITSTimeseriesReader(object):
         """
         hdulist = fits_open_including_remote(fname)
         self.data_hdus = hdulist
-        if not force_hduname:
-            for hdu in hdulist:
-                if "TELESCOP" in hdu.header or "MISSION" in hdu.header:
-                    probe_header = hdu.header
-                    break
+        hdus = [hdulist[force_hduname]] if force_hduname else hdulist
+        for hdu in hdus:
+            if "TELESCOP" in hdu.header or "MISSION" in hdu.header:
+                probe_header = hdu.header
+                break
         else:
-            probe_header = hdulist[force_hduname].header
+            hdulist.close()
+            raise MissionNotFoundError(
+                f"{fname} does not contain the name of the mission (keywords TELESCOP or MISSION)."
+            )
 
         # We need the minimal information to read the mission database.
         # That is, the name of the mission/telescope, the instrument and,
         # if available, the observing mode.
-        mission_key = "MISSION"
-        if mission_key not in probe_header:
-            mission_key = "TELESCOP"
-        self._add_meta_attr("mission", probe_header[mission_key].lower())
+        info, mission, instr, mode = get_instrument_info_from_header(probe_header)
+        self._add_meta_attr("mission", mission)
         self._add_meta_attr(
             "_mission_specific_processing",
-            mission_specific_event_interpretation(self.mission),
+            mission_specific_event_interpretation(mission, instr, mode),
         )
-
-        # Now, we read the mission info, and we try to get the relevant
-        # information from the header using the mission-specific keywords.
-        db = read_mission_info(self.mission)
-        instkey = get_key_from_mission_info(db, "instkey", "INSTRUME")
-        instr = mode = None
-        if instkey in probe_header:
-            instr = probe_header[instkey].strip()
-
-        modekey = get_key_from_mission_info(db, "dmodekey", None, instr)
-        if modekey is not None and modekey in probe_header:
-            mode = probe_header[modekey].strip()
         self._add_meta_attr("instr", instr)
         self._add_meta_attr("mode", mode)
 
         gtistring = self.gtistring
 
         if self.gtistring is None:
-            gtistring = get_key_from_mission_info(db, "gti", "GTI,STDGTI", instr, self.mode)
+            gtistring = info.gti_extensions
         self._add_meta_attr("gtistring", gtistring)
 
         if force_hduname is None:
-            hduname = get_key_from_mission_info(db, "events", "EVENTS", instr, self.mode)
+            hduname = info.events_extension
         else:
             hduname = force_hduname
 
@@ -1231,29 +1244,25 @@ class FITSTimeseriesReader(object):
 
         t_start = t_stop = None
         if "TSTART" in header:
-            t_start = np.longdouble(header["TSTART"])
+            t_start = np.longdouble(header["TSTART"]) + timezero
         if "TSTOP" in header:
-            t_stop = np.longdouble(header["TSTOP"])
+            t_stop = np.longdouble(header["TSTOP"]) + timezero
+        # This clock correction is added to all times when they are read: events, start and stop
+        # times, and GTIs. See "Where the numbers come from" in docs/instruments.rst.
         self._add_meta_attr("timezero", timezero)
 
         self._add_meta_attr("t_start", t_start)
         self._add_meta_attr("t_stop", t_stop)
 
-        self._add_meta_attr(
-            "time_column",
-            get_key_from_mission_info(db, "time", "TIME", instr, mode),
-        )
+        self._add_meta_attr("time_column", info.time_column)
 
-        self._add_meta_attr(
-            "detector_key",
-            get_key_from_mission_info(db, "ccol", "NONE", instr, mode),
-        )
+        self._add_meta_attr("detector_key", info.detector_column)
 
         self._add_meta_attr("mjdref", np.longdouble(high_precision_keyword_read(header, "MJDREF")))
 
         # Try to get the information needed to calculate the event energy. We start from the
         # PI column
-        default_pi_column = get_key_from_mission_info(db, "ecol", "PI", instr, self.mode)
+        default_pi_column = info.channel_column
         if isinstance(default_pi_column, str):
             default_pi_column = _case_insensitive_search_in_list(
                 default_pi_column, hdulist[self.hduname].data.columns.names
@@ -1286,7 +1295,7 @@ class FITSTimeseriesReader(object):
         gti_list = None
 
         if gti_file is not None:
-            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring))
+            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring) + self.timezero)
             return
 
         # Select first GTI with accepted name
@@ -1296,6 +1305,7 @@ class FITSTimeseriesReader(object):
                 accepted_gtistrings=accepted_gtistrings,
                 det_numbers=det_numbers,
             )
+            gti_list = gti_list + self.timezero
         except Exception as e:  # pragma: no cover
             warnings.warn(
                 (
@@ -1354,6 +1364,7 @@ class FITSTimeseriesReader(object):
             filtered_times = hdulist[self.hduname].data[self.time_column][
                 raw_lower_edge : raw_upper_edge + 1
             ]
+            filtered_times = filtered_times + self.timezero
             # lower_edge = np.searchsorted(filtered_times, [start, stop])
             lower_edge, upper_edge = np.searchsorted(filtered_times, [start, stop])
             # Searchsorted will find the first number above stop. We want the last number below stop!
@@ -1443,14 +1454,15 @@ class FITSTimeseriesReader(object):
         fname = self.fname
 
         with fits_open_including_remote(fname) as hdul:
-            size = hdul[1].header["NAXIS2"]
+            events = hdul[self.hduname]
+            size = events.header["NAXIS2"]
             nedges = min(nedges, size // 10 + 2)
 
-            time_edges = np.zeros(nedges)
+            time_edges = np.zeros(nedges, dtype=np.longdouble)
             idx_edges = np.zeros(nedges, dtype=int)
             for i, edge_idx in enumerate(np.linspace(0, size - 1, nedges).astype(int)):
                 idx_edges[i] = edge_idx
-                time_edges[i] = hdul[1].data["TIME"][edge_idx]
+                time_edges[i] = events.data[self.time_column][edge_idx] + self.timezero
 
             mingti, maxgti = np.min(self.gti), np.max(self.gti)
             if time_edges[0] > mingti:
@@ -1499,6 +1511,7 @@ class FITSTimeseriesReader(object):
         ----------
         time_intervals : 2-d float array
             List of time intervals of the form ``[[time0_0, time0_1], [time1_0, time1_1], ...]``
+            Like all the times given by the reader, they include the ``TIMEZERO`` correction.
 
         Other Parameters
         ----------------

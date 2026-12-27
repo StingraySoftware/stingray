@@ -1,0 +1,1 @@
+``EventList.read()`` with no ``fmt`` reads all FITS files as mission files (``fmt="hea"``), whatever their name; those that do not name a mission, such as the ones written by Stingray, are read as tables with a warning, instead of crashing.

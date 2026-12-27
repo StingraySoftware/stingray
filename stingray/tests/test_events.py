@@ -1,9 +1,13 @@
+import bz2
+import gzip
 import importlib
 import copy
+import lzma
 import os
 import pytest
 import numpy as np
 from astropy.time import Time
+from astropy.utils import minversion
 
 from ..events import EventList
 from ..lightcurve import Lightcurve
@@ -245,8 +249,57 @@ class TestEvents(object):
             "sw00037258040xwtw2st_cl.evt.gz"
         )
 
-        ev = EventList.read(fname, fmt="hea")
+        ev = EventList.read(fname)
         assert np.isclose(ev.mjdref, 51910.00074287037)
+
+    @pytest.mark.parametrize(
+        "name, compress",
+        [
+            ("ev.evt", bytes),
+            ("ev.fits.gz", gzip.compress),
+            ("EV.EVT.GZ", gzip.compress),
+            ("ev.ds", bytes),
+            ("ev.evt.bz2", bz2.compress),
+            pytest.param(
+                "ev",
+                lzma.compress,
+                marks=pytest.mark.skipif(
+                    not minversion("astropy", "7.1"), reason="Astropy cannot open .xz FITS files"
+                ),
+            ),
+        ],
+    )
+    def test_mission_files_are_recognized_from_their_content(self, tmp_path, name, compress):
+        """Without ``fmt``, FITS files with any name are read as mission files."""
+        with open(os.path.join(datadir, "monol_testA.evt"), "rb") as fobj:
+            content = fobj.read()
+        fname = tmp_path / name
+        fname.write_bytes(compress(content))
+        ev = EventList.read(str(fname))
+        assert ev.mission == "nustar"
+        assert ev.energy is not None
+
+    @pytest.mark.parametrize("name", ["ev.fits", "ev.ds"])
+    def test_fits_files_with_no_mission_are_read_as_tables(self, tmp_path, name):
+        """Files written by Stingray might not name a mission: we can only read their table."""
+        fname = str(tmp_path / name)
+        pi = [10, 20, 30, 40]
+        with pytest.warns(UserWarning, match="does not serialize the metadata"):
+            EventList(self.time, pi=pi, gti=self.gti, mjdref=55000).write(fname, fmt="fits")
+        with pytest.warns(UserWarning, match="does not contain the name of the mission"):
+            ev = EventList.read(fname)
+        assert np.array_equal(ev.time, self.time)
+        assert np.array_equal(ev.pi, pi)
+        assert ev.mjdref == 55000
+        with pytest.raises(ValueError, match="does not contain the name of the mission"):
+            EventList.read(fname, fmt="hea")
+
+    def test_wrong_file_names_are_not_hidden(self):
+        """Wrong file names give an error: we do not try to read the events as a table with no GTIs."""
+        with pytest.raises(FileNotFoundError):
+            EventList.read(os.path.join(datadir, "monol_testA.evt"), gti_file="wrong_name.fits")
+        with pytest.raises(FileNotFoundError, match="missing.evt"):
+            EventList.read("missing.evt")
 
     def test_fits_with_standard_file_and_calibrate_directly(self):
         """Test that fits works and calibration works."""

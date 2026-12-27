@@ -468,7 +468,13 @@ Mission-specific I/O
 .. automodule:: stingray.mission_support.missions
    :members:
 
+.. automodule:: stingray.mission_support.instruments
+   :members:
+
 .. automodule:: stingray.mission_support.rxte
+   :members:
+
+.. automodule:: stingray.mission_support.chandra
    :members:
 
 

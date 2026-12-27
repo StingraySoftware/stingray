@@ -1,0 +1,1 @@
+``load_events_and_gtis()`` and ``FITSTimeseriesReader`` add the ``TIMEZERO`` clock correction to the good time intervals and to the start and stop times, and not only to the events, so that the two agree in RXTE files.

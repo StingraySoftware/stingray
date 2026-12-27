@@ -11,9 +11,10 @@ from ..io import split_numbers
 from ..io import ref_mjd
 from ..io import high_precision_keyword_read
 from ..io import lcurve_from_fits
-from ..io import load_events_and_gtis, read_mission_info
+from ..io import load_events_and_gtis, pi_to_energy, read_mission_info
 from ..io import read_header_key, FITSTimeseriesReader, DEFAULT_FORMAT
 from ..events import EventList
+from ..mission_support import load_instrument_file, reset_instrument_records
 
 import warnings
 
@@ -28,6 +29,20 @@ except ImportError:
     _H5PY_INSTALLED = False
 
 skip_condition = pytest.mark.skipif(not _H5PY_INSTALLED, reason="H5PY not installed.")
+
+
+def write_response(fname, n_channels, width, e_min=0.0):
+    """Write a response file with channels of the same width (keV), and return its name."""
+    edges = e_min + width * np.arange(n_channels + 1)
+    cols = [
+        fits.Column(name="CHANNEL", format="J", array=np.arange(n_channels)),
+        fits.Column(name="E_MIN", format="E", array=edges[:-1]),
+        fits.Column(name="E_MAX", format="E", array=edges[1:]),
+    ]
+    fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(cols, name="EBOUNDS")]).writeto(
+        fname
+    )
+    return str(fname)
 
 
 class TestIO(object):
@@ -54,7 +69,7 @@ class TestIO(object):
         assert high_precision_keyword_read(hdr, "BU") is None, "Inexistent key read incorrectly"
 
     def test_xselect_mdb_is_found_headas(self, monkeypatch, tmp_path):
-        """Test event file reading."""
+        """The database of the local HEASOFT installation replaces the one shipped with Stingray."""
         path = tmp_path / "bin"
         path.mkdir()
         f = path / "xselect.mdb"
@@ -63,7 +78,9 @@ class TestIO(object):
         monkeypatch.setenv("HEADAS", str(tmp_path))
 
         info = read_mission_info()
-        assert "NUSTAR" not in info
+        assert "MAXI" in info
+        # Swift is in our copy of the database, but not in instruments.toml
+        assert "SWIFT" not in info
 
     def test_read_whole_mission_info(self):
         """Test event file reading."""
@@ -124,8 +141,10 @@ class TestIO(object):
         assert data.mission.lower() == "xte"
         assert np.min(data.pi_list) == 2
         assert np.max(data.pi_list) == 255
-        assert np.allclose(data.energy_list.min(), 2.06)
-        assert np.allclose(data.energy_list.max(), 117.86)
+        # Channel 2 is the center of channels 0-4, that end at 2.06 keV and are 0.41 keV wide.
+        assert np.allclose(data.energy_list.min(), 1.035)
+        # Channels 250-255 go from 114.65 to 117.86 keV
+        assert np.allclose(data.energy_list.max(), 117.5925)
 
     def test_event_file_read_chandra(self):
         """Test event file reading."""
@@ -143,6 +162,36 @@ class TestIO(object):
         assert hasattr(data, "energy_list")
         assert data.energy_list.max() < 18
 
+    def test_chandra_acis_keeps_pi(self, tmp_path):
+        """If the file has both energies and channels we need both, e.g. to use a response."""
+        fname = os.path.join(datadir, "chandra_test.fits")
+        with fits.open(fname) as hdulist:
+            energy, pi = hdulist[1].data["energy"] / 1000, hdulist[1].data["pi"]
+        ev = EventList.read(fname, fmt="hea")
+        assert np.allclose(ev.energy, energy)
+        assert np.array_equal(ev.pi, pi)
+
+        rmf_file = str(tmp_path / "acis.rmf")
+        write_response(rmf_file, 1025, 0.0146, e_min=-0.0146)
+        calibrated = EventList.read(fname, fmt="hea", rmf_file=rmf_file)
+        good = pi < 1024
+        assert np.allclose(calibrated.energy[good], energy[good], atol=0.0146)
+
+    def test_chandra_hrc_has_no_energies(self, tmp_path):
+        """The channels of the HRC do not measure the energy, and the ACIS formula is wrong."""
+        fname = str(tmp_path / "hrc.fits")
+        with fits.open(os.path.join(datadir, "chandra_noener_test.fits")) as hdulist:
+            for hdu in hdulist:
+                hdu.header["INSTRUME"] = "HRC"
+            hdulist.writeto(fname)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*HRC"):
+            ev = EventList.read(fname, fmt="hea")
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*HRC"):
+            data = load_events_and_gtis(fname)
+        assert ev.energy is None and data.energy_list is None
+        assert ev.instr.lower() == data.instr == "hrc"
+        assert np.array_equal(ev.pi, data.cal_pi_list)
+
     def test_event_file_read_laxpc(self):
         """Test event file reading."""
         fname = os.path.join(datadir, "laxpc_file_read.fits")
@@ -154,7 +203,10 @@ class TestIO(object):
     def test_event_file_read_no_mission(self):
         """Test event file reading."""
         fname = os.path.join(datadir, "nomission.evt")
-        with pytest.warns(UserWarning, match="Sorting them"):
+        with (
+            pytest.warns(UserWarning, match="Mission babasone is unknown"),
+            pytest.warns(UserWarning, match="Sorting them"),
+        ):
             load_events_and_gtis(fname)
 
     def test_event_file_read_no_additional(self):
@@ -280,6 +332,194 @@ class TestCalibrate(object):
 
         assert pi_to_energy(np.array([], dtype=int), self.rmf).shape == (0,)
         assert np.array_equal(pi_to_energy(np.array([0, 1]), empty_rmf), [0.0, 0.0])
+
+    @pytest.mark.parametrize("n_joined", [5, 15])
+    @pytest.mark.filterwarnings("ignore::UserWarning")
+    def test_xmm_response(self, n_joined, tmp_path):
+        """One channel of an XMM response joins 5 or 15 channels of the events. The energy must be
+        the one in the response, which can differ from the nominal one (here, by 2 eV)."""
+        rmf_file = write_response(tmp_path / "xmm.rmf", 4096, n_joined / 1000, e_min=0.002)
+        fname = os.path.join(datadir, "xmm_test.fits")
+        ev = EventList.read(fname, fmt="hea", rmf_file=rmf_file)
+        assert np.allclose(ev.energy, (ev.pi // n_joined + 0.5) * n_joined / 1000 + 0.002)
+
+        ev2 = EventList(time=ev.time, pi=ev.pi, mission="xmm", instr="epn", rmf_file=rmf_file)
+        assert np.array_equal(ev.energy, ev2.energy)
+
+    def test_pi_to_energy_grouped_response(self, tmp_path):
+        """If two NuSTAR channels are joined in the response, both get the energy of the pair."""
+        rmf = write_response(tmp_path / "grouped.rmf", 100, 0.08, e_min=1.6)
+        energies = pi_to_energy(np.array([-1, 0, 1, 2, 3, 199, 200]), rmf, mission="nustar")
+        assert np.allclose(energies, [0, 1.64, 1.64, 1.72, 1.72, 9.56, 0])
+
+    @pytest.mark.parametrize(
+        "mission,width,e_min", [("xmm", 0.005, 0.3), ("xmm", 0.005, 0.005), ("nustar", 0.08, 1.68)]
+    )
+    def test_pi_to_energy_grouped_response_not_from_start(self, mission, width, e_min, tmp_path):
+        """If the first channels are missing from a grouped response, even only one, the others
+        cannot be found."""
+        rmf = write_response(tmp_path / "cut.rmf", 100, width, e_min=e_min)
+        with pytest.raises(ValueError, match="does not start from the first channel"):
+            pi_to_energy(np.array([300, 301]), rmf, mission=mission)
+
+    def test_response_of_observing_mode(self, tmp_path, request):
+        """The response is compared with the channels of the observing mode of the events."""
+        request.addfinalizer(reset_instrument_records)
+        fname = tmp_path / "modes.toml"
+        fname.write_text("[obx]\nkev_per_channel = 0.5\n[obx.cam.fast]\nkev_per_channel = 0.25\n")
+        load_instrument_file(fname)
+        rmf = write_response(tmp_path / "fast.rmf", 100, 0.25)
+        ev = EventList(time=[1, 2], pi=[1, 2], mission="obx", instr="cam")
+        with pytest.raises(ValueError, match="not a multiple"):
+            ev.convert_pi_to_energy(rmf)
+        ev.mode = "FAST"
+        ev.convert_pi_to_energy(rmf)
+        assert np.allclose(ev.energy, [0.375, 0.625])
+
+    @pytest.mark.parametrize(
+        "mission,instrument,n_channels,width,match",
+        [
+            ("nicer", "XTI", 1000, 0.005, "0.01 keV wide.*0.005 keV"),
+            ("nicer", "XTI", 1000, 0.015, "0.01 keV wide.*0.015 keV"),
+            ("xte", "PCA", 129, 0.5, "129 channels.*256"),
+        ],
+    )
+    def test_pi_to_energy_wrong_response(
+        self, mission, instrument, n_channels, width, match, tmp_path
+    ):
+        """A response whose channels cannot be those of the events is refused."""
+        rmf = write_response(tmp_path / "wrong.rmf", n_channels, width)
+        with pytest.raises(ValueError, match=match):
+            pi_to_energy(np.array([1, 2]), rmf, mission=mission, instrument=instrument)
+
+
+class TestEnergiesInEventFile:
+    """Fermi/GBM files contain the energies of their channels, different for each detector."""
+
+    def _write_gbm(self, tmp_path, with_energies=True, n_channels=128):
+        """A file with the structure of the GBM time-tagged events (checked on real files)."""
+        self.pha = np.array([0, 5, 127, 64, 5])
+        edges = np.geomspace(4.0, 1000, 129)
+        self.energy = ((edges[1:] + edges[:-1]) / 2)[self.pha]
+        ebounds = [
+            fits.Column("CHANNEL", "I", array=np.arange(n_channels)),
+            fits.Column("E_MIN", "E", array=edges[:-1][:n_channels], unit="keV"),
+            fits.Column("E_MAX", "E", array=edges[1:][:n_channels], unit="keV"),
+        ]
+        events = [
+            fits.Column("TIME", "D", array=1000.0 + np.arange(5), bzero=1000.0, unit="s"),
+            fits.Column("PHA", "I", array=self.pha),
+        ]
+        gti = [fits.Column("START", "D", array=[1000.0]), fits.Column("STOP", "D", array=[1005.0])]
+        hdus = [fits.BinTableHDU.from_columns(events, name="EVENTS")]
+        if with_energies:
+            hdus.insert(0, fits.BinTableHDU.from_columns(ebounds, name="EBOUNDS"))
+        hdus = [fits.PrimaryHDU(), *hdus, fits.BinTableHDU.from_columns(gti, name="GTI")]
+        for hdu in hdus:
+            hdu.header.update({"TELESCOP": "GLAST", "INSTRUME": "GBM", "DETNAM": "NAI_01"})
+            hdu.header.update({"MJDREFI": 51910, "MJDREFF": 7.428703703703703e-4})
+            hdu.header.update({"TSTART": 1000.0, "TSTOP": 1005.0})
+        fname = str(tmp_path / "glg_tte_n1_bn170817529_v00.fit")
+        fits.HDUList(hdus).writeto(fname)
+        return fname
+
+    @pytest.mark.filterwarnings("error:.*(unknown|not found|not calculated):UserWarning")
+    def test_gbm(self, tmp_path):
+        """The channels and the energies are read by both loaders, without giving a format."""
+        fname = self._write_gbm(tmp_path)
+        ev = EventList.read(fname)
+        data = load_events_and_gtis(fname)
+        assert np.array_equal(ev.time, 1000.0 + np.arange(5))
+        assert np.array_equal(ev.gti, [[1000, 1005]])
+        assert np.array_equal(ev.pi, self.pha) and np.array_equal(data.cal_pi_list, self.pha)
+        assert np.allclose(ev.energy, self.energy) and np.allclose(data.energy_list, self.energy)
+        # The file works as its own response, and the energies can be calculated again
+        ev.convert_pi_to_energy(fname)
+        assert np.allclose(ev.energy, self.energy)
+
+    def test_empty_table_of_energies(self, tmp_path):
+        """If the table with the energies has no rows, events are loaded without energies."""
+        fname = self._write_gbm(tmp_path, n_channels=0)
+        assert len(fits.getdata(fname, "EBOUNDS")) == 0
+        with pytest.warns(UserWarning, match="energies of the events were not calculated"):
+            ev = EventList.read(fname)
+        assert ev.energy is None and np.array_equal(ev.pi, self.pha)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated"):
+            assert load_events_and_gtis(fname).energy_list is None
+
+    def test_split_if_events_are_not_first(self, tmp_path):
+        """A file can be divided even if the events are not in its first table."""
+        reader = FITSTimeseriesReader(self._write_gbm(tmp_path), output_class=EventList)
+        (piece,) = reader.filter_at_time_intervals([1000.5, 1003.5])
+        assert np.array_equal(piece.time, [1001, 1002, 1003])
+        assert np.allclose(piece.energy, self.energy[1:4])
+
+    def test_missing_energies(self, tmp_path):
+        """If the table with the energies was lost, the events are loaded with a warning."""
+        fname = self._write_gbm(tmp_path, with_energies=False)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*EBOUNDS"):
+            ev = EventList.read(fname)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*EBOUNDS"):
+            data = load_events_and_gtis(fname)
+        assert ev.energy is None and data.energy_list is None
+        assert np.array_equal(ev.pi, self.pha)
+
+
+class TestTimezero:
+    """``TIMEZERO`` is a clock correction: it has to be added to all the times in the file."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.times = np.arange(1000.5, 2000)
+
+    def _write_events(self, tmp_path):
+        """An event list with one event per second, and a clock correction of 100 s."""
+        events = fits.BinTableHDU.from_columns(
+            [fits.Column("TIME", "D", array=self.times), fits.Column("PI", "J", array=self.times)],
+            name="EVENTS",
+        )
+        keys = {"TELESCOP": "nustar", "INSTRUME": "FPMA", "MJDREFI": 55197, "MJDREFF": 0.0}
+        events.header.update({**keys, "TSTART": 1000.0, "TSTOP": 2000.0, "TIMEZERO": 100.0})
+        start, stop = np.array([1000.0, 1600.0]), np.array([1400.0, 2000.0])
+        gtis = fits.BinTableHDU.from_columns(
+            [fits.Column("START", "D", array=start), fits.Column("STOP", "D", array=stop)],
+            name="GTI",
+        )
+        fname = str(tmp_path / "timezero.evt")
+        fits.HDUList([fits.PrimaryHDU(), events, gtis]).writeto(fname)
+        return fname
+
+    @pytest.mark.parametrize("external_gtis", [True, False])
+    def test_same_correction_everywhere(self, tmp_path, external_gtis):
+        """Both loaders correct the events, the good time intervals, and the start and stop."""
+        fname = self._write_events(tmp_path)
+        gti_file = fname if external_gtis else None
+        ev = EventList.read(fname, fmt="hea", gti_file=gti_file)
+        data = load_events_and_gtis(fname, gti_file=gti_file, gtistring="GTI")
+        for time, gti, t_start, t_stop in (
+            (ev.time, ev.gti, ev.t_start, ev.t_stop),
+            (data.ev_list, data.gti_list, data.t_start, data.t_stop),
+        ):
+            assert np.array_equal(time, self.times + 100)
+            assert np.array_equal(gti, [[1100, 1500], [1700, 2100]])
+            assert (t_start, t_stop) == (1100, 2100)
+
+    def test_time_intervals_are_corrected(self, tmp_path):
+        """The reader and the pieces of the file that it returns use the same corrected times."""
+        reader = FITSTimeseriesReader(self._write_events(tmp_path), output_class=EventList)
+        assert np.array_equal(reader.gti, [[1100, 1500], [1700, 2100]])
+        (piece,) = reader.filter_at_time_intervals([1200, 1300])
+        assert np.array_equal(piece.gti, [[1200, 1300]])
+        assert np.array_equal(piece.time, np.arange(1200.5, 1300))
+
+        pieces = list(reader.split_by_number_of_samples(500))
+        assert len(pieces) == 2
+        for piece, (start, stop) in zip(pieces, reader.gti):
+            assert np.array_equal(piece.gti, [[start, stop]])
+            assert np.array_equal(piece.time, np.arange(start + 0.5, stop))
+
+        reader[:].gti[0, 0] = 0
+        assert reader.gti[0, 0] == 1100
 
 
 class TestFITSTimeseriesReader(object):

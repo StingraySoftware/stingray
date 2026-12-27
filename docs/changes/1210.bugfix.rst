@@ -1,0 +1,1 @@
+Reading XMM-Newton events with ``rmf_file`` gives the right energies, which were about five times too high or zero; responses whose channels cannot match the events raise an error.

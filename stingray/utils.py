@@ -364,6 +364,7 @@ __all__ = [
     "check_isallfinite",
     "heaviside",
     "make_dictionary_lowercase",
+    "is_fits_file",
 ]
 
 
@@ -2711,6 +2712,41 @@ def _int_sum_non_zero(array):
         if a > 0:
             sum += int(a)
     return sum
+
+
+def is_fits_file(filename):
+    """Check if a local file is a FITS file from its content, and not from its name.
+
+    We ask Astropy to open the file, so all the compressions that Astropy supports are also
+    recognized (``.xz`` files only since Astropy 7.1). Only the first header is read.
+
+    Parameters
+    ----------
+    filename : str
+        The name of the file. Remote files are not supported.
+
+    Returns
+    -------
+    is_fits : bool
+        ``True`` if the file is a FITS file.
+
+    Examples
+    --------
+    >>> import os
+    >>> import stingray
+    >>> datadir = os.path.join(os.path.dirname(stingray.__file__), "tests", "data")
+    >>> is_fits_file(os.path.join(datadir, "xte_test.evt.gz"))
+    True
+    >>> is_fits_file(stingray.__file__)
+    False
+    """
+    try:
+        with fits.open(filename):
+            return True
+    except (FileNotFoundError, PermissionError):
+        raise
+    except OSError:
+        return False
 
 
 def fits_open_remote(filename, **kwargs):

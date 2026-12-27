@@ -1,0 +1,1 @@
+Missions and instruments unknown to Stingray can be described in a text file, loaded with ``stingray.mission_support.load_instrument_file`` or through the environment variable ``STINGRAY_INSTRUMENTS``.

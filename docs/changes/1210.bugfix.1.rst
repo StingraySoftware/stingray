@@ -1,0 +1,1 @@
+``EventList.read()`` calculates the energies of RXTE/PCA events after May 2000 with the calibration of the detector that recorded them, instead of always using that of PCU 0, and accepts RXTE files with no events.

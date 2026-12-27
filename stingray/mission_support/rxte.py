@@ -112,8 +112,13 @@ def pca_calibration_func(epoch):
     PHA channel and detector group (1-4 and 0, due to a damage that PCU 0 incurred in 2000),
     and then returning a function that looks up the energy for each channel.
 
-    This does not require any interpolation, as the calibration is tabulated for each channel,
-    and it is pretty efficient given the very small number of channels supported by the PCA (255).
+    This is pretty efficient given the very small number of channels supported by the PCA (256).
+
+    The table comes from https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html. It gives the *upper*
+    edge of each channel, and it is approximate, within a few percent. We return the center of the
+    channel. In the rows that join more channels, we divide the energy range in equal parts. PCU 0 is separate from
+    2000-05-13 (epoch 5), because it lost its propane layer the day before. See "Where the numbers
+    come from" in ``docs/instruments.rst``.
 
     Parameters
     ----------
@@ -124,20 +129,21 @@ def pca_calibration_func(epoch):
     -------
     conversion_function : callable
         A function that converts PHA channel to energy. This function accepts
-        two arguments: the PHA channel and the PCU number.
+        two arguments: the PHA channel and the PCU number (``detector_id``). The second is
+        compulsory from May 2000: without it, the function raises a ``ValueError``.
 
     Examples
     --------
     >>> conversion_function = pca_calibration_func(50082)
-    >>> float(conversion_function(10, 0))
-    3.04
+    >>> float(conversion_function(10, 0).round(3))
+    2.91
     >>> conversion_function = pca_calibration_func(55930)
-    >>> float(conversion_function(10, 0))
-    4.53
-    >>> float(conversion_function(10, 3))
-    4.49
-    >>> assert np.array_equal(conversion_function(10, [0, 3]), [4.53, 4.49])
-    >>> assert np.array_equal(conversion_function([10, 11], [0, 3]), [4.53, 4.90])
+    >>> float(conversion_function(10, 0).round(3))
+    4.31
+    >>> float(conversion_function(10, 3).round(3))
+    4.29
+    >>> assert np.allclose(conversion_function(10, [0, 3]), [4.31, 4.29])
+    >>> assert np.allclose(conversion_function([10, 11], [0, 3]), [4.31, 4.695])
     """
     from astropy.table import Table
 
@@ -285,19 +291,33 @@ def pca_calibration_func(epoch):
     else:
         col_1234 = col_0 = f"E{col_idx}"
 
-    # Create a step function for each group of PCUs
-    energies_0 = np.zeros(256)
-    energies_1234 = np.zeros(256)
-    for chan_sep, energy_0, energy_1234 in zip(chans, caltable[col_0], caltable[col_1234]):
-        energies_0[chan_sep[0] : chan_sep[1] + 1] = energy_0
-        energies_1234[chan_sep[0] : chan_sep[1] + 1] = energy_1234
+    last_chan = np.array([chan[1] for chan in chans])
 
-    def func(chan, detector_id=0):
-        if detector_id == 0:
-            return energies_0[int(chan)]
-        return energies_1234[int(chan)]
+    def channel_centers(upper_edges):
+        """Center of each channel, given the upper edge of the channels in ``last_chan``."""
+        edges = np.interp(np.arange(-1, 256), last_chan, upper_edges)
+        # The table does not say where channel 0 starts. We assume that the channels in the first
+        # row are as wide as the next one. They are below 2.2 keV, where the PCA sees nothing.
+        width = upper_edges[1] - upper_edges[0]
+        edges[: last_chan[0] + 1] = upper_edges[0] - width * np.arange(last_chan[0] + 1, 0, -1)
+        return (edges[1:] + edges[:-1]) / 2
 
-    return np.vectorize(func)
+    # Create an array of energies for each group of PCUs
+    energies_0 = channel_centers(np.array(caltable[col_0], dtype=float))
+    energies_1234 = channel_centers(np.array(caltable[col_1234], dtype=float))
+
+    def func(chan, detector_id=None):
+        chan = np.asarray(chan).astype(int)
+        if col_0 == col_1234:
+            return energies_1234[chan]
+        if detector_id is None:
+            raise ValueError(
+                "After May 2000, the number of the detector (PCU) is needed to calculate the "
+                "energy of RXTE/PCA events."
+            )
+        return np.where(np.asarray(detector_id) == 0, energies_0[chan], energies_1234[chan])
+
+    return func
 
 
 def rxte_calibration_func(instrument, epoch):
@@ -327,7 +347,8 @@ def rxte_pca_event_file_interpretation(input_data, header=None, hduname=None):
     to the "absolute" PHA channels (the ones tabulated in `pca_calibration_func`)
     by using the TEVTB2 keyword. This function changes the content of the PHA column by
     putting in the mean "absolute" PHA channel corresponding to each local PHA
-    channel.
+    channel. This has to be an integer: if an even number of channels are joined, it is half a
+    channel below their center (about 0.2 keV).
 
     Parameters
     ----------
@@ -362,14 +383,15 @@ def rxte_pca_event_file_interpretation(input_data, header=None, hduname=None):
         if hduname is None:
             hduname = "XTE_SE"
         new_hdu = rxte_pca_event_file_interpretation(input_data[hduname], header=header)
-        input_data[hduname] = new_hdu
-        return input_data
+        old_hdu = input_data[hduname]
+        return fits.HDUList([new_hdu if hdu is old_hdu else hdu for hdu in input_data])
 
     if isinstance(input_data, fits.hdu.base._BaseHDU):
         if header is None:
             header = input_data.header
-        input_data.data = rxte_pca_event_file_interpretation(input_data.data, header=header)
-        return input_data
+        new_hdu = input_data.copy()
+        new_hdu.data = rxte_pca_event_file_interpretation(input_data.data, header=header)
+        return new_hdu
 
     data = input_data
     if header is None:
@@ -380,6 +402,8 @@ def rxte_pca_event_file_interpretation(input_data, header=None, hduname=None):
     tevtb2 = header["TEVTB2"]
     local_chans = np.asarray([int(np.mean(ch)) for ch in _decode_energy_channels(tevtb2)])
 
+    # Decode a copy. The input might be used again, and decoding twice gives wrong channels.
+    data = data.copy()
     data["PHA"] = local_chans[data["PHA"]]
 
     return data

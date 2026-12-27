@@ -341,6 +341,7 @@ Advanced
 
    timeseries
    largedata
+   instruments
    api
 
 Additional information

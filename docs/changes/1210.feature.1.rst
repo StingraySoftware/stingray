@@ -1,0 +1,1 @@
+``EventList.read()`` loads the time-tagged events of Fermi/GBM, with the energies listed in each file. A new key of the configuration files, ``energy_extension``, does the same for any mission whose event files contain the energies of the channels.
