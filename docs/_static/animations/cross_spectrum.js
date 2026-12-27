@@ -15,24 +15,21 @@
  * We build each segment from waves that are periodic in the segment, so that the delay is exact. In real
  * data, the light curve that enters and leaves the segment because of the delay adds a small error.
  *
- * No external library is needed, only common.js. The functions that do the calculations are at the top,
- * and can be used without a browser: const { makeSource, makeAverage } = require("./cross_spectrum.js").
+ * No external library is needed, only common.js and two_bands.js. The functions that do the calculations are
+ * at the top, and can be used without a browser:
+ * const { makeSource, makeAverage } = require("./cross_spectrum.js").
  */
 (function () {
   "use strict";
 
   const common = typeof module !== "undefined" ? require("./common.js") : window.stingrayAnimations;
-  const { randomGenerator, svg, path, line, xAxis } = common;
+  const { randomGenerator, svg, line, xAxis } = common;
+  const { N, DF, N_FREQ, MEAN, gaussianGenerator, waveAmplitude, addWave, transform, crossProduct,
+    makeBandsPlot, makeArrowPlot } = typeof module !== "undefined" ? require("./two_bands.js") : common;
 
   /* ---------------------------------- Calculations ---------------------------------- */
 
-  const DT = 1 / 32; // Bin time, s
-  const SEGMENT = 4; // Length of each segment, s
-  const N = SEGMENT / DT;
-  const DF = 1 / SEGMENT; // Distance between the Fourier frequencies, Hz
-  const MEAN = 25; // Mean flux
   const NOISE = 2; // Standard deviation of the noise in each bin
-  const N_FREQ = 16; // Number of frequencies in the plots
   // Seed of the random numbers. We chose one for which the first segment on the screen is typical: in others,
   // the noise can change the order of the two waves.
   const SEED = 303;
@@ -50,59 +47,23 @@
     independent: { label: "independent bands", lag: null, range: 2 },
   };
 
-  // Cosine and sine of the angle 2 pi f t, for the frequency i DF and the time (k + 1/2) DT. There are only
-  // 2 N different angles: we calculate them once.
-  const ANGLES = Array.from({ length: 2 * N }, (_, j) =>
-    [Math.cos((Math.PI * j) / N), Math.sin((Math.PI * j) / N)]);
-  const cosSin = (i, k) => ANGLES[(i * (2 * k + 1)) % (2 * N)];
-
   // A source of segments: each call returns the flux in the bins of a new segment, in the two bands.
   function makeSource(name, delay) {
-    const random = randomGenerator(SEED);
-    // Random number with a Gaussian distribution (Box-Muller method)
-    const gaussian = () =>
-      Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    const gaussian = gaussianGenerator(randomGenerator(SEED));
     const { lag } = SIGNALS[name];
     return function nextSegment() {
       const newBand = () => Array.from({ length: N }, () => MEAN + NOISE * gaussian());
       const [hard, soft] = [newBand(), newBand()];
       for (let i = 1; i < N / 2; i++) {
-        // The power of the signal decreases as 1 / f
-        const f = i * DF;
-        const amplitude = NOISE * Math.sqrt(16 / (N * f));
-        const addWave = (band, [a, b], late) => {
-          // a cos(x - y) + b sin(x - y), where y is the delay as an angle
-          const [c, s] = [Math.cos(2 * Math.PI * f * late), Math.sin(2 * Math.PI * f * late)];
-          const [p, q] = [amplitude * (a * c - b * s), amplitude * (a * s + b * c)];
-          for (let k = 0; k < N; k++) {
-            const [cos, sin] = cosSin(i, k);
-            band[k] += p * cos + q * sin;
-          }
-        };
-        const wave = [gaussian(), gaussian()];
-        addWave(soft, wave, 0);
-        if (lag) addWave(hard, wave, lag(f, delay));
-        else addWave(hard, [gaussian(), gaussian()], 0);
+        const newWave = () => [waveAmplitude(i) * gaussian(), waveAmplitude(i) * gaussian()];
+        const wave = newWave();
+        addWave(soft, i, wave, 0);
+        if (lag) addWave(hard, i, wave, lag(i * DF, delay));
+        else addWave(hard, i, newWave(), 0);
       }
       return { hard, soft };
     };
   }
-
-  // Fourier transform at the frequencies 0, DF, 2 DF... N_FREQ DF. Each value is [real, imaginary].
-  function transform(flux) {
-    return Array.from({ length: N_FREQ + 1 }, (_, i) => {
-      let [re, im] = [0, 0];
-      flux.forEach((x, k) => {
-        const [cos, sin] = cosSin(i, k);
-        re += x * cos;
-        im -= x * sin;
-      });
-      return [re, im];
-    });
-  }
-
-  // H* S
-  const crossProduct = (H, S) => [H[0] * S[0] + H[1] * S[1], H[0] * S[1] - H[1] * S[0]];
 
   // Collects segments, and calculates averages over them
   function makeAverage() {
@@ -145,7 +106,7 @@
   }
 
   if (typeof module !== "undefined") {
-    module.exports = { DT, DF, N_FREQ, SIGNALS, makeSource, makeAverage };
+    module.exports = { DF, N_FREQ, SIGNALS, makeSource, makeAverage };
   }
   if (typeof document === "undefined") return;
 
@@ -155,7 +116,6 @@
   const MAX_SEGMENTS = 500;
   const SEGMENTS_PER_SECOND = 5;
   const MAX_FREQ = N_FREQ * DF;
-  const HARD = "#4a3aa7"; // Colour of the hard band
   const degrees = (angle) => (angle * 180) / Math.PI;
 
   const TEMPLATE = `
@@ -199,39 +159,9 @@
     const [lcPlot, arrowPlot, phasePlot, timePlot] = root.querySelectorAll("svg");
     for (const name in SIGNALS) select.add(new Option(SIGNALS[name].label, name));
 
-    // 1. The light curves, and below them their waves at the chosen frequency
-    const WAVE_Y = 205;
-    const BANDS = [["soft", "var(--signal)"], ["hard", HARD]];
-    const shift = svg("rect", { y: WAVE_Y - 32, height: 64, fill: "#e4e4e4" }, lcPlot);
-    const lcX = xAxis(lcPlot, 28, 390, 243, SEGMENT, "Time (s)");
-    svg("text", { x: 14, y: 85, "text-anchor": "middle", transform: "rotate(-90 14 85)" }, lcPlot, "Flux");
-    line(28, WAVE_Y, 390, WAVE_Y, "var(--grid)", lcPlot);
-    const waveTitle = svg("text", { x: 28, y: 164 }, lcPlot);
-    const curves = {};
-    const waves = {};
-    BANDS.forEach(([band, stroke], i) => {
-      line(250 + 75 * i, 8, 268 + 75 * i, 8, stroke, lcPlot).setAttribute("stroke-width", 3);
-      svg("text", { x: 273 + 75 * i, y: 12 }, lcPlot, band);
-      curves[band] = svg("path", { fill: "none", stroke, "stroke-width": 1.5 }, lcPlot);
-      waves[band] = svg("path", { fill: "none", stroke, "stroke-width": 2 }, lcPlot);
-    });
-
-    // 2. The arrows. If they were all aligned, their sum would arrive at the circle.
-    const [CX, CY, RADIUS] = [200, 143, 118];
-    line(CX - RADIUS, CY, CX + RADIUS, CY, "var(--grid)", arrowPlot);
-    line(CX, CY - RADIUS, CX, CY + RADIUS, "var(--grid)", arrowPlot);
-    svg("circle", { cx: CX, cy: CY, r: RADIUS, fill: "none", stroke: "var(--muted)",
-      "stroke-dasharray": "4 4" }, arrowPlot);
-    svg("text", { x: CX, y: CY - RADIUS - 8, "text-anchor": "middle" }, arrowPlot,
-      "circle: all the arrows aligned");
-    svg("text", { x: CX + RADIUS + 6, y: CY + 4 }, arrowPlot, "0°");
-    const sumArrow = svg("line",
-      { stroke: "var(--result)", "stroke-opacity": 0.4, "stroke-width": 9, x1: CX, y1: CY }, arrowPlot);
-    const arrows = svg("path", { fill: "none", stroke: "var(--ink)", "stroke-width": 1.2 }, arrowPlot);
-    const joints = svg("g", { fill: "var(--ink)" }, arrowPlot);
-    const sumPoint = svg("circle",
-      { r: 6, fill: "var(--result)", stroke: "#ffffff", "stroke-width": 2 }, arrowPlot);
-    const summary = svg("text", { x: CX, y: 285, "text-anchor": "middle" }, arrowPlot);
+    const drawSegment = makeBandsPlot(lcPlot);
+    // If the arrows were all aligned, their sum would arrive at the circle.
+    const drawArrows = makeArrowPlot(arrowPlot, "circle: all the arrows aligned");
 
     // 3 and 4. The lags. The vertical scale goes from -max to max.
     const [TOP, BOTTOM] = [12, 222];
@@ -315,57 +245,15 @@
       addSegments(n);
     }
 
-    function drawSegment(i) {
-      const all = [...flux.soft, ...flux.hard];
-      const [low, high] = [Math.min(...all), Math.max(...all)];
-      const y = (v) => 145 - (125 * (v - low)) / (high - low);
-      const { H, S } = average.segments[nSegments() - 1];
-      const transforms = { hard: H[i], soft: S[i] };
-      const scale = 28 / Math.max(Math.hypot(...H[i]), Math.hypot(...S[i]));
-      for (const [band] of BANDS) {
-        curves[band].setAttribute("d", path(flux[band].map((v, k) => [lcX((k + 0.5) * DT), y(v)])));
-        const [re, im] = transforms[band];
-        waves[band].setAttribute("d", path(Array.from({ length: 401 }, (_, k) => {
-          const angle = (2 * Math.PI * i * k) / 400;
-          return [lcX((k / 400) * SEGMENT),
-            WAVE_Y - scale * (re * Math.cos(angle) - im * Math.sin(angle))];
-        })));
-      }
-      waveTitle.textContent = `The part that varies at ${freqSlider.value} Hz:`;
-
-      // The grey band goes from a peak of the soft band to the closest peak of the hard band
-      const period = 1 / (i * DF);
-      const [re, im] = average.segments[nSegments() - 1].cross[i];
-      const lag = (Math.atan2(im, re) / (2 * Math.PI)) * period;
-      let peak = ((-Math.atan2(S[i][1], S[i][0]) / (2 * Math.PI)) * period + period) % period;
-      while (peak + period < SEGMENT * 0.6 || peak + lag < 0) peak += period;
-      const x0 = lcX(Math.min(peak, peak + lag));
-      const x1 = Math.min(390, lcX(Math.max(peak, peak + lag)));
-      shift.setAttribute("x", x0);
-      shift.setAttribute("width", Math.max(0, x1 - x0));
-    }
-
-    function drawArrows(i) {
-      const n = nSegments();
-      const products = average.segments.map((s) => s.cross[i]);
-      const scale = RADIUS / products.reduce((sum, p) => sum + Math.hypot(...p), 0);
-      let [x, y] = [CX, CY];
-      const points = [[x, y], ...products.map(([re, im]) => [(x += scale * re), (y -= scale * im)])];
-      arrows.setAttribute("d", path(points));
-      joints.replaceChildren();
-      if (n <= 100) points.forEach(([cx, cy]) => svg("circle", { cx, cy, r: 1.8 }, joints));
-      sumArrow.setAttribute("x2", x);
-      sumArrow.setAttribute("y2", y);
-      sumPoint.setAttribute("cx", x);
-      sumPoint.setAttribute("cy", y);
-      summary.textContent = `${n} segment${n > 1 ? "s" : ""}: phase lag ` +
-        `${degrees(average.phaseLag(i)).toFixed(0)}°, time lag ${average.timeLag(i).toFixed(3)} s`;
-    }
-
     function draw() {
       const i = Math.round(freqSlider.value / DF);
-      drawSegment(i);
-      drawArrows(i);
+      const n = nSegments();
+      const { H, S } = average.segments[n - 1];
+      drawSegment(flux, { hard: H[i], soft: S[i] }, i);
+      const products = average.segments.map((s) => s.cross[i]);
+      drawArrows(products, products.reduce((sum, p) => sum + Math.hypot(...p), 0),
+        `${n} segment${n > 1 ? "s" : ""}: phase lag ${degrees(average.phaseLag(i)).toFixed(0)}°, ` +
+        `time lag ${average.timeLag(i).toFixed(3)} s`);
       const signal = SIGNALS[select.value];
       const input = signal.lag && ((f) => signal.lag(f, delay()));
       const wrapped = input && ((f) => {

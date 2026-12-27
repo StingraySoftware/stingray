@@ -34,6 +34,7 @@ move. Then change the delay, and try the other signals.
                of frequency. The phase lag grows with frequency, the time lag is constant">
    </div>
    <script defer src="_static/animations/common.js"></script>
+   <script defer src="_static/animations/two_bands.js"></script>
    <script defer src="_static/animations/cross_spectrum.js"></script>
 
 Things to notice (the grey lines are the lags used in the simulation):
