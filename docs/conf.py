@@ -70,8 +70,8 @@ rst_epilog += """
 
 # This does not *have* to match the package name, but typically does
 project = pyproject["project"]["name"]
-author = ",".join(pyproject["project"]["authors"][0]["name"])
-copyright = "{0}, {1}".format(datetime.datetime.now().year, pyproject["project"]["authors"])
+author = ", ".join(a["name"] for a in pyproject["project"]["authors"])
+copyright = "{0}, {1}".format(datetime.datetime.now().year, author)
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
