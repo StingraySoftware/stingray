@@ -678,6 +678,19 @@ def lcurve_from_fits(
     return res
 
 
+def _rough_energies(channels, detector_id, mission, instrument, epoch):
+    """Calculate approximate energies, or return ``None`` if it is not possible."""
+    try:
+        func = get_rough_conversion_function(mission, instrument=instrument, epoch=epoch)
+    except ValueError:
+        return None
+    try:
+        return func(channels, detector_id=detector_id)
+    except ValueError as e:
+        warnings.warn(f"The energies of the events were not calculated. {e}")
+        return None
+
+
 def load_events_and_gtis(
     fits_file,
     additional_columns=None,
@@ -761,8 +774,9 @@ def load_events_and_gtis(
     info, mission, instr, _ = get_instrument_info_from_header(probe_header)
 
     mission_specific_processing = mission_specific_event_interpretation(mission)
+    original_hdulist = hdulist
     if mission_specific_processing is not None:
-        mission_specific_processing(hdulist)
+        hdulist = mission_specific_processing(hdulist)
 
     if gtistring is None:
         gtistring = info.gti_extensions
@@ -810,8 +824,10 @@ def load_events_and_gtis(
 
     ev_list += timezero
 
-    t_start = ev_list[0]
-    t_stop = ev_list[-1]
+    t_start = t_stop = np.longdouble(0.0)
+    if len(ev_list) > 0:
+        t_start = ev_list[0]
+        t_stop = ev_list[-1]
     if "TSTART" in header:
         t_start = np.longdouble(header["TSTART"])
     if "TSTOP" in header:
@@ -853,7 +869,7 @@ def load_events_and_gtis(
         additional_data.update(_get_additional_data(datatable, ["energy"], warn_if_missing=False))
     del additional_columns
 
-    hdulist.close()
+    original_hdulist.close()
     # Sort event list
     if not is_sorted(ev_list):
         warnings.warn("Warning: input data are not sorted. Sorting them for you.")
@@ -880,11 +896,10 @@ def load_events_and_gtis(
     if "energy" in additional_data and np.any(additional_data["energy"] > 0.0):
         returns.energy_list = additional_data["energy"]
     else:
-        try:
-            func = get_rough_conversion_function(
-                mission, instrument=instr, epoch=t_start / 86400 + mjdref
-            )
-            returns.energy_list = func(cal_pi, detector_id=detector_id)
+        returns.energy_list = _rough_energies(
+            cal_pi, detector_id, mission, instr, t_start / 86400 + mjdref
+        )
+        if returns.energy_list is not None:
             logger.info(
                 f"A default calibration was applied to the {mission} data. "
                 "See io.rough_calibration for details. "
@@ -892,8 +907,6 @@ def load_events_and_gtis(
                 "`EventList.convert_pi_to_energy(rmf_file)`, if you want to apply a specific "
                 "response matrix"
             )
-        except ValueError:
-            returns.energy_list = None
     returns.instr = instr.lower()
     returns.mission = mission.lower()
     returns.mjdref = mjdref
@@ -1045,15 +1058,11 @@ class FITSTimeseriesReader(object):
             self.main_array_attr,
             data[self.time_column][:] + self.timezero,
         )
-        # Get conversion function PI->Energy
-        try:
-            pi_energy_func = get_rough_conversion_function(
-                self.mission,
-                instrument=self.instr,
-                epoch=None if self.t_start is None else self.t_start / 86400 + self.mjdref,
-            )
-        except ValueError:
-            pi_energy_func = None
+        # In some instruments, the energy depends on the detector
+        detector_id = None
+        if self.detector_key is not None and self.detector_key in data.dtype.names:
+            detector_id = data[self.detector_key]
+
         if self.energy_column in data.dtype.names:
             conversion = 1
             if (
@@ -1066,12 +1075,17 @@ class FITSTimeseriesReader(object):
             col.lower() for col in data.dtype.names
         ]:
             new_ts.pi = data[self.pi_column]
-            if pi_energy_func is not None:
-                new_ts.energy = pi_energy_func(new_ts.pi)
+            new_ts.energy = _rough_energies(
+                new_ts.pi,
+                detector_id,
+                self.mission,
+                self.instr,
+                None if self.t_start is None else self.t_start / 86400 + self.mjdref,
+            )
 
         det_numbers = None
-        if self.detector_key is not None and self.detector_key in data.dtype.names:
-            new_ts.detector_id = data[self.detector_key]
+        if detector_id is not None:
+            new_ts.detector_id = detector_id
             det_numbers = list(set(new_ts.detector_id))
             self._read_gtis(self.gti_file, det_numbers=det_numbers)
 

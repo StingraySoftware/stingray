@@ -7,7 +7,7 @@ The key functions are:
 - `get_rough_conversion_function`: Get a rough PI-Energy conversion function for a mission.
 - `mission_specific_event_interpretation`: Get the mission-specific FITS interpretation
   function. This function will take a FITS :class:`astropy.io.fits.HDUList` object and
-  modify it in place to make the read into Stingray easier.
+  return a modified copy that is easier to read into Stingray.
 - `rough_calibration` (obsolete): Make a rough conversion between PI channel and energy.
 
 Whenever a given mission needs complicate processing, its functions can be made available
@@ -334,7 +334,7 @@ def mission_specific_event_interpretation(mission):
     """Get the mission-specific FITS interpretation function.
 
     This function will read a file name or a FITS :class:`astropy.io.fits.HDUList`
-    object and modify it (see, e.g., :func:`~stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an
+    object and return a modified copy (see, e.g., :func:`~stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an
     example)
     """
 

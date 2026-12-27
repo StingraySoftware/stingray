@@ -137,10 +137,11 @@ which transforms channels into energies:
         return convert
 
 Raise a ``ValueError`` in ``obscurex_energy`` if the energy cannot be calculated: the events will be
-loaded without energies. ``kwargs`` is there because Stingray can also pass the detector number, as
-``detector_id``.
+loaded without energies. ``kwargs`` is there because Stingray also passes the detector number, as
+``detector_id`` (``None`` if it is not in the file).
 
-``event_function`` is for files that need to be decoded before they can be used. See
+``event_function`` is for files that need to be decoded before they can be used. It receives the
+content of the file, and has to return a decoded copy. See
 :func:`stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an example.
 
 These conversions are approximate. For a precise calibration use the response matrix of your
@@ -187,3 +188,27 @@ whose energy in the file is 0.9997 keV.
 
 We do not know of a document explaining why the energies of EPIC-pn are shifted. The help of
 ``rmfgen`` only says that they come from the calibration files.
+
+RXTE energies and detectors
+---------------------------
+
+The Proportional Counter Array (PCA) of RXTE had five detectors, called PCU 0 to PCU 4. The energy
+of each channel comes from the `table published by HEASARC
+<https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html>`__, which has different columns for different
+periods of the mission. Until May 2000, all detectors share the same column. On 12 May 2000, `PCU 0
+lost its propane layer <https://heasarc.gsfc.nasa.gov/docs/xte/pca_news.html>`__, a volume of gas in
+front of the main detector. From the next day, the table has a column for PCU 0 and one for the
+other four. For example, channel 50 is 22.09 keV in PCU 0 and 21.04 keV in the others.
+
+So, from that date the energy can only be calculated if we know which detector recorded the event.
+Before version 3.0, :meth:`stingray.events.EventList.read` used the column of PCU 0 for all
+detectors. The energies of the other four were wrong: about 5% too high at 20 keV, and up to 9 keV
+too high in the last channels. Now, if the detector is not in the file, Stingray gives a warning and
+does not calculate the energies.
+
+Two warnings from the same pages:
+
+* the table is approximate, within a few percent, and contains the *upper* edge of each channel. If
+  you need precise energies, create the response matrix of your observation;
+* PCU 1 also lost its propane, on 25 December 2006, but the table has no separate column for it.
+  Stingray treats it as PCUs 2 to 4. We have not checked how large the error is.
