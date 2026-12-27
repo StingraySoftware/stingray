@@ -308,7 +308,7 @@ def get_instrument_info_from_header(header):
     return get_instrument_info(mission, instrument, mode), mission, instrument, mode
 
 
-def get_rough_conversion_function(mission, instrument=None, epoch=None):
+def get_rough_conversion_function(mission, instrument=None, epoch=None, mode=None):
     """Get a rough PI-Energy conversion function for a mission.
 
     The function should accept a PI channel and return the energy of its center.
@@ -322,26 +322,42 @@ def get_rough_conversion_function(mission, instrument=None, epoch=None):
         Instrument onboard the mission
     epoch : float
         Epoch of the observation in MJD (important for missions updating their calibration).
+    mode : str
+        Observing mode of the instrument
 
     Returns
     -------
     function
         Conversion function
     """
-    settings = _energy_settings(mission, instrument)
+    settings = _energy_settings(mission, instrument, mode)
     if not settings:
         raise ValueError(f"Mission {mission.lower()} not recognized")
     info = InstrumentInfo(mission=mission.lower(), instrument=instrument, **settings)
     return info.get_energy_converter(epoch)
 
 
-def mission_specific_event_interpretation(mission):
+def mission_specific_event_interpretation(mission, instrument=None, mode=None):
     """Get the mission-specific FITS interpretation function.
 
     This function will read a file name or a FITS :class:`astropy.io.fits.HDUList`
     object and return a modified copy (see, e.g., :func:`~stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an
     example)
+
+    Parameters
+    ----------
+    mission : str
+        Mission name
+    instrument : str
+        Instrument onboard the mission
+    mode : str
+        Observing mode of the instrument
+
+    Returns
+    -------
+    function
+        Interpretation function, or ``None`` if the files need none
     """
 
-    name = get_own_record(mission).get("event_function")
+    name = get_own_record(mission, instrument, mode).get("event_function")
     return None if name is None else import_function(name)

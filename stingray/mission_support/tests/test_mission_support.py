@@ -162,8 +162,15 @@ events_extension = "PHOTONS"
 gti_extensions = ["GOODT", "GTI"]
 channel_column = "CHAN"
 instrument_keyword = "CAMERA"
+mode_keyword = "OBSMODE"
 kev_per_channel = 0.5
 energy_offset_kev = 1.0
+
+[obscurex.cam1.fast]
+kev_per_channel = 0.25
+
+[obscurex.cam1.coded]
+event_function = "stingray.mission_support.tests.test_mission_support:decode_channels"
 
 [obscurex.cam2]
 first_channel = 1
@@ -172,6 +179,13 @@ kev_per_channel = 0.25
 [obscurex.cam3]
 energy_function = "stingray.mission_support.rxte:rxte_calibration_func"
 """
+
+
+def decode_channels(data, header=None, hduname=None):
+    """An ``event_function`` that adds 2 to the channels, in a whole file or in a table."""
+    table = data["PHOTONS"].data if isinstance(data, fits.HDUList) else data
+    table["CHAN"] += 2
+    return data
 
 
 @pytest.fixture()
@@ -285,9 +299,18 @@ class TestInstrumentRecords(object):
         assert missions["GLAST"]["GBM"]["ecol"] == "PHA"
         assert "CHANDRA" not in missions
 
-    @pytest.mark.parametrize("instrument,energy", [("CAM1", 6.0), ("CAM2", 2.375)])
-    def test_read_events_of_new_mission(self, instrument, energy, obscure_file, tmp_path):
-        """Both loaders read an event file of a mission described by the user."""
+    @pytest.mark.parametrize(
+        "instrument,mode,energy",
+        [
+            ("CAM1", "SLOW", 6.0),
+            ("CAM2", "SLOW", 2.375),
+            ("CAM1", "FAST", 2.625),
+            ("CAM1", "CODED", 7.0),
+        ],
+    )
+    def test_read_events_of_new_mission(self, instrument, mode, energy, obscure_file, tmp_path):
+        """Both loaders read an event file of a mission described by the user, with the energies
+        and the ``event_function`` of the instrument and of the observing mode."""
         load_instrument_file(obscure_file)
         events = fits.BinTableHDU.from_columns(
             [
@@ -303,6 +326,7 @@ class TestInstrumentRecords(object):
         for hdu in (events, gti):
             hdu.header["TELESCOP"] = "ObscureX"
             hdu.header["CAMERA"] = instrument
+            hdu.header["OBSMODE"] = mode
             hdu.header["MJDREF"] = 55000
         fname = tmp_path / "obscure.evt"
         fits.HDUList([fits.PrimaryHDU(), events, gti]).writeto(fname)

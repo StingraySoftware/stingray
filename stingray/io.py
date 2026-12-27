@@ -297,7 +297,7 @@ def read_rmf(rmf_file, extension="EBOUNDS"):
     return pis, e_mins, e_maxs
 
 
-def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
+def pi_to_energy(pis, rmf_file, mission=None, instrument=None, mode=None):
     """Read the energy channels corresponding to the given PI channels.
 
     Channels that are not in the response get zero energy.
@@ -317,6 +317,8 @@ def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
         response that cannot be used with the events raises a ``ValueError``.
     instrument : str
         Instrument onboard the mission
+    mode : str
+        Observing mode of the instrument
 
     Returns
     -------
@@ -329,7 +331,7 @@ def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
     if len(calp) == 0:
         return es
 
-    record = {} if mission is None else get_own_record(mission, instrument)
+    record = {} if mission is None else get_own_record(mission, instrument, mode)
     n_channels = record.get("n_channels")
     if n_channels is not None and len(calp) != n_channels:
         raise ValueError(
@@ -694,9 +696,9 @@ def lcurve_from_fits(
     return res
 
 
-def _rough_energies(channels, detector_id, mission, instrument, epoch, fname):
+def _rough_energies(channels, detector_id, mission, instrument, mode, epoch, fname):
     """Calculate approximate energies, or return ``None`` if it is not possible."""
-    extension = get_own_record(mission, instrument).get("energy_extension")
+    extension = get_own_record(mission, instrument, mode).get("energy_extension")
     if extension is not None:
         with fits_open_including_remote(fname) as hdulist:
             if extension in hdulist and len(hdulist[extension].data) > 0:
@@ -709,7 +711,7 @@ def _rough_energies(channels, detector_id, mission, instrument, epoch, fname):
         )
         return None
     try:
-        func = get_rough_conversion_function(mission, instrument=instrument, epoch=epoch)
+        func = get_rough_conversion_function(mission, instrument, epoch, mode)
     except ValueError:
         return None
     try:
@@ -799,9 +801,9 @@ def load_events_and_gtis(
     # and the remaining information from header 1.
     if "TELESCOP" not in probe_header:
         probe_header = hdulist[1].header
-    info, mission, instr, _ = get_instrument_info_from_header(probe_header)
+    info, mission, instr, mode = get_instrument_info_from_header(probe_header)
 
-    mission_specific_processing = mission_specific_event_interpretation(mission)
+    mission_specific_processing = mission_specific_event_interpretation(mission, instr, mode)
     original_hdulist = hdulist
     if mission_specific_processing is not None:
         hdulist = mission_specific_processing(hdulist)
@@ -928,7 +930,7 @@ def load_events_and_gtis(
         returns.energy_list = additional_data["energy"]
     else:
         returns.energy_list = _rough_energies(
-            cal_pi, detector_id, mission, instr, t_start / 86400 + mjdref, fits_file
+            cal_pi, detector_id, mission, instr, mode, t_start / 86400 + mjdref, fits_file
         )
         if returns.energy_list is not None:
             logger.info(
@@ -1118,6 +1120,7 @@ class FITSTimeseriesReader(object):
                 detector_id,
                 self.mission,
                 self.instr,
+                self.mode,
                 None if self.t_start is None else self.t_start / 86400 + self.mjdref,
                 self.fname,
             )
@@ -1178,7 +1181,7 @@ class FITSTimeseriesReader(object):
         self._add_meta_attr("mission", mission)
         self._add_meta_attr(
             "_mission_specific_processing",
-            mission_specific_event_interpretation(self.mission),
+            mission_specific_event_interpretation(mission, instr, mode),
         )
         self._add_meta_attr("instr", instr)
         self._add_meta_attr("mode", mode)

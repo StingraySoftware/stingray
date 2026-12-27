@@ -14,6 +14,7 @@ from ..io import lcurve_from_fits
 from ..io import load_events_and_gtis, pi_to_energy, read_mission_info
 from ..io import read_header_key, FITSTimeseriesReader, DEFAULT_FORMAT
 from ..events import EventList
+from ..mission_support import load_instrument_file, reset_instrument_records
 
 import warnings
 
@@ -360,6 +361,20 @@ class TestCalibrate(object):
         rmf = write_response(tmp_path / "cut.rmf", 100, width, e_min=e_min)
         with pytest.raises(ValueError, match="does not start from the first channel"):
             pi_to_energy(np.array([300, 301]), rmf, mission=mission)
+
+    def test_response_of_observing_mode(self, tmp_path, request):
+        """The response is compared with the channels of the observing mode of the events."""
+        request.addfinalizer(reset_instrument_records)
+        fname = tmp_path / "modes.toml"
+        fname.write_text("[obx]\nkev_per_channel = 0.5\n[obx.cam.fast]\nkev_per_channel = 0.25\n")
+        load_instrument_file(fname)
+        rmf = write_response(tmp_path / "fast.rmf", 100, 0.25)
+        ev = EventList(time=[1, 2], pi=[1, 2], mission="obx", instr="cam")
+        with pytest.raises(ValueError, match="not a multiple"):
+            ev.convert_pi_to_energy(rmf)
+        ev.mode = "FAST"
+        ev.convert_pi_to_energy(rmf)
+        assert np.allclose(ev.energy, [0.375, 0.625])
 
     @pytest.mark.parametrize(
         "mission,instrument,n_channels,width,match",

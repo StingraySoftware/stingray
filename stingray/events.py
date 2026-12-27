@@ -675,7 +675,14 @@ class EventList(StingrayTimeseries):
             The file name of the RMF file to use for calibration.
         """
 
-        self.energy = pi_to_energy(self.pi, rmf_file, mission=self.mission, instrument=self.instr)
+        self.energy = pi_to_energy(
+            self.pi,
+            rmf_file,
+            mission=self.mission,
+            instrument=self.instr,
+            # Only the events read from mission files have it
+            mode=getattr(self, "mode", None),
+        )
 
     def get_energy_mask(self, energy_range, use_pi=False):
         """Get a mask corresponding to events with a given energy range.
