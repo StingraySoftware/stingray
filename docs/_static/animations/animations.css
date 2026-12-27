@@ -135,3 +135,8 @@
     display: none;
   }
 }
+
+/* When a link arrives at an animation, do not hide the text before it below the bar at the top of the page */
+[id^="animation-"] {
+  scroll-margin-top: 70px;
+}

@@ -23,6 +23,8 @@ appears when we average over :math:`m` segments (and/or over neighbouring freque
 If the phase difference between the two bands changes randomly from segment to segment,
 the averaged cross spectrum shrinks, and so does the coherence.
 
+.. _animation-coherence:
+
 In this animation, each segment gives an arrow, :math:`C`, whose angle is the phase difference between the
 two bands (see :doc:`cross_spectrum`). We put the arrows one after the other. The coherence is the length of
 their sum, squared, if the radius of the circle is 1.
@@ -50,6 +52,8 @@ Things to notice:
 * if two components of the source have different delays, the coherence can be low even if both components are
   in both bands: at some frequencies, they give arrows with opposite directions;
 * if the bands are independent, the intrinsic coherence scatters around zero, and it can be negative.
+
+Next animation: :ref:`what does a bispectrum do? <animation-bispectrum>` (:doc:`see them all <basics>`).
 
 Poisson noise and the *intrinsic* coherence
 ===========================================

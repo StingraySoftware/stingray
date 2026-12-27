@@ -48,6 +48,8 @@ add features, and explains how to test your installation.
 Where to start
 ==============
 
+* **New to these methods?** The :doc:`animations on the basics <basics>` show what Fourier transforms,
+  cross spectra and bispectra do, without any code.
 * **New to Stingray?** The :doc:`first tutorial
   <notebooks/Spectral Timing/Spectral Timing Exploration>` goes through the analysis of a
   black hole binary observed with NICER, from the event file to power spectra, time lags and
@@ -112,6 +114,7 @@ Getting started
    :maxdepth: 1
 
    install
+   basics
    notebooks/Spectral Timing/Spectral Timing Exploration.ipynb
    whats_new_3.0
 

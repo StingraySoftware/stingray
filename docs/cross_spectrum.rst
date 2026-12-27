@@ -21,6 +21,8 @@ very different from the real lag. So, we divide the light curve into many segmen
 arrow, whose angle is the phase lag. If we put the arrows one after the other, the noise cancels out, and
 their sum points in the direction of the real lag.
 
+.. _animation-cross-spectrum:
+
 Select a frequency, with the slider or with a click on the plots of the lags, and see how the two waves
 move. Then change the delay, and try the other signals.
 
@@ -50,6 +52,8 @@ Things to notice (the grey lines are the lags used in the simulation):
   sometimes its error bar is small by chance. Before trusting a lag, check that the two bands are related,
   with the :doc:`coherence`;
 * the error bars become smaller as we add segments.
+
+Next animation: :ref:`what does the coherence measure? <animation-coherence>` (:doc:`see them all <basics>`).
 
 In Stingray
 ===========

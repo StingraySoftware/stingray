@@ -113,5 +113,5 @@ follow these rules:
 * the text of the page explains the method also to those who cannot see the animation. Readers without
   JavaScript see a still image: a screenshot, with the same name as the script.
 
-Put the animations in the ``.rst`` pages, not in the notebooks: GitHub and Jupyter often block scripts in
-notebooks.
+Add each new animation to the list in :doc:`basics`, and link it from the one before. Put the animations in
+the ``.rst`` pages, not in the notebooks: GitHub and Jupyter often block scripts in notebooks.

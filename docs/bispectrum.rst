@@ -20,6 +20,8 @@ its direction is the phase at :math:`f_1`, plus the phase at :math:`f_2`, minus 
 change from one segment to the next. So, if we put the arrows one after the other, they go far. If the waves
 are independent, the arrows have random directions, and they cancel out.
 
+.. _animation-bispectrum:
+
 Press "Add segments" to see the arrows, and compare the first two signals. Then select other pairs of
 frequencies, with a click on the map or with the sliders.
 
@@ -83,6 +85,8 @@ produces them, which is still under study: see for example `Arur & Maccarone (20
 
 In the light curves of real sources, the link is much weaker than here: the *squared* bicoherence of these
 patterns is often between 0.01 and 0.1, and it takes many segments to see them.
+
+This is the last of the :doc:`animations on the basics <basics>`.
 
 In formulas
 ===========

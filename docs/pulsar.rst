@@ -17,6 +17,8 @@ In X-rays, we often detect only a few photons in each turn, or less than one, an
 invisible. But if we know the rotation period, we can divide the observation into pieces as long as one
 turn, and sum them all: this is called *folding*, and the result is the *pulse profile*.
 
+.. _animation-pulsar:
+
 Press "Rotate" to start the star. Then add more photons, and change the tilt of the beams and the period
 used for folding.
 
@@ -46,6 +48,8 @@ When we do not know the period, we try many of them and look for the profile tha
 
 This is a simplified pulsar: the gravity of a real neutron star bends the light, and makes the two poles
 visible for a longer part of each turn.
+
+Next animation: :ref:`what does a cross spectrum do? <animation-cross-spectrum>` (:doc:`see them all <basics>`).
 
 .. rubric:: Tutorials
 

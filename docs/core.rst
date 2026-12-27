@@ -13,6 +13,8 @@ signal repeats at that frequency, its high points always fall on the same side o
 centre of the wound curve moves away from the middle. If not, they fall on all sides and cancel out. The
 power spectrum shows, for each frequency, the square of the distance of the centre from the middle.
 
+.. _animation-fourier:
+
 Press "Wind the light curve" to see how the curve is made, and "Try all frequencies" to build the power
 spectrum: the grey line is the whole power spectrum, and the frequencies that you have tried are in orange.
 Then move the frequency yourself, and try the other signals.
@@ -39,6 +41,8 @@ Things to notice:
 The dots are the frequencies at which Stingray calculates the power spectrum: multiples of :math:`1/T`,
 where :math:`T` = 4 s is the length of the light curve. The peaks are about :math:`1/T` wide: with a longer
 observation, they become narrower.
+
+Next animation: :ref:`what is a pulsar? <animation-pulsar>` (:doc:`see them all <basics>`).
 
 .. rubric:: Tutorials
 
