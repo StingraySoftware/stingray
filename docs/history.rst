@@ -1,6 +1,6 @@
-*******
-History
-*******
+*********************
+History and changelog
+*********************
 
 For a brief overview of the history and state-of-the-art in spectral timing, and for more information about the design and capabilities of Stingray, please refer to `Huppenkothen et al. (2019) <https://scixplorer.org/abs/2019ApJ...881...39H/abstract>`_.
 

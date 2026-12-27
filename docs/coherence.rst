@@ -340,6 +340,6 @@ The notebook below explains these methods step by step and checks them with simu
 including two detectors affected by dead time.
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
    notebooks/Coherence/Coherence and its uncertainty.ipynb
