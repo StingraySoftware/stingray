@@ -250,7 +250,11 @@ def get_instrument_info(mission, instrument=None, mode=None):
     >>> info.get_energy_converter()(0)
     1.62
     """
-    db = read_mission_info(mission)
+    return _get_instrument_info(read_mission_info(mission), mission, instrument, mode)
+
+
+def _get_instrument_info(db, mission, instrument, mode):
+    """Do the job of :func:`get_instrument_info`, with the output of :func:`read_mission_info`."""
     settings = _energy_settings(mission, instrument, mode)
     if not db and not settings:
         warnings.warn(
@@ -305,7 +309,7 @@ def get_instrument_info_from_header(header):
     if modekey is not None and modekey in header:
         mode = header[modekey].strip()
 
-    return get_instrument_info(mission, instrument, mode), mission, instrument, mode
+    return _get_instrument_info(db, mission, instrument, mode), mission, instrument, mode
 
 
 def get_rough_conversion_function(mission, instrument=None, epoch=None, mode=None):
