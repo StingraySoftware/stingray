@@ -1,3 +1,4 @@
+import gzip
 import importlib
 import copy
 import os
@@ -247,6 +248,17 @@ class TestEvents(object):
 
         ev = EventList.read(fname, fmt="hea")
         assert np.isclose(ev.mjdref, 51910.00074287037)
+
+    @pytest.mark.parametrize("name", ["ev.evt", "ev.fits", "ev.evt.gz", "ev.fits.gz", "EV.EVT.GZ"])
+    def test_fits_files_are_read_as_mission_files_by_default(self, tmp_path, name):
+        """Without ``fmt``, FITS event files are read with ``fmt="hea"``, that finds the mission."""
+        with open(os.path.join(datadir, "monol_testA.evt"), "rb") as fobj:
+            content = fobj.read()
+        fname = tmp_path / name
+        fname.write_bytes(gzip.compress(content) if name.lower().endswith(".gz") else content)
+        ev = EventList.read(str(fname))
+        assert ev.mission == "nustar"
+        assert ev.energy is not None
 
     def test_fits_with_standard_file_and_calibrate_directly(self):
         """Test that fits works and calibration works."""

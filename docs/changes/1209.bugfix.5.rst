@@ -1,0 +1,1 @@
+``EventList.read()`` also recognizes FITS event files by their extension when their name ends in ``.GZ``, in capital letters.

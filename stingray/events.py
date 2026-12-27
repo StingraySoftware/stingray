@@ -602,6 +602,10 @@ class EventList(StingrayTimeseries):
         fmt: str
             Available options are 'pickle', 'hea', and any :class:`~astropy.table.Table`-supported
             format such as 'hdf5', 'ascii.ecsv', etc.
+            If not specified, it is 'hea' for files whose extension contains ``fit`` or
+            ``evt`` (e.g. ``.fits``, ``.evt``, ``.evt.gz``). For the other files, it is guessed
+            by :class:`~astropy.table.Table`. FITS files written by Stingray itself need
+            ``fmt="fits"``.
 
         Other parameters
         ----------------
@@ -621,7 +625,7 @@ class EventList(StingrayTimeseries):
         """
         if fmt is None:
             for fits_ext in ["fit", "evt"]:
-                if fits_ext in get_file_extension(filename).lower():
+                if fits_ext in get_file_extension(filename.lower()):
                     fmt = "hea"
                     break
         if fmt is not None and fmt.lower() in ("hea", "ogip"):
