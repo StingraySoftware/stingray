@@ -59,6 +59,7 @@ observation, they become narrower.
 
 * :doc:`ft_method`: for event data, you can choose between two ways to calculate the Fourier transform;
 * :doc:`error_bars`: how the noise level of the power spectrum is calculated;
+* :doc:`cross_spectrum`: what phase lags and time lags are, and how to calculate them;
 * :doc:`coherence` and :doc:`lag_energy`: how these quantities and their error bars are calculated from the
   cross spectrum;
 * :doc:`bispectrum`: how to find links between the variability at different frequencies;

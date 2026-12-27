@@ -141,6 +141,7 @@ Methods explained
 
    ft_method
    error_bars
+   cross_spectrum
    coherence
    lag_energy
    bispectrum
