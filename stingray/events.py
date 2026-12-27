@@ -231,7 +231,7 @@ class EventList(StingrayTimeseries):
             if pi is None:
                 warnings.warn("PI channels must be provided to calibrate the energy")
             else:
-                energy = pi_to_energy(pi, rmf_file)
+                energy = pi_to_energy(pi, rmf_file, mission=mission, instrument=instr)
 
         StingrayTimeseries.__init__(
             self,
@@ -649,7 +649,7 @@ class EventList(StingrayTimeseries):
             The file name of the RMF file to use for calibration.
         """
 
-        self.energy = pi_to_energy(self.pi, rmf_file)
+        self.energy = pi_to_energy(self.pi, rmf_file, mission=self.mission, instrument=self.instr)
 
     def get_energy_mask(self, energy_range, use_pi=False):
         """Get a mask corresponding to events with a given energy range.

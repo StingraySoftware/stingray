@@ -11,7 +11,7 @@ from ..io import split_numbers
 from ..io import ref_mjd
 from ..io import high_precision_keyword_read
 from ..io import lcurve_from_fits
-from ..io import load_events_and_gtis, read_mission_info
+from ..io import load_events_and_gtis, pi_to_energy, read_mission_info
 from ..io import read_header_key, FITSTimeseriesReader, DEFAULT_FORMAT
 from ..events import EventList
 
@@ -28,6 +28,20 @@ except ImportError:
     _H5PY_INSTALLED = False
 
 skip_condition = pytest.mark.skipif(not _H5PY_INSTALLED, reason="H5PY not installed.")
+
+
+def write_response(fname, n_channels, width, e_min=0.0):
+    """Write a response file with channels of the same width (keV), and return its name."""
+    edges = e_min + width * np.arange(n_channels + 1)
+    cols = [
+        fits.Column(name="CHANNEL", format="J", array=np.arange(n_channels)),
+        fits.Column(name="E_MIN", format="E", array=edges[:-1]),
+        fits.Column(name="E_MAX", format="E", array=edges[1:]),
+    ]
+    fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(cols, name="EBOUNDS")]).writeto(
+        fname
+    )
+    return str(fname)
 
 
 class TestIO(object):
@@ -283,6 +297,47 @@ class TestCalibrate(object):
 
         assert pi_to_energy(np.array([], dtype=int), self.rmf).shape == (0,)
         assert np.array_equal(pi_to_energy(np.array([0, 1]), empty_rmf), [0.0, 0.0])
+
+    @pytest.mark.parametrize("n_joined", [5, 15])
+    @pytest.mark.filterwarnings("ignore::UserWarning")
+    def test_xmm_response(self, n_joined, tmp_path):
+        """One channel of an XMM response joins 5 or 15 channels of the events. The energy must be
+        the one in the response, which can differ from the nominal one (here, by 4 eV)."""
+        rmf_file = write_response(tmp_path / "xmm.rmf", 4096, n_joined / 1000, e_min=0.004)
+        fname = os.path.join(datadir, "xmm_test.fits")
+        ev = EventList.read(fname, fmt="hea", rmf_file=rmf_file)
+        assert np.allclose(ev.energy, (ev.pi // n_joined + 0.5) * n_joined / 1000 + 0.004)
+
+        ev2 = EventList(time=ev.time, pi=ev.pi, mission="xmm", instr="epn", rmf_file=rmf_file)
+        assert np.array_equal(ev.energy, ev2.energy)
+
+    def test_pi_to_energy_grouped_response(self, tmp_path):
+        """If two NuSTAR channels are joined in the response, both get the energy of the pair."""
+        rmf = write_response(tmp_path / "grouped.rmf", 100, 0.08, e_min=1.6)
+        energies = pi_to_energy(np.array([-1, 0, 1, 2, 3, 199, 200]), rmf, mission="nustar")
+        assert np.allclose(energies, [0, 1.64, 1.64, 1.72, 1.72, 9.56, 0])
+
+    def test_pi_to_energy_grouped_response_not_from_start(self, tmp_path):
+        """If the first channels are missing from a grouped response, the others cannot be found."""
+        rmf = write_response(tmp_path / "cut.rmf", 100, 0.005, e_min=0.3)
+        with pytest.raises(ValueError, match="does not start from the first channel"):
+            pi_to_energy(np.array([300, 301]), rmf, mission="xmm")
+
+    @pytest.mark.parametrize(
+        "mission,instrument,n_channels,width,match",
+        [
+            ("nicer", "XTI", 1000, 0.005, "0.01 keV wide.*0.005 keV"),
+            ("nicer", "XTI", 1000, 0.015, "0.01 keV wide.*0.015 keV"),
+            ("xte", "PCA", 129, 0.5, "129 channels.*256"),
+        ],
+    )
+    def test_pi_to_energy_wrong_response(
+        self, mission, instrument, n_channels, width, match, tmp_path
+    ):
+        """A response whose channels cannot be those of the events is refused."""
+        rmf = write_response(tmp_path / "wrong.rmf", n_channels, width)
+        with pytest.raises(ValueError, match=match):
+            pi_to_energy(np.array([1, 2]), rmf, mission=mission, instrument=instrument)
 
 
 class TestFITSTimeseriesReader(object):

@@ -43,6 +43,7 @@ from .mission_support import (
     get_rough_conversion_function,
     mission_specific_event_interpretation,
 )
+from .mission_support.instruments import get_own_record
 
 # Python 3
 import pickle
@@ -290,24 +291,65 @@ def read_rmf(rmf_file):
     return pis, e_mins, e_maxs
 
 
-def pi_to_energy(pis, rmf_file):
+def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
     """Read the energy channels corresponding to the given PI channels.
+
+    Channels that are not in the response get zero energy.
 
     Parameters
     ----------
     pis : array-like
         The channels to lookup in the rmf
+    rmf_file : str
+        The rmf file used to read the calibration.
 
     Other Parameters
     ----------------
-    rmf_file : str
-        The rmf file used to read the calibration.
+    mission : str
+        Mission name. For some missions, like XMM-Newton, the channels of the response are wider
+        than those of the events. If the mission is known, this is taken into account, and a
+        response that cannot be used with the events raises a ``ValueError``.
+    instrument : str
+        Instrument onboard the mission
+
+    Returns
+    -------
+    energies : array-like
+        The energy at the center of each channel, in keV
     """
     calp, cal_emin, cal_emax = read_rmf(rmf_file)
     pis = np.asarray(pis)
     es = np.zeros(len(pis), dtype=float)
     if len(calp) == 0:
         return es
+
+    record = {} if mission is None else get_own_record(mission, instrument)
+    n_channels = record.get("n_channels")
+    if n_channels is not None and len(calp) != n_channels:
+        raise ValueError(
+            f"{rmf_file} has {len(calp)} channels, but the events of {mission} {instrument} "
+            f"have {n_channels}. It is probably the response of another observing mode."
+        )
+    width = record.get("kev_per_channel")
+    if width is not None:
+        rmf_width = np.median(cal_emax - cal_emin)
+        ratio = rmf_width / width
+        # The width in our records can be approximate
+        if ratio < 0.9 or abs(ratio - np.round(ratio)) > 0.1:
+            raise ValueError(
+                f"The channels of {mission} events are {width:g} keV wide. Those in {rmf_file} "
+                f"are {rmf_width:g} keV wide, which is not a multiple."
+            )
+        n_joined = int(np.round(ratio))
+        if n_joined > 1:
+            # Match by channel number and not by energy: the energies in the response are more
+            # precise than ours, and can differ from them by a few channels.
+            if abs(cal_emin.min() - record.get("energy_offset_kev", 0.0)) > rmf_width:
+                raise ValueError(
+                    f"The channels of {rmf_file} are {n_joined} times wider than those of "
+                    f"{mission} events, but the file does not start from the first channel."
+                )
+            pis = (pis - record.get("first_channel", 0)) // n_joined + calp.min()
 
     # Sort the RMF channels once. The sort is stable, so repeated channels keep their RMF order.
     order = np.argsort(calp, kind="stable")

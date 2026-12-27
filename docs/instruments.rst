@@ -88,6 +88,8 @@ Name                     Meaning                                             Def
 ``kev_per_channel``      Width of a channel in keV                           no energies
 ``energy_offset_kev``    Energy in keV of the first channel                  0
 ``first_channel``        Number of the first channel                         0
+``n_channels``           Number of channels of the instrument. A response    not checked
+                         matrix with another number is refused
 ``energy_function``      Python function for more complicated conversions    none
 ``event_function``       Python function that prepares the data              none
 =======================  ==================================================  ======================
@@ -142,7 +144,10 @@ loaded without energies. ``kwargs`` is there because Stingray can also pass the 
 :func:`stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an example.
 
 These conversions are approximate. For a precise calibration use the response matrix of your
-observation, with the ``rmf_file`` option of :meth:`stingray.events.EventList.read`.
+observation, with the ``rmf_file`` option of :meth:`stingray.events.EventList.read`. If its channels
+are wider than those of the events, as in XMM-Newton, ``kev_per_channel`` tells Stingray which events
+fall in each of them. If the widths cannot be reconciled, you get an error.
+
 If you describe a mission that could be useful to others, please consider contributing it: the
 records shipped with Stingray are in ``stingray/datasets/instruments.toml``, and have the same
 format.

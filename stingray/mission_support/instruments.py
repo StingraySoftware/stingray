@@ -32,10 +32,11 @@ XSELECT_KEYS = {
     "instrument_keyword": "instkey",
     "mode_keyword": "dmodekey",
 }
+NUMBER_KEYS = ("n_channels",)
 LINEAR_KEYS = ("kev_per_channel", "energy_offset_kev", "first_channel")
 FUNCTION_KEYS = ("energy_function", "event_function")
 LIST_KEYS = ("aliases", "gti_extensions")
-ALL_KEYS = ("aliases", *XSELECT_KEYS, *LINEAR_KEYS, *FUNCTION_KEYS)
+ALL_KEYS = ("aliases", *XSELECT_KEYS, *NUMBER_KEYS, *LINEAR_KEYS, *FUNCTION_KEYS)
 
 # Filled the first time that a record is needed
 _records = None
@@ -130,7 +131,7 @@ def _check_value(key, value, where):
         else:
             message += f" The valid keys are: {', '.join(ALL_KEYS)}"
         raise ValueError(message)
-    if key in LINEAR_KEYS:
+    if key in (*NUMBER_KEYS, *LINEAR_KEYS):
         valid, kind = isinstance(value, (int, float)) and not isinstance(value, bool), "a number"
     elif key in LIST_KEYS:
         valid = isinstance(value, list) and value and all(isinstance(v, str) for v in value)

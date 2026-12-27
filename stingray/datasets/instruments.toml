@@ -35,6 +35,9 @@ detector_column = "PCUID"
 energy_function = "stingray.mission_support.rxte:rxte_calibration_func"
 event_function = "stingray.mission_support.rxte:rxte_pca_event_file_interpretation"
 
+[xte.pca]
+n_channels = 256
+
 [astrosat]
 instrument_keyword = "INSTRUME"
 channel_column = "Energy"
