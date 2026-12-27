@@ -2715,11 +2715,10 @@ def _int_sum_non_zero(array):
 
 
 def is_fits_file(filename):
-    """Check if a local file is a FITS file from its first bytes, and not from its name.
+    """Check if a local file is a FITS file from its content, and not from its name.
 
-    Files compressed with gzip, bzip2 and xz are also recognized. This is similar to what the
-    ``file`` command does. All FITS files start with ``SIMPLE  =`` (FITS Standard 4.0,
-    Section 4.4.1.1).
+    We ask Astropy to open the file, so all the compressions that Astropy supports are also
+    recognized (``.xz`` files only since Astropy 7.1). Only the first header is read.
 
     Parameters
     ----------
@@ -2741,22 +2740,13 @@ def is_fits_file(filename):
     >>> is_fits_file(stingray.__file__)
     False
     """
-    fits_start = b"SIMPLE  ="
-    with open(filename, "rb") as fobj:
-        start = fobj.read(len(fits_start))
-
-    # The compression libraries might be missing in some installations of Python
-    if start.startswith(b"\x1f\x8b"):
-        from gzip import open as open_compressed
-    elif start.startswith(b"BZh"):
-        from bz2 import open as open_compressed
-    elif start.startswith(b"\xfd7zXZ\x00"):
-        from lzma import open as open_compressed
-    else:
-        return start == fits_start
-
-    with open_compressed(filename, "rb") as fobj:
-        return fobj.read(len(fits_start)) == fits_start
+    try:
+        with fits.open(filename):
+            return True
+    except (FileNotFoundError, PermissionError):
+        raise
+    except OSError:
+        return False
 
 
 def fits_open_remote(filename, **kwargs):

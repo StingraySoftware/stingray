@@ -603,7 +603,7 @@ class EventList(StingrayTimeseries):
             Available options are 'pickle', 'hea', and any :class:`~astropy.table.Table`-supported
             format such as 'hdf5', 'ascii.ecsv', etc.
             If not specified, it is 'hea' for all FITS files, also compressed (``.xz`` files
-            need Astropy 7.1 or newer). They are recognized from their content, whatever their
+            only with Astropy 7.1 or newer). They are recognized from their content, whatever their
             name, or from the extension (``.fits``, ``.evt``, etc.) if they are remote. FITS files
             that do not contain the name of the mission, such as those written by Stingray, are
             read as with ``fmt="fits"``, with a warning. For the other files, the format is
@@ -628,7 +628,7 @@ class EventList(StingrayTimeseries):
         fmt_is_guessed = fmt is None
         if fmt_is_guessed:
             if "://" in filename:
-                # Do not download the file only to look at its first bytes
+                # Do not download the file only to look at its content
                 extension = get_file_extension(filename.lower())
                 is_fits = "fit" in extension or "evt" in extension
             else:
