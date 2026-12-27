@@ -815,6 +815,8 @@ def load_events_and_gtis(
     timedel = np.longdouble(0.0)
     if "TIMEDEL" in header:
         timedel = np.longdouble(header["TIMEDEL"])
+    # TIMEZERO is a clock correction, and has to be added to all times, including the GTIs. See
+    # "Where the numbers come from" in docs/instruments.rst.
     timezero = np.longdouble(0.0)
     if "TIMEZERO" in header:
         timezero = np.longdouble(header["TIMEZERO"])
@@ -829,9 +831,9 @@ def load_events_and_gtis(
         t_start = ev_list[0]
         t_stop = ev_list[-1]
     if "TSTART" in header:
-        t_start = np.longdouble(header["TSTART"])
+        t_start = np.longdouble(header["TSTART"]) + timezero
     if "TSTOP" in header:
-        t_stop = np.longdouble(header["TSTOP"])
+        t_stop = np.longdouble(header["TSTOP"]) + timezero
 
     mjdref = np.longdouble(high_precision_keyword_read(header, "MJDREF"))
 
@@ -846,6 +848,7 @@ def load_events_and_gtis(
                 accepted_gtistrings=accepted_gtistrings,
                 det_numbers=det_number,
             )
+            gti_list = gti_list + timezero
         except Exception as e:  # pragma: no cover
             warnings.warn(
                 (
@@ -856,7 +859,7 @@ def load_events_and_gtis(
             )
             gti_list = np.array([[t_start, t_stop]], dtype=np.longdouble)
     else:
-        gti_list = load_gtis(gti_file, gtistring)
+        gti_list = load_gtis(gti_file, gtistring) + timezero
 
     pi_col = info.channel_column
     if additional_columns is None:
@@ -1097,11 +1100,8 @@ class FITSTimeseriesReader(object):
                     setattr(new_ts, col.replace(".", "_").lower(), data[col])
 
         for attr in self.meta_attrs():
-            local_value = getattr(self, attr)
-            if attr in ["t_start", "t_stop", "gti"] and local_value is not None:
-                setattr(new_ts, attr, local_value + self.timezero)
-            else:
-                setattr(new_ts, attr, local_value)
+            # Copy, or changing the GTIs of a slice would change those of the reader
+            setattr(new_ts, attr, copy.copy(getattr(self, attr)))
 
         return new_ts
 
@@ -1202,9 +1202,11 @@ class FITSTimeseriesReader(object):
 
         t_start = t_stop = None
         if "TSTART" in header:
-            t_start = np.longdouble(header["TSTART"])
+            t_start = np.longdouble(header["TSTART"]) + timezero
         if "TSTOP" in header:
-            t_stop = np.longdouble(header["TSTOP"])
+            t_stop = np.longdouble(header["TSTOP"]) + timezero
+        # This clock correction is added to all times when they are read: events, start and stop
+        # times, and GTIs. See "Where the numbers come from" in docs/instruments.rst.
         self._add_meta_attr("timezero", timezero)
 
         self._add_meta_attr("t_start", t_start)
@@ -1251,7 +1253,7 @@ class FITSTimeseriesReader(object):
         gti_list = None
 
         if gti_file is not None:
-            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring))
+            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring) + self.timezero)
             return
 
         # Select first GTI with accepted name
@@ -1261,6 +1263,7 @@ class FITSTimeseriesReader(object):
                 accepted_gtistrings=accepted_gtistrings,
                 det_numbers=det_numbers,
             )
+            gti_list = gti_list + self.timezero
         except Exception as e:  # pragma: no cover
             warnings.warn(
                 (
@@ -1319,6 +1322,7 @@ class FITSTimeseriesReader(object):
             filtered_times = hdulist[self.hduname].data[self.time_column][
                 raw_lower_edge : raw_upper_edge + 1
             ]
+            filtered_times = filtered_times + self.timezero
             # lower_edge = np.searchsorted(filtered_times, [start, stop])
             lower_edge, upper_edge = np.searchsorted(filtered_times, [start, stop])
             # Searchsorted will find the first number above stop. We want the last number below stop!
@@ -1411,11 +1415,11 @@ class FITSTimeseriesReader(object):
             size = hdul[1].header["NAXIS2"]
             nedges = min(nedges, size // 10 + 2)
 
-            time_edges = np.zeros(nedges)
+            time_edges = np.zeros(nedges, dtype=np.longdouble)
             idx_edges = np.zeros(nedges, dtype=int)
             for i, edge_idx in enumerate(np.linspace(0, size - 1, nedges).astype(int)):
                 idx_edges[i] = edge_idx
-                time_edges[i] = hdul[1].data["TIME"][edge_idx]
+                time_edges[i] = hdul[1].data["TIME"][edge_idx] + self.timezero
 
             mingti, maxgti = np.min(self.gti), np.max(self.gti)
             if time_edges[0] > mingti:
@@ -1464,6 +1468,7 @@ class FITSTimeseriesReader(object):
         ----------
         time_intervals : 2-d float array
             List of time intervals of the form ``[[time0_0, time0_1], [time1_0, time1_1], ...]``
+            Like all the times given by the reader, they include the ``TIMEZERO`` correction.
 
         Other Parameters
         ----------------

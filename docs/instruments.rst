@@ -212,3 +212,25 @@ Two warnings from the same pages:
   you need precise energies, create the response matrix of your observation;
 * PCU 1 also lost its propane, on 25 December 2006, but the table has no separate column for it.
   Stingray treats it as PCUs 2 to 4. We have not checked how large the error is.
+
+The ``TIMEZERO`` clock correction
+---------------------------------
+
+The header of an event file can contain the keyword ``TIMEZERO``, a number of seconds that has to be
+added to the times in the file. In RXTE it `corrects the clock of the satellite
+<https://heasarc.gsfc.nasa.gov/docs/xte/abc/time.html>`__, by about 3.4 s. Many other missions do not
+use it, or set it to zero.
+
+If the clock was wrong when it recorded the events, it was also wrong when it recorded the good time
+intervals (GTIs), and the start and the end of the observation. So, Stingray adds ``TIMEZERO`` to all
+of them. The `FITS standard <https://fits.gsfc.nasa.gov/fits_standard.html>`__ (version 4.0, section
+9.4.1) has the same rule for the more recent keyword ``TIMEOFFS``: it applies to the start and stop
+times (``TSTART``, ``TSTOP``) and to the times in the tables. In December 2026 we looked at 502 RXTE
+files: ``TIMEZERO`` was not zero in 177 of them, and it was always the same for the events and the
+GTIs.
+
+Before version 3.0, :func:`stingray.io.load_events_and_gtis` only corrected the events. The same
+happened when :class:`stingray.io.FITSTimeseriesReader` divided a file in pieces. Now, all the times
+given by the reader are corrected, including ``reader.gti``, and the time intervals that you ask for
+have to be corrected times as well. If you use a separate file for the GTIs, Stingray adds to them
+the ``TIMEZERO`` of the event file.

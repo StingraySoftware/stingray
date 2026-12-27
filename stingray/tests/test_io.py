@@ -340,6 +340,63 @@ class TestCalibrate(object):
             pi_to_energy(np.array([1, 2]), rmf, mission=mission, instrument=instrument)
 
 
+class TestTimezero:
+    """``TIMEZERO`` is a clock correction: it has to be added to all the times in the file."""
+
+    @classmethod
+    def setup_class(cls):
+        cls.times = np.arange(1000.5, 2000)
+
+    def _write_events(self, tmp_path):
+        """An event list with one event per second, and a clock correction of 100 s."""
+        events = fits.BinTableHDU.from_columns(
+            [fits.Column("TIME", "D", array=self.times), fits.Column("PI", "J", array=self.times)],
+            name="EVENTS",
+        )
+        keys = {"TELESCOP": "nustar", "INSTRUME": "FPMA", "MJDREFI": 55197, "MJDREFF": 0.0}
+        events.header.update({**keys, "TSTART": 1000.0, "TSTOP": 2000.0, "TIMEZERO": 100.0})
+        start, stop = np.array([1000.0, 1600.0]), np.array([1400.0, 2000.0])
+        gtis = fits.BinTableHDU.from_columns(
+            [fits.Column("START", "D", array=start), fits.Column("STOP", "D", array=stop)],
+            name="GTI",
+        )
+        fname = str(tmp_path / "timezero.evt")
+        fits.HDUList([fits.PrimaryHDU(), events, gtis]).writeto(fname)
+        return fname
+
+    @pytest.mark.parametrize("external_gtis", [True, False])
+    def test_same_correction_everywhere(self, tmp_path, external_gtis):
+        """Both loaders correct the events, the good time intervals, and the start and stop."""
+        fname = self._write_events(tmp_path)
+        gti_file = fname if external_gtis else None
+        ev = EventList.read(fname, fmt="hea", gti_file=gti_file)
+        data = load_events_and_gtis(fname, gti_file=gti_file, gtistring="GTI")
+        for time, gti, t_start, t_stop in (
+            (ev.time, ev.gti, ev.t_start, ev.t_stop),
+            (data.ev_list, data.gti_list, data.t_start, data.t_stop),
+        ):
+            assert np.array_equal(time, self.times + 100)
+            assert np.array_equal(gti, [[1100, 1500], [1700, 2100]])
+            assert (t_start, t_stop) == (1100, 2100)
+
+    def test_time_intervals_are_corrected(self, tmp_path):
+        """The reader and the pieces of the file that it returns use the same corrected times."""
+        reader = FITSTimeseriesReader(self._write_events(tmp_path), output_class=EventList)
+        assert np.array_equal(reader.gti, [[1100, 1500], [1700, 2100]])
+        (piece,) = reader.filter_at_time_intervals([1200, 1300])
+        assert np.array_equal(piece.gti, [[1200, 1300]])
+        assert np.array_equal(piece.time, np.arange(1200.5, 1300))
+
+        pieces = list(reader.split_by_number_of_samples(500))
+        assert len(pieces) == 2
+        for piece, (start, stop) in zip(pieces, reader.gti):
+            assert np.array_equal(piece.gti, [[start, stop]])
+            assert np.array_equal(piece.time, np.arange(start + 0.5, stop))
+
+        reader[:].gti[0, 0] = 0
+        assert reader.gti[0, 0] == 1100
+
+
 class TestFITSTimeseriesReader(object):
     @classmethod
     def setup_class(cls):
