@@ -228,6 +228,7 @@ class TestInstrumentRecords(object):
             ("[bad]\nkev_per_channel = 'a'", "kev_per_channel.*number"),
             ("[bad]\ntime_column = 3", "time_column.*text"),
             ("[bad]\nkev_per_channel = 1\nenergy_function = 'a:b'", "both"),
+            ("[bad]\nfirst_channel = 1\nenergy_extension = 'EBOUNDS'", "both"),
             ("[bad]\nenergy_function = 'nofunction'", "module:function"),
             ("[bad.cam]\naliases = ['a']", "aliases"),
             ("bad = 1", "bad"),

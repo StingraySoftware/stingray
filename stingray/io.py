@@ -261,7 +261,7 @@ def from_portable_table(ts):
     return ts
 
 
-def read_rmf(rmf_file):
+def read_rmf(rmf_file, extension="EBOUNDS"):
     """Load RMF info.
 
     .. note:: Preliminary: only EBOUNDS are read.
@@ -270,6 +270,11 @@ def read_rmf(rmf_file):
     ----------
     rmf_file : str
         The rmf file used to read the calibration.
+
+    Other Parameters
+    ----------------
+    extension : str, default "EBOUNDS"
+        The extension with the energies of the channels.
 
     Returns
     -------
@@ -283,7 +288,7 @@ def read_rmf(rmf_file):
 
     with pf.open(rmf_file, checksum=True, memmap=False) as lchdulist:
         lchdulist.verify("warn")
-        lctable = lchdulist["EBOUNDS"].data
+        lctable = lchdulist[extension].data
         pis = np.array(lctable.field("CHANNEL"))
         e_mins = np.array(lctable.field("E_MIN"))
         e_maxs = np.array(lctable.field("E_MAX"))
@@ -354,6 +359,12 @@ def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
                 )
             pis = (pis - record.get("first_channel", 0)) // n_joined + calp.min()
 
+    return _find_channel_energies(pis, calp, cal_emin, cal_emax)
+
+
+def _find_channel_energies(pis, calp, cal_emin, cal_emax):
+    """Find the central energy of each event in a table of channels. It is 0 if not found."""
+    es = np.zeros(len(pis), dtype=float)
     # Sort the RMF channels once. The sort is stable, so repeated channels keep their RMF order.
     order = np.argsort(calp, kind="stable")
     channels = calp[order]
@@ -678,8 +689,20 @@ def lcurve_from_fits(
     return res
 
 
-def _rough_energies(channels, detector_id, mission, instrument, epoch):
+def _rough_energies(channels, detector_id, mission, instrument, epoch, fname):
     """Calculate approximate energies, or return ``None`` if it is not possible."""
+    extension = get_own_record(mission, instrument).get("energy_extension")
+    if extension is not None:
+        with fits_open_including_remote(fname) as hdulist:
+            if extension in hdulist:
+                table = hdulist[extension].data
+                bounds = [np.array(table[col]) for col in ("CHANNEL", "E_MIN", "E_MAX")]
+                return _find_channel_energies(np.asarray(channels), *bounds)
+        warnings.warn(
+            "The energies of the events were not calculated. "
+            f"The file has no {extension} extension with the energies of the channels."
+        )
+        return None
     try:
         func = get_rough_conversion_function(mission, instrument=instrument, epoch=epoch)
     except ValueError:
@@ -900,7 +923,7 @@ def load_events_and_gtis(
         returns.energy_list = additional_data["energy"]
     else:
         returns.energy_list = _rough_energies(
-            cal_pi, detector_id, mission, instr, t_start / 86400 + mjdref
+            cal_pi, detector_id, mission, instr, t_start / 86400 + mjdref, fits_file
         )
         if returns.energy_list is not None:
             logger.info(
@@ -1087,6 +1110,7 @@ class FITSTimeseriesReader(object):
                 self.mission,
                 self.instr,
                 None if self.t_start is None else self.t_start / 86400 + self.mjdref,
+                self.fname,
             )
 
         det_numbers = None
@@ -1415,14 +1439,15 @@ class FITSTimeseriesReader(object):
         fname = self.fname
 
         with fits_open_including_remote(fname) as hdul:
-            size = hdul[1].header["NAXIS2"]
+            events = hdul[self.hduname]
+            size = events.header["NAXIS2"]
             nedges = min(nedges, size // 10 + 2)
 
             time_edges = np.zeros(nedges, dtype=np.longdouble)
             idx_edges = np.zeros(nedges, dtype=int)
             for i, edge_idx in enumerate(np.linspace(0, size - 1, nedges).astype(int)):
                 idx_edges[i] = edge_idx
-                time_edges[i] = hdul[1].data["TIME"][edge_idx] + self.timezero
+                time_edges[i] = events.data[self.time_column][edge_idx] + self.timezero
 
             mingti, maxgti = np.min(self.gti), np.max(self.gti)
             if time_edges[0] > mingti:

@@ -91,6 +91,8 @@ Name                     Meaning                                             Def
 ``n_channels``           Number of channels of the instrument. A response    not checked
                          matrix with another number is refused
 ``energy_function``      Python function for more complicated conversions    none
+``energy_extension``     Part of the event file with the energies of the     none
+                         channels (``CHANNEL``, ``E_MIN``, ``E_MAX``)
 ``event_function``       Python function that prepares the data              none
 =======================  ==================================================  ======================
 
@@ -251,3 +253,24 @@ to be done in channels. Before version 3.0, Stingray used the formula of ACIS fo
 the energies were meaningless: in two public observations (1505 and 172), the median was about 2.3
 keV. Now, Stingray reads the channels of HRC events, gives a warning, and does not calculate the
 energies.
+
+Fermi/GBM energies
+------------------
+
+The Gamma-ray Burst Monitor (GBM) has fourteen detectors, and each event is assigned to one of 128
+energy channels (`Meegan et al. 2009 <https://arxiv.org/abs/0908.0450>`__). The channels have different
+widths, and the energies depend on the detector, so there is no formula. Instead, every file with
+time-tagged events contains a table called ``EBOUNDS`` with the limits of its channels. Stingray reads
+the channel from the column ``PHA``, and uses the centre of the channel as the energy. In December 2026
+we checked this on the files of two detectors for GRB 170817A.
+
+Two things to know when using these energies:
+
+* the highest few channels are "overflow channels": they collect all photons above about 1 MeV in the
+  twelve NaI detectors, and above about 45 MeV in the two BGO detectors (section 5 of the paper).
+  Their energies are only lower limits. In the two files that we checked, the last channel alone
+  contained about 8% of the events. You can leave them out with
+  :meth:`stingray.events.EventList.filter_energy_range`;
+* these are the energies measured by the detector. Many gamma rays leave only a part of their energy in
+  it, so an event at 100 keV can come from a photon with much more energy. A proper spectral analysis
+  needs the response matrix of the burst.

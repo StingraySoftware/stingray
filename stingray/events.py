@@ -620,7 +620,7 @@ class EventList(StingrayTimeseries):
             The :class:`~stingray.events.EventList` object reconstructed from file
         """
         if fmt is None:
-            for fits_ext in ["fits", "evt"]:
+            for fits_ext in ["fit", "evt"]:
                 if fits_ext in get_file_extension(filename).lower():
                     fmt = "hea"
                     break

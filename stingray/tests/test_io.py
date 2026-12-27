@@ -370,6 +370,68 @@ class TestCalibrate(object):
             pi_to_energy(np.array([1, 2]), rmf, mission=mission, instrument=instrument)
 
 
+class TestEnergiesInEventFile:
+    """Fermi/GBM files contain the energies of their channels, different for each detector."""
+
+    def _write_gbm(self, tmp_path, with_energies=True):
+        """A file with the structure of the GBM time-tagged events (checked on real files)."""
+        self.pha = np.array([0, 5, 127, 64, 5])
+        edges = np.geomspace(4.0, 1000, 129)
+        self.energy = ((edges[1:] + edges[:-1]) / 2)[self.pha]
+        ebounds = [
+            fits.Column("CHANNEL", "I", array=np.arange(128)),
+            fits.Column("E_MIN", "E", array=edges[:-1], unit="keV"),
+            fits.Column("E_MAX", "E", array=edges[1:], unit="keV"),
+        ]
+        events = [
+            fits.Column("TIME", "D", array=1000.0 + np.arange(5), bzero=1000.0, unit="s"),
+            fits.Column("PHA", "I", array=self.pha),
+        ]
+        gti = [fits.Column("START", "D", array=[1000.0]), fits.Column("STOP", "D", array=[1005.0])]
+        hdus = [fits.BinTableHDU.from_columns(events, name="EVENTS")]
+        if with_energies:
+            hdus.insert(0, fits.BinTableHDU.from_columns(ebounds, name="EBOUNDS"))
+        hdus = [fits.PrimaryHDU(), *hdus, fits.BinTableHDU.from_columns(gti, name="GTI")]
+        for hdu in hdus:
+            hdu.header.update({"TELESCOP": "GLAST", "INSTRUME": "GBM", "DETNAM": "NAI_01"})
+            hdu.header.update({"MJDREFI": 51910, "MJDREFF": 7.428703703703703e-4})
+            hdu.header.update({"TSTART": 1000.0, "TSTOP": 1005.0})
+        fname = str(tmp_path / "glg_tte_n1_bn170817529_v00.fit")
+        fits.HDUList(hdus).writeto(fname)
+        return fname
+
+    @pytest.mark.filterwarnings("error:.*(unknown|not found|not calculated)")
+    def test_gbm(self, tmp_path):
+        """The channels and the energies are read by both loaders, without giving a format."""
+        fname = self._write_gbm(tmp_path)
+        ev = EventList.read(fname)
+        data = load_events_and_gtis(fname)
+        assert np.array_equal(ev.time, 1000.0 + np.arange(5))
+        assert np.array_equal(ev.gti, [[1000, 1005]])
+        assert np.array_equal(ev.pi, self.pha) and np.array_equal(data.cal_pi_list, self.pha)
+        assert np.allclose(ev.energy, self.energy) and np.allclose(data.energy_list, self.energy)
+        # The file works as its own response, and the energies can be calculated again
+        ev.convert_pi_to_energy(fname)
+        assert np.allclose(ev.energy, self.energy)
+
+    def test_split_if_events_are_not_first(self, tmp_path):
+        """A file can be divided even if the events are not in its first table."""
+        reader = FITSTimeseriesReader(self._write_gbm(tmp_path), output_class=EventList)
+        (piece,) = reader.filter_at_time_intervals([1000.5, 1003.5])
+        assert np.array_equal(piece.time, [1001, 1002, 1003])
+        assert np.allclose(piece.energy, self.energy[1:4])
+
+    def test_missing_energies(self, tmp_path):
+        """If the table with the energies was lost, the events are loaded with a warning."""
+        fname = self._write_gbm(tmp_path, with_energies=False)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*EBOUNDS"):
+            ev = EventList.read(fname)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*EBOUNDS"):
+            data = load_events_and_gtis(fname)
+        assert ev.energy is None and data.energy_list is None
+        assert np.array_equal(ev.pi, self.pha)
+
+
 class TestTimezero:
     """``TIMEZERO`` is a clock correction: it has to be added to all the times in the file."""
 

@@ -35,8 +35,17 @@ XSELECT_KEYS = {
 NUMBER_KEYS = ("n_channels",)
 LINEAR_KEYS = ("kev_per_channel", "energy_offset_kev", "first_channel")
 FUNCTION_KEYS = ("energy_function", "event_function")
+# Alternative ways to calculate the energy: only one can be used
+ENERGY_KEYS = ("kev_per_channel", "energy_function", "energy_extension")
 LIST_KEYS = ("aliases", "gti_extensions")
-ALL_KEYS = ("aliases", *XSELECT_KEYS, *NUMBER_KEYS, *LINEAR_KEYS, *FUNCTION_KEYS)
+ALL_KEYS = (
+    "aliases",
+    *XSELECT_KEYS,
+    *NUMBER_KEYS,
+    *LINEAR_KEYS,
+    *FUNCTION_KEYS,
+    "energy_extension",
+)
 
 # Filled the first time that a record is needed
 _records = None
@@ -66,6 +75,8 @@ class InstrumentInfo:
         ``kev_per_channel`` is ``None`` if there is no such relation.
     energy_function : str
         For more complicated conversions, a function written as ``"module:function"``.
+    energy_extension : str
+        If the energies of the channels are in the event file, the extension containing them.
     """
 
     mission: str
@@ -81,6 +92,7 @@ class InstrumentInfo:
     energy_offset_kev: float = 0.0
     first_channel: float = 0
     energy_function: str | None = None
+    energy_extension: str | None = None
 
     def get_energy_converter(self, epoch=None) -> Callable:
         """Get the function that converts channels to energies in keV.
@@ -98,6 +110,11 @@ class InstrumentInfo:
         """
         if self.energy_function is not None:
             return import_function(self.energy_function)(self.instrument, epoch)
+        if self.energy_extension is not None:
+            raise ValueError(
+                f"The energies of {self.mission} channels are in the {self.energy_extension} "
+                "extension of each event file"
+            )
         if self.kev_per_channel is None:
             raise ValueError(f"No energy conversion is known for mission {self.mission}")
 
@@ -161,8 +178,10 @@ def _check_table(table, names, fname):
         if key == "aliases" and len(names) > 1:
             raise ValueError(f"'aliases' in {where} is only allowed in the table of a mission")
         checked[key] = value
-    if "energy_function" in table and any(key in table for key in LINEAR_KEYS):
-        raise ValueError(f"{where} has both 'energy_function' and a linear conversion: choose one")
+    linear = [key for key in LINEAR_KEYS if key in table][:1]
+    used = linear + [key for key in ("energy_function", "energy_extension") if key in table]
+    if len(used) > 1:
+        raise ValueError(f"{where} has both {used[0]!r} and {used[1]!r}: choose one")
     return checked
 
 
@@ -178,8 +197,8 @@ def _merge(old, new):
     >>> _merge(old, {"kev_per_channel": 3})
     {'time_column': 'T', 'kev_per_channel': 3}
     """
-    if "energy_function" in new or "kev_per_channel" in new:
-        for key in (*LINEAR_KEYS, "energy_function"):
+    if any(key in new for key in ENERGY_KEYS):
+        for key in (*LINEAR_KEYS, *ENERGY_KEYS):
             old.pop(key, None)
     for key, value in new.items():
         if isinstance(value, dict):

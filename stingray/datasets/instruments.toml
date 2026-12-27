@@ -51,3 +51,14 @@ n_channels = 256
 instrument_keyword = "INSTRUME"
 channel_column = "Energy"
 detector_column = "LAXPC_No."
+
+# Fermi. The Large Area Telescope (LAT) measures the energy of each event, and needs nothing else.
+[glast]
+aliases = ["fermi"]
+
+# 128 channels with different energies in each detector, listed in every event file:
+# https://arxiv.org/abs/0908.0450. See "Where the numbers come from" in docs/instruments.rst.
+[glast.gbm]
+channel_column = "PHA"
+n_channels = 128
+energy_extension = "EBOUNDS"

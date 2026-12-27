@@ -23,6 +23,8 @@ import warnings
 
 from ..utils import make_dictionary_lowercase
 from .instruments import (
+    ENERGY_KEYS,
+    LINEAR_KEYS,
     InstrumentInfo,
     add_records_to_xselect,
     get_own_record,
@@ -82,7 +84,7 @@ def rough_calibration(pis, mission):
 
 def _energy_settings(mission, instrument=None, mode=None):
     """Get the part of our record that describes the energy conversion."""
-    keys = ("kev_per_channel", "energy_offset_kev", "first_channel", "energy_function")
+    keys = (*LINEAR_KEYS, *ENERGY_KEYS)
     record = get_own_record(mission, instrument, mode)
     return {key: record[key] for key in keys if key in record}
 
