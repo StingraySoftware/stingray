@@ -396,15 +396,15 @@ class TestCalibrate(object):
 class TestEnergiesInEventFile:
     """Fermi/GBM files contain the energies of their channels, different for each detector."""
 
-    def _write_gbm(self, tmp_path, with_energies=True):
+    def _write_gbm(self, tmp_path, with_energies=True, n_channels=128):
         """A file with the structure of the GBM time-tagged events (checked on real files)."""
         self.pha = np.array([0, 5, 127, 64, 5])
         edges = np.geomspace(4.0, 1000, 129)
         self.energy = ((edges[1:] + edges[:-1]) / 2)[self.pha]
         ebounds = [
-            fits.Column("CHANNEL", "I", array=np.arange(128)),
-            fits.Column("E_MIN", "E", array=edges[:-1], unit="keV"),
-            fits.Column("E_MAX", "E", array=edges[1:], unit="keV"),
+            fits.Column("CHANNEL", "I", array=np.arange(n_channels)),
+            fits.Column("E_MIN", "E", array=edges[:-1][:n_channels], unit="keV"),
+            fits.Column("E_MAX", "E", array=edges[1:][:n_channels], unit="keV"),
         ]
         events = [
             fits.Column("TIME", "D", array=1000.0 + np.arange(5), bzero=1000.0, unit="s"),
@@ -439,9 +439,8 @@ class TestEnergiesInEventFile:
 
     def test_empty_table_of_energies(self, tmp_path):
         """If the table with the energies has no rows, events are loaded without energies."""
-        fname = self._write_gbm(tmp_path)
-        with fits.open(fname, mode="update") as hdulist:
-            hdulist["EBOUNDS"].data = hdulist["EBOUNDS"].data[:0]
+        fname = self._write_gbm(tmp_path, n_channels=0)
+        assert len(fits.getdata(fname, "EBOUNDS")) == 0
         with pytest.warns(UserWarning, match="energies of the events were not calculated"):
             ev = EventList.read(fname)
         assert ev.energy is None and np.array_equal(ev.pi, self.pha)
