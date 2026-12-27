@@ -363,6 +363,17 @@ class TestAll(object):
         assert np.all(np.isfinite(stat_offset))
         assert np.allclose(stat_offset, stat)
 
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_search_expocorr_segments(self, search):
+        """In exposure-corrected searches split into segments, each segment uses only the
+        GTIs inside it, so a constant source gives no signal in any segment."""
+        gti = np.array([[0, 1000.0], [1300, 2000.0], [2500, 4400.0]])
+        # One event per second: the same number of events in every phase bin and period
+        times = np.concatenate([np.arange(start, stop) + 0.5 for start, stop in gti])
+        with pytest.warns(StingrayWarning):
+            _, stat = search(times, [0.0025], nbin=8, expocorr=True, gti=gti, segment_size=1200)
+        assert stat[0] < 0.1
+
     def test_z_n_search_expocorr_fails(self):
         """Test pulse phase calculation, frequency only."""
         frequencies = np.arange(9.8, 9.99, 0.1 / self.tseg)
