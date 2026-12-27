@@ -1066,6 +1066,12 @@ class FITSTimeseriesReader(object):
         if self.detector_key is not None and self.detector_key in data.dtype.names:
             detector_id = data[self.detector_key]
 
+        has_pi = self.pi_column is not None and self.pi_column.lower() in [
+            col.lower() for col in data.dtype.names
+        ]
+        if has_pi:
+            new_ts.pi = data[self.pi_column]
+
         if self.energy_column in data.dtype.names:
             conversion = 1
             if (
@@ -1074,10 +1080,7 @@ class FITSTimeseriesReader(object):
             ):
                 conversion = (1 * u.Unit(unit)).to(u.keV).value
             new_ts.energy = data[self.energy_column] * conversion
-        elif self.pi_column is not None and self.pi_column.lower() in [
-            col.lower() for col in data.dtype.names
-        ]:
-            new_ts.pi = data[self.pi_column]
+        elif has_pi:
             new_ts.energy = _rough_energies(
                 new_ts.pi,
                 detector_id,

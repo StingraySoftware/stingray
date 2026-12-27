@@ -1,0 +1,1 @@
+``EventList.read()`` keeps the ``pi`` column of Chandra/ACIS files that already contain the energies, and Chandra/HRC events no longer get meaningless energies from the ACIS formula.

@@ -234,3 +234,20 @@ happened when :class:`stingray.io.FITSTimeseriesReader` divided a file in pieces
 given by the reader are corrected, including ``reader.gti``, and the time intervals that you ask for
 have to be corrected times as well. If you use a separate file for the GTIs, Stingray adds to them
 the ``TIMEZERO`` of the event file.
+
+Chandra energies: ACIS and HRC
+------------------------------
+
+Chandra has two cameras. In ACIS, `PI = energy / 14.6 eV + 1
+<https://cxc.cfa.harvard.edu/ciao/dictionary/pi.html>`__, and Stingray uses the inverse of this formula.
+Usually it is not needed, because ACIS files already contain the energy of each event, and Stingray
+reads it. Before version 3.0, in this case :meth:`stingray.events.EventList.read` ignored the ``PI``
+column, and calculating the energies again with a response matrix was impossible.
+
+The HRC also has a ``PI`` column, but it does *not* measure the energy of the photons. The energy
+resolution is as large as the energy itself at 1 keV, and the `guide for the observers
+<https://cxc.cfa.harvard.edu/proposer/POG/html/chap7.html>`__ (section 7.7) says that the analysis has
+to be done in channels. Before version 3.0, Stingray used the formula of ACIS for the HRC as well, and
+the energies were meaningless: in two public observations (1505 and 172), the median was about 2.3
+keV. Now, Stingray reads the channels of HRC events, gives a warning, and does not calculate the
+energies.

@@ -474,6 +474,9 @@ Mission-specific I/O
 .. automodule:: stingray.mission_support.rxte
    :members:
 
+.. automodule:: stingray.mission_support.chandra
+   :members:
+
 
 Other Utility Functions
 -----------------------

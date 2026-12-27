@@ -157,6 +157,36 @@ class TestIO(object):
         assert hasattr(data, "energy_list")
         assert data.energy_list.max() < 18
 
+    def test_chandra_acis_keeps_pi(self, tmp_path):
+        """If the file has both energies and channels we need both, e.g. to use a response."""
+        fname = os.path.join(datadir, "chandra_test.fits")
+        with fits.open(fname) as hdulist:
+            energy, pi = hdulist[1].data["energy"] / 1000, hdulist[1].data["pi"]
+        ev = EventList.read(fname, fmt="hea")
+        assert np.allclose(ev.energy, energy)
+        assert np.array_equal(ev.pi, pi)
+
+        rmf_file = str(tmp_path / "acis.rmf")
+        write_response(rmf_file, 1025, 0.0146, e_min=-0.0146)
+        calibrated = EventList.read(fname, fmt="hea", rmf_file=rmf_file)
+        good = pi < 1024
+        assert np.allclose(calibrated.energy[good], energy[good], atol=0.0146)
+
+    def test_chandra_hrc_has_no_energies(self, tmp_path):
+        """The channels of the HRC do not measure the energy, and the ACIS formula is wrong."""
+        fname = str(tmp_path / "hrc.fits")
+        with fits.open(os.path.join(datadir, "chandra_noener_test.fits")) as hdulist:
+            for hdu in hdulist:
+                hdu.header["INSTRUME"] = "HRC"
+            hdulist.writeto(fname)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*HRC"):
+            ev = EventList.read(fname, fmt="hea")
+        with pytest.warns(UserWarning, match="energies of the events were not calculated.*HRC"):
+            data = load_events_and_gtis(fname)
+        assert ev.energy is None and data.energy_list is None
+        assert ev.instr.lower() == data.instr == "hrc"
+        assert np.array_equal(ev.pi, data.cal_pi_list)
+
     def test_event_file_read_laxpc(self):
         """Test event file reading."""
         fname = os.path.join(datadir, "laxpc_file_read.fits")

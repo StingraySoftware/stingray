@@ -25,10 +25,15 @@ kev_per_channel = 0.04
 gti_extensions = ["STDGTI", "GTI0"]
 kev_per_channel = 0.001
 
+# This is for ACIS: PI = energy / 14.6 eV + 1, https://cxc.cfa.harvard.edu/ciao/dictionary/pi.html
 [axaf]
 aliases = ["chandra"]
 first_channel = 1
 kev_per_channel = 0.0146
+
+# The HRC cannot measure the energy: this function only gives an error that explains it.
+[axaf.hrc]
+energy_function = "stingray.mission_support.chandra:hrc_calibration_func"
 
 [xte]
 aliases = ["rxte"]
