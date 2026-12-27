@@ -29,6 +29,7 @@ first_channel = 1
 kev_per_channel = 0.0146
 
 [xte]
+aliases = ["rxte"]
 channel_column = "PHA"
 detector_column = "PCUID"
 energy_function = "stingray.mission_support.rxte:rxte_calibration_func"
