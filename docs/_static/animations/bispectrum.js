@@ -15,6 +15,11 @@
  * to the signal, and gives a small bicoherence, between 0.1 and 0.2 here, also to pairs of frequencies
  * that have no other link. Stingray corrects it with poisson_subtract=True.
  *
+ * The patterns of the QPO (web, cross, hypotenuse, diagonal) were described by Maccarone et al. (2011,
+ * MNRAS 413, 1819). The product of the QPO and the noise gives the web. The cross and the hypotenuse alone
+ * have only half of the waves of this product: they show what the patterns mean, not how a source
+ * produces them.
+ *
  * No external library is needed, only common.js. The functions that do the calculations are at the top,
  * and can be used without a browser: const { makeSource, makeAverage } = require("./bispectrum.js").
  */
@@ -39,8 +44,38 @@
   // Position in the cycle, from 0 to 1, of a periodic signal
   const cycle = (f, t, phase) => (f * t + phase / (2 * Math.PI)) % 1;
 
-  // The signals in the menu. In each segment, a, b and c are new random phases, between 0 and 2 pi. The
-  // reader starts from the pair of frequencies in "pair".
+  const QPO = 4; // Frequency of the quasi-periodic oscillation (QPO), Hz
+
+  // The waves [frequency, amplitude, phase] of a QPO and of broadband noise, for one segment. If the noise
+  // changes the strength of the QPO, the light curve contains the product of their waves:
+  //
+  //     cos(A) cos(B) = cos(A + B) / 2 + cos(A - B) / 2
+  //
+  // So, a noise wave at the frequency f gives two new waves, at QPO + f and QPO - f, whose phases are the
+  // sum and the difference of the phases of the QPO and of the noise wave. "above" and "below" select
+  // which of the two are present: both together are the real product.
+  function noiseAndQpo({ above = true, below = true, linked = true, harmonic = 0 }) {
+    const QPO_AMPLITUDE = 12;
+    const STRENGTH = 0.08; // With this value, the noise changes the QPO by about 40% (standard deviation)
+    return (phase, gaussian) => {
+      const qpoPhase = phase();
+      const waves = [[QPO, QPO_AMPLITUDE, qpoPhase], [2 * QPO, harmonic, 2 * qpoPhase]];
+      for (let f = DF; f <= N_FREQ * DF; f += DF) {
+        const amplitude = (2.1 * Math.hypot(gaussian(), gaussian())) / Math.sqrt(1 + (f / 3) ** 2);
+        const noisePhase = phase();
+        const product = (STRENGTH * QPO_AMPLITUDE * amplitude) / 2;
+        waves.push([f, amplitude, noisePhase]);
+        if (above) waves.push([QPO + f, product, linked ? qpoPhase + noisePhase : phase()]);
+        if (below && f < QPO) waves.push([QPO - f, product, linked ? qpoPhase - noisePhase : phase()]);
+      }
+      return waves;
+    };
+  }
+
+  // The signals in the menu. They have either a function "flux" of the time and of a, b and c, that are new
+  // random phases, between 0 and 2 pi, in each segment; or a function that returns the "waves" of a segment.
+  // The reader starts from the pair of frequencies in "pair", and from "segments" segments. "about" is
+  // the first sentence of the explanation.
   const SIGNALS = {
     linked: {
       label: "three waves, linked phases",
@@ -66,6 +101,48 @@
         return 6 + 28 * (x < 0.8 ? x / 0.8 : (1 - x) / 0.2);
       },
     },
+    qpo: {
+      label: "QPO and noise, independent",
+      pair: [1, QPO],
+      segments: 100,
+      about: "The noise and the QPO at 4 Hz are independent: the only link is between the QPO and its " +
+        "harmonic, the wave at 8 Hz. The power spectrum is almost the same as for the web.",
+      waves: noiseAndQpo({ linked: false, harmonic: 4 }),
+    },
+    web: {
+      label: "QPO and noise: web",
+      pair: [1, QPO],
+      segments: 100,
+      about: "The noise changes the strength of the QPO: this gives a cross and a hypotenuse, together " +
+        "called a web.",
+      waves: noiseAndQpo({ harmonic: 4 }),
+    },
+    cross: {
+      label: "QPO and noise: cross",
+      pair: [1, QPO],
+      segments: 100,
+      about: "Here, only the waves above the frequency of the QPO are linked to it: this gives a cross.",
+      waves: noiseAndQpo({ below: false }),
+    },
+    hypotenuse: {
+      label: "QPO and noise: hypotenuse",
+      pair: [1, QPO - 1],
+      segments: 100,
+      about: "Here, only the waves below the frequency of the QPO are linked to it: this gives a " +
+        "hypotenuse.",
+      waves: noiseAndQpo({ above: false }),
+    },
+    diagonal: {
+      label: "QPO with a changing frequency: diagonal",
+      pair: [3, 3],
+      segments: 100,
+      about: "The frequency of the QPO is different in each segment, between 1.5 and 5.5 Hz, and there " +
+        "is a second wave at twice its frequency.",
+      waves: (phase) => {
+        const [f, a] = [1.5 + (4 * phase()) / (2 * Math.PI), phase()];
+        return [[f, 12, a], [2 * f, 7, 2 * a]];
+      },
+    },
   };
 
   // A source of segments: each call returns the flux in the bins of a new segment.
@@ -74,10 +151,20 @@
     // Random number with a Gaussian distribution (Box-Muller method)
     const gaussian = () =>
       Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    const phase = () => 2 * Math.PI * random();
+    const { flux, waves } = SIGNALS[name];
+    if (waves) {
+      return function nextSegment() {
+        const list = waves(phase, gaussian);
+        return Array.from({ length: N }, (_, k) =>
+          list.reduce((sum, [f, amplitude, a]) => sum + amplitude * wave(f, (k + 0.5) * DT, a), 2 * MEAN) +
+            NOISE * gaussian());
+      };
+    }
     return function nextSegment() {
-      const [a, b, c] = [0, 1, 2].map(() => 2 * Math.PI * random());
+      const [a, b, c] = [phase(), phase(), phase()];
       return Array.from({ length: N }, (_, k) =>
-        SIGNALS[name].flux((k + 0.5) * DT, a, b, c) + NOISE * gaussian());
+        flux((k + 0.5) * DT, a, b, c) + NOISE * gaussian());
     };
   }
 
@@ -338,6 +425,31 @@
       cursor.setAttribute("y", cy);
     }
 
+    // For the signals with a QPO: where the pair of frequencies is in the pattern, or "" if it is outside
+    function position(i, j) {
+      const signal = select.value;
+      const q = QPO / DF;
+      const inMap = (name) => signal === "web" || signal === name;
+      if (signal === "diagonal") {
+        const onDiagonal = Math.abs(i - j) <= 1 && Math.min(i, j) >= 3 && Math.max(i, j) <= 11;
+        return onDiagonal
+          ? "This pair is on the diagonal. Only the segments with the QPO close to these frequencies have " +
+            "long arrows."
+          : "";
+      }
+      if (i === q && j === q && inMap("qpo")) return "This pair links the QPO to its harmonic, at 8 Hz.";
+      if (i + j === q && inMap("hypotenuse")) {
+        return "This pair is on the hypotenuse: f₁ + f₂ is the frequency of the QPO.";
+      }
+      if ((i === q) !== (j === q) && inMap("cross")) {
+        return `This pair is on the cross: ${i === q ? "f₁" : "f₂"} is the frequency of the QPO.`;
+      }
+      if (i + j === 2 * q && signal === "web") {
+        return "This pair is on a second, weaker hypotenuse: f₁ + f₂ is the frequency of the harmonic.";
+      }
+      return "";
+    }
+
     function explain() {
       const [i, j] = pair;
       const n = nSegments();
@@ -356,6 +468,18 @@
         message.textContent =
           "With a few segments, the arrows can be aligned by chance: the bicoherence is high also for " +
           "frequencies that have nothing in common. Add more segments.";
+      } else if (SIGNALS[select.value].about) {
+        const place = position(i, j);
+        const b = average.bicoherence(i, j);
+        message.textContent = SIGNALS[select.value].about + " " + place + " " +
+          (place
+            ? b > 0.4
+              ? "The phases are linked: the arrows point in about the same direction."
+              : "The phases are linked, but the other noise at these frequencies hides part of the link."
+            : b > 0.4
+              ? "This pair is outside the pattern, but few segments have long arrows here, and these can " +
+                "be partly aligned."
+              : "This pair is outside the pattern: the arrows cancel out, or almost.");
       } else if (isLinked) {
         const shape =
           biphase < 45
@@ -429,7 +553,7 @@
 
     function setSignal() {
       pair = SIGNALS[select.value].pair.map((f) => f / DF);
-      restart(START_SEGMENTS);
+      restart(SIGNALS[select.value].segments ?? START_SEGMENTS);
       update();
     }
     select.addEventListener("change", setSignal);

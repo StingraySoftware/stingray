@@ -48,6 +48,42 @@ Things to notice:
   narrow peaks, 180° for deep and narrow valleys, and 90° or -90° when the light curve does not rise and
   decay at the same speed.
 
+Patterns in quasi-periodic oscillations
+=======================================
+
+Accreting black holes often show a *quasi-periodic oscillation* (QPO), a wave that is almost periodic,
+together with noise at all frequencies. The bicoherence tells if the two are linked. Its maps have patterns
+with their own names (`Maccarone et al. 2011 <https://doi.org/10.1111/j.1365-2966.2011.18273.x>`__), that you
+can see with the last signals of the animation. There, the QPO is at 4 Hz:
+
+* **cross**: the bicoherence is high when :math:`f_1` or :math:`f_2` is the frequency of the QPO;
+* **hypotenuse**: it is high when :math:`f_1 + f_2` is the frequency of the QPO. The line makes a triangle
+  with the two axes, hence the name;
+* **web**: the cross and the hypotenuse together;
+* **diagonal**: it is high when :math:`f_1` and :math:`f_2` are about the same. This happens when the QPO has
+  a *harmonic* (a second wave, at twice its frequency) and its frequency changes during the observation. If
+  the frequency does not change, there is only one point, at (4, 4) Hz.
+
+Why does a link give these lines? If the noise changes the strength of the QPO, the light curve contains the
+product of their waves. The product of two waves is the sum of two other waves:
+
+.. math::
+
+    \cos A \cos B = \frac{1}{2}\cos(A + B) + \frac{1}{2}\cos(A - B).
+
+So, noise at 1 Hz that changes the strength of a QPO at 4 Hz gives new waves at 5 Hz and 3 Hz, with phases
+that depend on those of the noise and of the QPO. The first is linked at the pair (1, 4) Hz, whose sum is
+5 Hz: this is a point of the cross. The second is linked at the pair (1, 3) Hz, whose sum is 4 Hz: this is
+a point of the hypotenuse. The noise at the other frequencies gives the other points of the two lines.
+
+The simplest link between noise and QPO, then, gives a web. To show the cross and the hypotenuse alone, the
+animation keeps only one of the two new waves. This shows what the patterns mean, but not how a black hole
+produces them, which is still under study: see for example `Arur & Maccarone (2020)
+<https://doi.org/10.1093/mnras/stz2784>`__.
+
+In the light curves of real sources, the link is much weaker than here: the *squared* bicoherence of these
+patterns is often between 0.01 and 0.1, and it takes many segments to see them.
+
 In formulas
 ===========
 
