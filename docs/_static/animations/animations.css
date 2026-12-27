@@ -1,0 +1,132 @@
+/* Style shared by all the animations of the documentation. */
+
+.stingray-animation {
+  --signal: #2a78d6;
+  --result: #d95926;
+  --ink: #333333;
+  --muted: #6b6b6b;
+  --grid: #dddddd;
+  container-type: inline-size;
+  box-sizing: border-box;
+  max-width: 900px;
+  margin: 1em 0;
+  padding: 12px 14px;
+  border: 1px solid var(--grid);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--ink);
+}
+
+.stingray-animation > img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.stingray-animation .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.stingray-animation .controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.stingray-animation .controls .slider {
+  flex: 1 1 260px;
+}
+
+.stingray-animation .controls input[type="range"] {
+  flex: 1;
+  min-width: 100px;
+}
+
+.stingray-animation .controls output {
+  min-width: 4.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stingray-animation button,
+.stingray-animation select {
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid #aaaaaa;
+  border-radius: 4px;
+  background: #f7f7f7;
+  color: var(--ink);
+  font: inherit;
+}
+
+.stingray-animation button {
+  min-width: 13em;
+  cursor: pointer;
+}
+
+.stingray-animation :focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.stingray-animation .panels {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 10px 14px;
+}
+
+.stingray-animation .panels .wide {
+  grid-column: 1 / -1;
+}
+
+.stingray-animation .panel h4 {
+  margin: 0 0 2px;
+  color: var(--ink);
+  font-size: 1em;
+  font-weight: bold;
+}
+
+.stingray-animation svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.stingray-animation svg text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+.stingray-animation .message {
+  min-height: 3.2em;
+  margin: 8px 0 0;
+}
+
+/* When the animation itself (not the window) is narrow */
+@container (max-width: 520px) {
+  .stingray-animation .panels {
+    grid-template-columns: 1fr;
+  }
+
+  .stingray-animation .panel:not(.wide) svg {
+    max-width: 380px;
+    margin: 0 auto;
+  }
+
+  .stingray-animation .panel.wide svg text {
+    font-size: 18px;
+  }
+}
+
+@media print {
+  .stingray-animation .controls {
+    display: none;
+  }
+}
