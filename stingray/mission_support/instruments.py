@@ -290,6 +290,11 @@ def resolve_alias(mission):
     return _get_records()[1].get(mission.lower(), mission.lower())
 
 
+def get_recorded_missions():
+    """Get the main names of all missions in our records, in lower case."""
+    return set(_get_records()[0])
+
+
 def get_own_record(mission, instrument=None, mode=None):
     """Get our record, joining the tables of the mission, the instrument and the mode."""
     table = _get_records()[0].get(resolve_alias(mission), {})

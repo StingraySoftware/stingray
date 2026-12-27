@@ -28,6 +28,7 @@ from .instruments import (
     InstrumentInfo,
     add_records_to_xselect,
     get_own_record,
+    get_recorded_missions,
     import_function,
     resolve_alias,
 )
@@ -146,6 +147,8 @@ def read_mission_info(mission=None):
             previous_db_step[data[-1]] = value
     if mission is not None:
         return add_records_to_xselect(db, mission)
+    for name in get_recorded_missions() - {resolve_alias(name) for name in db}:
+        db[name.upper()] = {}
     for name, info in db.items():
         add_records_to_xselect(info, name)
     return db

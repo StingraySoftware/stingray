@@ -68,7 +68,7 @@ class TestIO(object):
         assert high_precision_keyword_read(hdr, "BU") is None, "Inexistent key read incorrectly"
 
     def test_xselect_mdb_is_found_headas(self, monkeypatch, tmp_path):
-        """Test event file reading."""
+        """The database of the local HEASOFT installation replaces the one shipped with Stingray."""
         path = tmp_path / "bin"
         path.mkdir()
         f = path / "xselect.mdb"
@@ -77,7 +77,9 @@ class TestIO(object):
         monkeypatch.setenv("HEADAS", str(tmp_path))
 
         info = read_mission_info()
-        assert "NUSTAR" not in info
+        assert "MAXI" in info
+        # Swift is in our copy of the database, but not in instruments.toml
+        assert "SWIFT" not in info
 
     def test_read_whole_mission_info(self):
         """Test event file reading."""

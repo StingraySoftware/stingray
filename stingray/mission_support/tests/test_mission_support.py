@@ -277,6 +277,14 @@ class TestInstrumentRecords(object):
         )
         assert out.stdout.strip() == "CHAN"
 
+    def test_all_missions_include_new_ones(self, obscure_file):
+        """The list of all missions also has those that are not in the HEASARC database."""
+        load_instrument_file(obscure_file)
+        missions = read_mission_info()
+        assert missions["OBSCUREX"] == read_mission_info("obscurex")
+        assert missions["GLAST"]["GBM"]["ecol"] == "PHA"
+        assert "CHANDRA" not in missions
+
     @pytest.mark.parametrize("instrument,energy", [("CAM1", 6.0), ("CAM2", 2.375)])
     def test_read_events_of_new_mission(self, instrument, energy, obscure_file, tmp_path):
         """Both loaders read an event file of a mission described by the user."""
