@@ -1,1 +1,1 @@
-The page on Fourier analysis has an interactive animation that shows what a Fourier transform does.
+The pages on Fourier analysis and pulsars have interactive animations that show what a Fourier transform does and why a pulsar pulsates.

@@ -25,6 +25,7 @@ Then move the frequency yourself, and try the other signals.
           alt="A light curve, the same light curve wound around a circle at the frequency of the signal,
                and its power spectrum, with a peak at that frequency">
    </div>
+   <script defer src="_static/animations/common.js"></script>
    <script defer src="_static/animations/fourier_transform.js"></script>
 
 Things to notice:

@@ -100,13 +100,15 @@ Animations
 
 Some pages contain an animation that explains the basics of a method. Each one is a JavaScript file in
 ``docs/_static/animations``, that runs in the browser of the reader and does not need any external
-library. All of them share the same style file, ``animations.css``. To add one, copy the ``raw:: html``
-block and the JavaScript file of :doc:`core`, and follow these rules:
+library. All of them share the style in ``animations.css`` and the drawing functions in ``common.js``. To
+add one, start from the ``raw:: html`` block and the JavaScript file of :doc:`core` or :doc:`pulsar`, and
+follow these rules:
 
 * the animation *calculates* what it shows, with the same definitions as Stingray. Keep the calculations at
   the top of the file, in functions that also work without a browser, and compare their results with those
   of Stingray. For example, the powers of ``fourier_transform.js`` were compared with
-  ``Powerspectrum(lc, norm="leahy")``: the differences are only due to rounding;
+  ``Powerspectrum(lc, norm="leahy")`` (the differences are only due to rounding), and the profiles of
+  ``pulsar.js`` with ``fold_events`` (they are identical);
 * nothing moves until the reader presses a button, and there is always a way to stop;
 * the text of the page explains the method also to those who cannot see the animation. Readers without
   JavaScript see a still image: a screenshot, with the same name as the script.
