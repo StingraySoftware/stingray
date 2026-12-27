@@ -143,6 +143,7 @@ Methods explained
    error_bars
    coherence
    lag_energy
+   bispectrum
    lombscargle_lags
    deadtime
    instruments

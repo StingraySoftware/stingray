@@ -81,6 +81,10 @@
   gap: 10px 14px;
 }
 
+.stingray-animation .panels.equal {
+  grid-template-columns: 1fr 1fr;
+}
+
 .stingray-animation .panels .wide {
   grid-column: 1 / -1;
 }
@@ -111,7 +115,8 @@
 
 /* When the animation itself (not the window) is narrow */
 @container (max-width: 520px) {
-  .stingray-animation .panels {
+  .stingray-animation .panels,
+  .stingray-animation .panels.equal {
     grid-template-columns: 1fr;
   }
 

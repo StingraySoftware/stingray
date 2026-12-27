@@ -61,5 +61,6 @@ observation, they become narrower.
 * :doc:`error_bars`: how the noise level of the power spectrum is calculated;
 * :doc:`coherence` and :doc:`lag_energy`: how these quantities and their error bars are calculated from the
   cross spectrum;
+* :doc:`bispectrum`: how to find links between the variability at different frequencies;
 * :doc:`deadtime`: what happens to the power spectrum of bright sources, and how to correct it;
 * :doc:`gaps`: what to do when the observation is interrupted too often.

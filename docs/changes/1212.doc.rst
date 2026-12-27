@@ -1,1 +1,1 @@
-The pages on Fourier analysis and pulsars have interactive animations that show what a Fourier transform does and why a pulsar pulsates.
+The pages on Fourier analysis and pulsars, and a new page on the bispectrum, have interactive animations that explain the basics.
