@@ -699,13 +699,13 @@ def _rough_energies(channels, detector_id, mission, instrument, epoch, fname):
     extension = get_own_record(mission, instrument).get("energy_extension")
     if extension is not None:
         with fits_open_including_remote(fname) as hdulist:
-            if extension in hdulist:
+            if extension in hdulist and len(hdulist[extension].data) > 0:
                 table = hdulist[extension].data
                 bounds = [np.array(table[col]) for col in ("CHANNEL", "E_MIN", "E_MAX")]
                 return _find_channel_energies(np.asarray(channels), *bounds)
         warnings.warn(
             "The energies of the events were not calculated. "
-            f"The file has no {extension} extension with the energies of the channels."
+            f"The {extension} extension, with the energies of the channels, is missing or empty."
         )
         return None
     try:

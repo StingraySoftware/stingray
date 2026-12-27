@@ -420,6 +420,17 @@ class TestEnergiesInEventFile:
         ev.convert_pi_to_energy(fname)
         assert np.allclose(ev.energy, self.energy)
 
+    def test_empty_table_of_energies(self, tmp_path):
+        """If the table with the energies has no rows, events are loaded without energies."""
+        fname = self._write_gbm(tmp_path)
+        with fits.open(fname, mode="update") as hdulist:
+            hdulist["EBOUNDS"].data = hdulist["EBOUNDS"].data[:0]
+        with pytest.warns(UserWarning, match="energies of the events were not calculated"):
+            ev = EventList.read(fname)
+        assert ev.energy is None and np.array_equal(ev.pi, self.pha)
+        with pytest.warns(UserWarning, match="energies of the events were not calculated"):
+            assert load_events_and_gtis(fname).energy_list is None
+
     def test_split_if_events_are_not_first(self, tmp_path):
         """A file can be divided even if the events are not in its first table."""
         reader = FITSTimeseriesReader(self._write_gbm(tmp_path), output_class=EventList)
