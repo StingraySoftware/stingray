@@ -294,10 +294,12 @@ class TestEvents(object):
         with pytest.raises(ValueError, match="does not contain the name of the mission"):
             EventList.read(fname, fmt="hea")
 
-    def test_errors_in_mission_files_are_not_hidden(self):
-        """A mistake in the options must not make us read the file as a table with no GTIs."""
+    def test_wrong_file_names_are_not_hidden(self):
+        """Wrong file names give an error: we do not try to read the events as a table with no GTIs."""
         with pytest.raises(FileNotFoundError):
             EventList.read(os.path.join(datadir, "monol_testA.evt"), gti_file="wrong_name.fits")
+        with pytest.raises(FileNotFoundError, match="missing.evt"):
+            EventList.read("missing.evt")
 
     def test_fits_with_standard_file_and_calibrate_directly(self):
         """Test that fits works and calibration works."""
