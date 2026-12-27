@@ -86,7 +86,7 @@ Name                     Meaning                                             Def
 ``instrument_keyword``   Header keyword with the name of the instrument      ``"INSTRUME"``
 ``mode_keyword``         Header keyword with the observing mode              none
 ``kev_per_channel``      Width of a channel in keV                           no energies
-``energy_offset_kev``    Energy in keV of the first channel                  0
+``energy_offset_kev``    Energy in keV of the center of the first channel    half a channel
 ``first_channel``        Number of the first channel                         0
 ``n_channels``           Number of channels of the instrument. A response    not checked
                          matrix with another number is refused
@@ -102,7 +102,9 @@ The energy is calculated as
 
     E = E_\mathrm{offset} + \Delta E \times (\mathrm{channel} - \mathrm{first\ channel}),
 
-where :math:`\Delta E` is ``kev_per_channel``. If the file already has a column called ``ENERGY``,
+where :math:`\Delta E` is ``kev_per_channel``. This has to be the energy of the *center* of the
+channel. If you do not write ``energy_offset_kev``, Stingray assumes that the first channel starts at 0
+keV, and so its center is at :math:`\Delta E / 2`. If the file already has a column called ``ENERGY``,
 Stingray uses that one.
 
 Which value is used
@@ -116,7 +118,7 @@ the HEASARC database. If you load more files, the last one wins.
 So, you can also change a mission that Stingray already knows, writing only what is different.
 The energy conversion is the exception: ``kev_per_channel`` or ``energy_function`` replace
 *all* of the previous conversion. If you change the width of the channels, write the offset and the
-first channel again, unless they are zero.
+first channel again, unless the default is right for you.
 
 When a straight line is not enough
 ==================================
@@ -124,7 +126,7 @@ When a straight line is not enough
 ``energy_function`` is the name of a function of yours, written as ``"module:function"``. Python
 must be able to import the module. The function receives the name of the instrument and the date
 of the observation (MJD, or ``None`` if the file does not have it), and returns *another* function,
-which transforms channels into energies:
+which transforms channels into the energies of their centers:
 
 .. code-block:: python
 
@@ -160,6 +162,18 @@ Where the numbers come from
 ===========================
 
 This section explains the choices that are not obvious from the code, with their sources.
+
+Energies are the centers of the channels
+----------------------------------------
+
+A channel collects all events in a small range of energies. As the energy of an event, Stingray always
+gives the center of this range, with and without a response matrix. Before version 3.0, the
+approximate energies calculated without a response were at the center for NuSTAR, at the lower edge for
+NICER, IXPE, XMM-Newton and Chandra/ACIS, and at the upper edge for RXTE. So, now they are higher by 5
+eV in NICER, 20 eV in IXPE, 0.5 eV in XMM-Newton and 7.3 eV in ACIS, and lower in RXTE, by
+0.1-0.2 keV in most channels below 15 keV and by up to 3 keV in the last ones. In December 2026 we compared the new values with the channels in
+official responses of NICER, IXPE and ACIS, and the centers are the same (RXTE is described below). If the file already contains
+the energy of each event, nothing changes.
 
 XMM-Newton events and response matrices
 ---------------------------------------
@@ -209,10 +223,16 @@ detectors. The energies of the other four were wrong: about 5% too high at 20 ke
 too high in the last channels. Now, if the detector is not in the file, Stingray gives a warning and
 does not calculate the energies.
 
-Two warnings from the same pages:
+Some warnings:
 
-* the table is approximate, within a few percent, and contains the *upper* edge of each channel. If
-  you need precise energies, create the response matrix of your observation;
+* the table is approximate. We compared it with the response matrices of two observations, from 1997 and
+  2009: the energies agree within about 2% between 5 and 60 keV, but above 60 keV they can be 10% too
+  high, and below 5 keV, 6%. If you need precise energies, create the response matrix of your
+  observation;
+* the table contains the *upper* edge of each channel, and Stingray calculates the center. Some rows
+  join more channels: Stingray divides their energy range in equal parts;
+* many observing modes join more channels, and Stingray uses the one in the middle. If their number is
+  even, there is no channel in the middle, and the energy is half a channel too low (about 0.2 keV);
 * PCU 1 also lost its propane, on 25 December 2006, but the table has no separate column for it.
   Stingray treats it as PCUs 2 to 4. We have not checked how large the error is.
 
@@ -262,7 +282,7 @@ The Gamma-ray Burst Monitor (GBM) has fourteen detectors, and each event is assi
 energy channels (`Meegan et al. 2009 <https://arxiv.org/abs/0908.0450>`__). The channels have different
 widths, and the energies depend on the detector, so there is no formula. Instead, every file with
 time-tagged events contains a table called ``EBOUNDS`` with the limits of its channels. Stingray reads
-the channel from the column ``PHA``, and uses the centre of the channel as the energy. In December 2026
+the channel from the column ``PHA``, and uses the center of the channel as the energy. In December 2026
 we checked this on the files of two detectors for GRB 170817A.
 
 Two things to know when using these energies:

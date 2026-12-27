@@ -44,7 +44,7 @@ __all__ = [
 
 
 def rough_calibration(pis, mission):
-    """Make a rough conversion between PI channel and energy.
+    """Make a rough conversion between PI channel and energy of its center.
 
     Only works for the missions whose energy is proportional to the channel, plus a constant.
 
@@ -65,16 +65,16 @@ def rough_calibration(pis, mission):
     >>> rough_calibration(0, 'nustar')
     1.62
     >>> rough_calibration(0.0, 'ixpe')
-    0.0
+    0.02
     >>> # It's case-insensitive
     >>> rough_calibration(1200, 'XMm')
-    1.2
+    1.2005
     >>> rough_calibration(10, 'asDf')
     Traceback (most recent call last):
         ...
     ValueError: Mission asdf not recognized
     >>> rough_calibration(100, 'nicer')
-    1.0
+    1.005
     """
     info = InstrumentInfo(mission=mission.lower(), **_energy_settings(mission))
     if info.kev_per_channel is None:
@@ -308,7 +308,7 @@ def get_instrument_info_from_header(header):
 def get_rough_conversion_function(mission, instrument=None, epoch=None):
     """Get a rough PI-Energy conversion function for a mission.
 
-    The function should accept a PI channel and return the corresponding energy.
+    The function should accept a PI channel and return the energy of its center.
     Additional keyword arguments (e.g. epoch, detector) can be passed to the function.
 
     Parameters

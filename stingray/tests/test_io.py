@@ -138,8 +138,10 @@ class TestIO(object):
         assert data.mission.lower() == "xte"
         assert np.min(data.pi_list) == 2
         assert np.max(data.pi_list) == 255
-        assert np.allclose(data.energy_list.min(), 2.06)
-        assert np.allclose(data.energy_list.max(), 117.86)
+        # Channel 2 is the center of channels 0-4, that end at 2.06 keV and are 0.41 keV wide.
+        assert np.allclose(data.energy_list.min(), 1.035)
+        # Channels 250-255 go from 114.65 to 117.86 keV
+        assert np.allclose(data.energy_list.max(), 117.5925)
 
     def test_event_file_read_chandra(self):
         """Test event file reading."""

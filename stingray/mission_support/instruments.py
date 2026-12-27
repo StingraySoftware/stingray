@@ -71,7 +71,9 @@ class InstrumentInfo:
         Extensions that can contain the good time intervals, separated by commas.
     kev_per_channel, energy_offset_kev, first_channel : float
         The energy in keV is
-        ``energy_offset_kev + kev_per_channel * (channel - first_channel)``.
+        ``energy_offset_kev + kev_per_channel * (channel - first_channel)``, the center of the
+        channel. If ``energy_offset_kev`` is ``None``, the first channel starts at 0 keV, and
+        so its center is at half the width of a channel.
         ``kev_per_channel`` is ``None`` if there is no such relation.
     energy_function : str
         For more complicated conversions, a function written as ``"module:function"``.
@@ -89,13 +91,13 @@ class InstrumentInfo:
     channel_column: str = "PI"
     detector_column: str = "NONE"
     kev_per_channel: float | None = None
-    energy_offset_kev: float = 0.0
+    energy_offset_kev: float | None = None
     first_channel: float = 0
     energy_function: str | None = None
     energy_extension: str | None = None
 
     def get_energy_converter(self, epoch=None) -> Callable:
-        """Get the function that converts channels to energies in keV.
+        """Get the function that converts channels to the energies of their centers, in keV.
 
         Parameters
         ----------
@@ -118,10 +120,14 @@ class InstrumentInfo:
         if self.kev_per_channel is None:
             raise ValueError(f"No energy conversion is known for mission {self.mission}")
 
+        offset = self.energy_offset_kev
+        if offset is None:
+            offset = self.kev_per_channel / 2
+
         def convert(channel, **kwargs):
             if self.first_channel != 0:
                 channel = channel - self.first_channel
-            return channel * self.kev_per_channel + self.energy_offset_kev
+            return channel * self.kev_per_channel + offset
 
         return convert
 
@@ -256,7 +262,7 @@ def load_instrument_file(fname):
     ...         _ = fobj.write("[mymission]\\nkev_per_channel = 0.5")
     ...     load_instrument_file(fname)
     >>> get_rough_conversion_function("MyMission")(4)
-    2.0
+    2.25
     >>> reset_instrument_records()
     """
     global _records, _aliases

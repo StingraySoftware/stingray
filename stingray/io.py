@@ -352,7 +352,7 @@ def pi_to_energy(pis, rmf_file, mission=None, instrument=None):
             # spectra join 5 channels of 1 eV, starting from 0 (evselect, spectralbinsize=5), and
             # rmfgen makes the response for those channels. Sources and checks are in
             # docs/instruments.rst, "Where the numbers come from".
-            if abs(cal_emin.min() - record.get("energy_offset_kev", 0.0)) > rmf_width:
+            if abs(cal_emin.min() - record.get("energy_offset_kev", width / 2)) > rmf_width:
                 raise ValueError(
                     f"The channels of {rmf_file} are {n_joined} times wider than those of "
                     f"{mission} events, but the file does not start from the first channel."

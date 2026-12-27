@@ -9,10 +9,13 @@
 #
 # energy (keV) = energy_offset_kev + kev_per_channel * (channel - first_channel)
 #
+# This has to be the center of the channel. If energy_offset_kev is missing, the first channel
+# starts at 0 keV, and so its center is at kev_per_channel / 2.
+#
 # Each table has the link to the document containing its values ("Source"). Please add it to
 # new ones. All links were checked in December 2026.
 
-# E = 1.6 keV + 0.04 keV * PI is the lower edge of the channel, 1.62 is the center of channel 0.
+# The document gives the lower edge, 1.6 keV + 0.04 keV * PI: 1.62 is the center of channel 0.
 # Source: https://heasarc.gsfc.nasa.gov/docs/nustar/nustar_faq.html ("conversion from PI channel")
 [nustar]
 kev_per_channel = 0.04
@@ -23,7 +26,7 @@ energy_offset_kev = 1.62
 [nicer]
 kev_per_channel = 0.01
 
-# 375 channels of 40 eV. This gives the lower edge: the center of channel 0 is 0.02 keV.
+# 375 channels of 40 eV: the center of channel 0 is 0.02 keV.
 # Source: https://heasarc.gsfc.nasa.gov/docs/ixpe/analysis/ixpe_quickstart.pdf (Table 3)
 [ixpe]
 kev_per_channel = 0.04
@@ -36,7 +39,7 @@ kev_per_channel = 0.04
 gti_extensions = ["STDGTI", "GTI0"]
 kev_per_channel = 0.001
 
-# This is for ACIS: PI = energy / 14.6 eV + 1
+# This is for ACIS: PI = energy / 14.6 eV + 1, without the decimals.
 # Source: https://cxc.cfa.harvard.edu/ciao/dictionary/pi.html
 [axaf]
 aliases = ["chandra"]

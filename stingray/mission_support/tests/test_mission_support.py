@@ -87,10 +87,20 @@ class TestXTE(object):
     def test_energies_depend_on_detector_after_may_2000(self):
         """PCU 0 lost its propane in May 2000, and has its own energies from then on."""
         before, after = pca_calibration_func(51600), pca_calibration_func(51700)
-        assert before(25) == before(25, detector_id=0) == before(25, detector_id=3) == 10.93
-        assert np.array_equal(after([25, 25], detector_id=[0, 3]), [11.03, 10.63])
+        assert np.isclose(before(25), 10.72)
+        assert before(25) == before(25, detector_id=0) == before(25, detector_id=3)
+        assert np.allclose(after([25, 25], detector_id=[0, 3]), [10.81, 10.425])
         with pytest.raises(ValueError, match="number of the detector"):
             after(25)
+
+    def test_energies_are_channel_centers(self):
+        """The table has upper edges, some for a few channels together: we want single centers."""
+        energies = pca_calibration_func(50082)(np.arange(256))
+        # In the table, channels 98-99 end at 26.84 keV and channels 100-101 at 27.40 keV
+        assert np.allclose(energies[[100, 101]], [26.98, 27.26])
+        # Channels 0-4 end at 1.51 keV, channel 5 at 1.76 keV
+        assert np.allclose(energies[[0, 4, 5]], [0.385, 1.385, 1.635])
+        assert np.all(np.diff(energies) > 0)
 
     def _modified_file(self, tmp_path, n_events=None, drop_detector=False):
         """Copy the test file, from 2008, with fewer events or columns, and events from PCU 0."""
@@ -175,14 +185,14 @@ class TestInstrumentRecords(object):
         "mission,instrument,channel,energy",
         [
             ("nustar", "FPMA", 100, 5.62),
-            ("nicer", "XTI", 100, 1.0),
-            ("xmm", "EPN", 1000, 1.0),
-            ("ixpe", "DU1", 25, 1.0),
-            ("axaf", "ACIS", 101, 1.46),
+            ("nicer", "XTI", 100, 1.005),
+            ("xmm", "EPN", 1000, 1.0005),
+            ("ixpe", "DU1", 25, 1.02),
+            ("axaf", "ACIS", 101, 1.4673),
         ],
     )
     def test_builtin_linear_energies(self, mission, instrument, channel, energy):
-        """The records shipped with Stingray give the known energy of one channel per mission."""
+        """The records shipped with Stingray give the center of one known channel per mission."""
         func = get_rough_conversion_function(mission, instrument=instrument)
         assert np.isclose(func(np.array([channel]), detector_id=0)[0], energy)
 
@@ -209,7 +219,8 @@ class TestInstrumentRecords(object):
         # A new conversion in the table of the instrument replaces the one of the mission.
         cam2 = get_instrument_info("obscurex", "CAM2")
         assert cam2.channel_column == "CHAN"
-        assert np.isclose(cam2.get_energy_converter()(5), 1.0)
+        # Without an offset, the first channel starts at 0 and the energy is the channel center
+        assert np.isclose(cam2.get_energy_converter()(5), 1.125)
         assert get_instrument_info("obscurex", "cam3").kev_per_channel is None
 
     def test_later_file_wins(self, obscure_file, tmp_path):
@@ -255,7 +266,7 @@ class TestInstrumentRecords(object):
         )
         assert out.stdout.strip() == "CHAN"
 
-    @pytest.mark.parametrize("instrument,energy", [("CAM1", 6.0), ("CAM2", 2.25)])
+    @pytest.mark.parametrize("instrument,energy", [("CAM1", 6.0), ("CAM2", 2.375)])
     def test_read_events_of_new_mission(self, instrument, energy, obscure_file, tmp_path):
         """Both loaders read an event file of a mission described by the user."""
         load_instrument_file(obscure_file)
