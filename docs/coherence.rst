@@ -23,6 +23,34 @@ appears when we average over :math:`m` segments (and/or over neighbouring freque
 If the phase difference between the two bands changes randomly from segment to segment,
 the averaged cross spectrum shrinks, and so does the coherence.
 
+In this animation, each segment gives an arrow, :math:`C`, whose angle is the phase difference between the
+two bands (see :doc:`cross_spectrum`). We put the arrows one after the other. The coherence is the length of
+their sum, squared, if the radius of the circle is 1.
+
+.. raw:: html
+
+   <link rel="stylesheet" href="_static/animations/animations.css">
+   <div class="stingray-animation" data-animation="coherence">
+     <img src="_static/animations/coherence.png"
+          alt="The light curves of a source in two energy bands; the arrows of all the segments, that point in
+               slightly different directions, so that their sum does not arrive at the circle; the raw and
+               intrinsic coherence as a function of frequency and of the number of segments. The raw coherence
+               is lower than the simulated one, the intrinsic coherence agrees with it">
+   </div>
+   <script defer src="_static/animations/common.js"></script>
+   <script defer src="_static/animations/two_bands.js"></script>
+   <script defer src="_static/animations/coherence.js"></script>
+
+Things to notice:
+
+* with a single segment, the arrow always arrives at the circle, even if the bands are independent;
+* a delay does not change the coherence: it turns all the arrows by the same angle;
+* the noise lowers the *raw* coherence, above all at high frequencies, where this source is weaker. The
+  *intrinsic* coherence, described below, corrects this effect;
+* if two components of the source have different delays, the coherence can be low even if both components are
+  in both bands: at some frequencies, they give arrows with opposite directions;
+* if the bands are independent, the intrinsic coherence scatters around zero, and it can be negative.
+
 Poisson noise and the *intrinsic* coherence
 ===========================================
 

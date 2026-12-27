@@ -1,1 +1,1 @@
-The pages on Fourier analysis and pulsars, and new pages on the cross spectrum and the bispectrum, have interactive animations that explain the basics.
+The pages on Fourier analysis, pulsars and coherence, and new pages on the cross spectrum and the bispectrum, have interactive animations that explain the basics.
