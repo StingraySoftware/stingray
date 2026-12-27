@@ -178,13 +178,15 @@
     const freqX = xAxis(powerPlot, 25, 470, 255, FREQ_MAX, "Frequency (Hz)");
     svg("text", { x: 12, y: 130, "text-anchor": "middle", transform: "rotate(-90 12 130)" }, powerPlot,
       "Power");
+    const wholeCurve = svg("path", { fill: "none", stroke: "#c4c4c4", "stroke-width": 1.5 }, powerPlot);
     const powerCurve = svg("path", { fill: "none", stroke: "var(--result)", "stroke-width": 2 }, powerPlot);
     const powerDots = svg("g", { fill: "var(--result)" }, powerPlot);
     const freqCursor = line(0, 10, 0, 255, "var(--ink)", powerPlot);
     const powerPoint = svg("circle",
       { r: 7, fill: "var(--result)", stroke: "#ffffff", "stroke-width": 2 }, powerPlot);
 
-    let signal, powers, radiusScale, powerY, seen, index, shown;
+    let signal, powers, radiusScale, powerY, index, shown;
+    const seen = new Array(N_FREQ).fill(false); // The frequencies that the reader has tried
     let playing = null; // "wind", "scan" or null
     let last = 0;
     let position = 0; // How far the animation is, from 0 to 1
@@ -201,7 +203,7 @@
       const meanY = signal.y(signal.total / N);
       lcMean.setAttribute("y1", meanY);
       lcMean.setAttribute("y2", meanY);
-      seen = new Array(N_FREQ).fill(false);
+      wholeCurve.setAttribute("d", path(powers.map((p, i) => [freqX(freqAt(i)), powerY(p)])));
     }
 
     // Move to a frequency. All the frequencies in between get their power drawn.
@@ -250,7 +252,7 @@
       centrePoint.setAttribute("cx", ax);
       centrePoint.setAttribute("cy", ay);
 
-      // The part of the power spectrum seen until now, with dots at the frequencies n / T
+      // In orange, the part of the power spectrum seen until now, with dots at the frequencies n / T
       let d = "";
       powerDots.replaceChildren();
       for (let i = 0; i < N_FREQ; i++) {
