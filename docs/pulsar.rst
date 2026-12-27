@@ -1,18 +1,15 @@
-Analysing Pulsar Data
-*********************
+Pulsars
+*******
 
-The subpackage ``stingray.pulse`` implements a set of tools for 
-analysing (X-ray) pulsar data, in particular periodicity searches.
-
-Many of these methods are generally applicable for searchsing for 
-and analysing strictly periodic signals (with a possible frequency 
-derivative) in the presence of instrumental noise. 
-
-Below, we show examples of how this functionality can be implemented and 
-used in practice.
+The subpackage ``stingray.pulse`` contains tools to analyze (X-ray) pulsar data, in particular to search for
+periodic signals. Many of these methods work with any strictly periodic signal (whose frequency can also
+change slowly with time) in the presence of noise from the instrument.
 
 .. toctree::
-   :maxdepth: 2
+   :maxdepth: 1
 
    notebooks/Pulsar/Pulsar search with epoch folding and Z squared.ipynb
    notebooks/Pulsar/Phase Dispersion Minimization.ipynb
+
+For an example with real data, see the tutorial on the :doc:`Crab pulsar <notebooks/LAXPC
+analysis/laxpc_analysis>`.

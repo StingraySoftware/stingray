@@ -36,10 +36,10 @@ Installation and Testing
 ------------------------
 
 Stingray can be installed via `conda`, `pip`, or directly from the source repository itself.
-Our documentation provides `comprehensive installation instructions <https://docs.stingray.science/en/stable/#installation>`_.
+Our documentation provides `comprehensive installation instructions <https://docs.stingray.science/en/stable/install.html>`_.
 
 After installation, it's a good idea to run the test suite.
-We use `py.test <https://pytest.org>`_ and `tox <https://tox.readthedocs.io>`_ for testing, and, again, our documentation provides `step-by-step instructions <https://docs.stingray.science/en/stable/#test-suite>`_.
+We use `py.test <https://pytest.org>`_ and `tox <https://tox.readthedocs.io>`_ for testing, and, again, our documentation provides `step-by-step instructions <https://docs.stingray.science/en/stable/install.html#testing-your-installation>`_.
 
 Documentation
 -------------
