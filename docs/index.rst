@@ -83,8 +83,8 @@ Features
 * Lomb-Scargle power spectra and cross spectra, for data with gaps
 * multitaper periodograms, that have less noise
 * coherence, time lags and phase lags
-* variability as a function of energy: rms, covariance and lag spectra *(covariance spectra need testing)*
-* bispectra and bicoherence *(need testing)*
+* variability as a function of energy: rms, covariance and lag spectra
+* bispectra and bicoherence
 * power colors
 * maximum likelihood and Bayesian fitting of power spectra, and searches for quasi-periodic oscillations
 * corrections for dead time
