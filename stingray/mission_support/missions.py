@@ -2,6 +2,7 @@
 
 The key functions are:
 
+- `get_instrument_info`: Get all that is needed to read the events of an instrument.
 - `read_mission_info`: Search the relevant information about a mission in xselect.mdb.
 - `get_rough_conversion_function`: Get a rough PI-Energy conversion function for a mission.
 - `mission_specific_event_interpretation`: Get the mission-specific FITS interpretation
@@ -12,13 +13,27 @@ The key functions are:
 Whenever a given mission needs complicate processing, its functions can be made available
 for specific missions in their own separate modules. For example, the RXTE mission has its
 own module, ``rxte.py``, which contains functions to interpret RXTE data.
+
+The facts about each instrument (columns, channel width, special functions...) are in
+``stingray/datasets/instruments.toml``; see :mod:`stingray.mission_support.instruments`.
 """
 
 import os
 import warnings
-from .rxte import rxte_calibration_func, rxte_pca_event_file_interpretation
+
+from ..utils import make_dictionary_lowercase
+from .instruments import (
+    InstrumentInfo,
+    add_records_to_xselect,
+    get_own_record,
+    import_function,
+    resolve_alias,
+)
 
 __all__ = [
+    "get_instrument_info",
+    "get_instrument_info_from_header",
+    "get_key_from_mission_info",
     "rough_calibration",
     "read_mission_info",
     "get_rough_conversion_function",
@@ -29,7 +44,7 @@ __all__ = [
 def rough_calibration(pis, mission):
     """Make a rough conversion between PI channel and energy.
 
-    Only works for NICER, NuSTAR, IXPE, and XMM.
+    Only works for the missions whose energy is proportional to the channel, plus a constant.
 
     Parameters
     ----------
@@ -59,48 +74,35 @@ def rough_calibration(pis, mission):
     >>> rough_calibration(100, 'nicer')
     1.0
     """
-    if mission.lower() == "nustar":
-        return pis * 0.04 + 1.62
-    elif mission.lower() == "xmm":
-        return pis * 0.001
-    elif mission.lower() == "nicer":
-        return pis * 0.01
-    elif mission.lower() == "ixpe":
-        return pis / 375 * 15
-    raise ValueError(f"Mission {mission.lower()} not recognized")
+    info = InstrumentInfo(mission=mission.lower(), **_energy_settings(mission))
+    if info.kev_per_channel is None:
+        raise ValueError(f"Mission {mission.lower()} not recognized")
+    return info.get_energy_converter()(pis)
 
 
-def _patch_mission_info(info, mission=None):
-    """Add some information that is surely missing in xselect.mdb.
-
-    Examples
-    --------
-    >>> info = {'gti': 'STDGTI', 'ecol': 'PHA'}
-    >>> new_info = _patch_mission_info(info, mission=None)
-    >>> assert new_info['gti'] == info['gti']
-    >>> new_info = _patch_mission_info(info, mission="xmm")
-    >>> new_info['gti']
-    'STDGTI,GTI0'
-    >>> new_info = _patch_mission_info(info, mission="xte")
-    >>> new_info['ecol']
-    'PHA'
-    """
-    if mission is None:
-        return info
-    if mission.lower() == "xmm" and "gti" in info:
-        info["gti"] += ",GTI0"
-    if mission.lower() == "xte" and "ecol" in info:
-        info["ecol"] = "PHA"
-        info["ccol"] = "PCUID"
-    if mission.lower() == "astrosat":  # Check if instrument is part of info dict.
-        info["ecol"] = "Energy"
-        info["ccol"] = "LAXPC_No."
-        info["instkey"] = "INSTRUME"
-    return info
+def _energy_settings(mission, instrument=None, mode=None):
+    """Get the part of our record that describes the energy conversion."""
+    keys = ("kev_per_channel", "energy_offset_kev", "first_channel", "energy_function")
+    record = get_own_record(mission, instrument, mode)
+    return {key: record[key] for key in keys if key in record}
 
 
 def read_mission_info(mission=None):
-    """Search the relevant information about a mission in xselect.mdb."""
+    """Search the relevant information about a mission in xselect.mdb.
+
+    The records in our configuration files are added to those of the HEASARC database.
+
+    Parameters
+    ----------
+    mission : str
+        Mission name, in upper or lower case. If ``None``, read all missions.
+
+    Returns
+    -------
+    info : dict
+        Nested dictionary, to be read with :func:`get_key_from_mission_info`. It is empty if
+        the mission is unknown.
+    """
     curdir = os.path.abspath(os.path.dirname(__file__))
     fname = os.path.join(curdir, "..", "datasets", "xselect.mdb")
 
@@ -111,14 +113,12 @@ def read_mission_info(mission=None):
         if os.path.exists(hea_fname):
             fname = hea_fname
     if mission is not None:
-        mission = mission.lower()
+        mission = resolve_alias(mission)
 
     db = {}
     with open(fname) as fobj:
         for line in fobj.readlines():
             line = line.strip()
-            if mission is not None and not line.lower().startswith(mission):
-                continue
             if line.startswith("!") or line == "":
                 continue
             allvals = line.split()
@@ -132,6 +132,8 @@ def read_mission_info(mission=None):
                 if data[0] not in db:
                     db[data[0]] = {}
                 previous_db_step = db[data[0]]
+            elif data[0].lower() != mission:
+                continue
             else:
                 previous_db_step = db
             data = data[1:]
@@ -140,23 +142,165 @@ def read_mission_info(mission=None):
                     previous_db_step[key] = {}
                 previous_db_step = previous_db_step[key]
             previous_db_step[data[-1]] = value
-    return _patch_mission_info(db, mission)
+    if mission is not None:
+        return add_records_to_xselect(db, mission)
+    for name, info in db.items():
+        add_records_to_xselect(info, name)
+    return db
 
 
-def _wrap_function_ignoring_kwargs(func):
-    def func_wrapper(pi, **kwargs):
-        return func(pi)
+def get_key_from_mission_info(info, key, default, inst=None, mode=None):
+    """Get the name of a header key or table column from the mission database.
 
-    return func_wrapper
+    Many entries in the mission database have default values that can be
+    altered for specific instruments or observing modes. Here, if there is a
+    definition for a given instrument and mode, we take that, otherwise we use
+    the default).
+
+    Parameters
+    ----------
+    info : dict
+        Nested dictionary containing all the information for a given mission.
+        It can be nested, e.g. contain some info for a given instrument, and
+        for each observing mode of that instrument.
+    key : str
+        The key to read from the info dictionary
+    default : object
+        The default value. It can be of any type, depending on the expected
+        type for the entry.
+
+    Other parameters
+    ----------------
+    inst : str
+        Instrument
+    mode : str
+        Observing mode
+
+    Returns
+    -------
+    retval : object
+        The wanted entry from the info dictionary
+
+    Examples
+    --------
+    >>> info = {'ecol': 'PI', "A": {"ecol": "BLA"}, "C": {"M1": {"ecol": "X"}}}
+    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode=None)
+    'BLA'
+    >>> get_key_from_mission_info(info, "ecol", "BU", inst="B", mode=None)
+    'PI'
+    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode="M1")
+    'BLA'
+    >>> get_key_from_mission_info(info, "ecol", "BU", inst="C", mode="M1")
+    'X'
+    >>> get_key_from_mission_info(info, "ghghg", "BU", inst="C", mode="M1")
+    'BU'
+    """
+    filt_info = make_dictionary_lowercase(info, recursive=True)
+    key = key.lower()
+    if inst is not None:
+        inst = inst.lower()
+        if inst in filt_info:
+            filt_info.update(filt_info[inst])
+            filt_info.pop(inst)
+    if mode is not None:
+        mode = mode.lower()
+        if mode in filt_info:
+            filt_info.update(filt_info[mode])
+            filt_info.pop(mode)
+
+    if key in filt_info:
+        return filt_info[key]
+    return default
 
 
-SIMPLE_CONVERSION_FUNCTIONS = {
-    "nustar": lambda pi: pi * 0.04 + 1.62,
-    "xmm": lambda pi: pi * 0.001,
-    "nicer": lambda pi: pi * 0.01,
-    "ixpe": lambda pi: pi / 375 * 15,
-    "axaf": lambda pi: (pi - 1) * 14.6e-3,
-}
+def get_instrument_info(mission, instrument=None, mode=None):
+    """Get all that is needed to read the events of an instrument.
+
+    The information comes from our configuration files and from the HEASARC database
+    (``xselect.mdb``). The most specific entry wins: first the observing mode, then the
+    instrument, then the mission. If both sources have it, ours wins.
+
+    Parameters
+    ----------
+    mission : str
+        Mission name, in upper or lower case
+
+    Other parameters
+    ----------------
+    instrument : str
+        Instrument
+    mode : str
+        Observing mode
+
+    Returns
+    -------
+    info : :class:`stingray.mission_support.instruments.InstrumentInfo`
+        The description of the instrument
+
+    Examples
+    --------
+    >>> info = get_instrument_info("NuSTAR", "FPMA")
+    >>> info.channel_column
+    'PI'
+    >>> info.get_energy_converter()(0)
+    1.62
+    """
+    db = read_mission_info(mission)
+    settings = _energy_settings(mission, instrument, mode)
+    if not db and not settings:
+        warnings.warn(
+            f"Mission {mission} is unknown: using standard names for columns and extensions, "
+            "and no energy conversion. You can describe it in a file, see "
+            "`stingray.mission_support.load_instrument_file`."
+        )
+
+    def get(key, default):
+        return get_key_from_mission_info(db, key, default, instrument, mode)
+
+    return InstrumentInfo(
+        mission=resolve_alias(mission),
+        instrument=None if instrument is None else instrument.lower(),
+        mode=None if mode is None else mode.lower(),
+        known=bool(db or settings),
+        time_column=get("time", "TIME"),
+        events_extension=get("events", "EVENTS"),
+        gti_extensions=get("gti", "GTI,STDGTI"),
+        channel_column=get("ecol", "PI"),
+        detector_column=get("ccol", "NONE"),
+        **settings,
+    )
+
+
+def get_instrument_info_from_header(header):
+    """Find mission, instrument and mode in a FITS header, and get their description.
+
+    Parameters
+    ----------
+    header : :class:`astropy.io.fits.Header`
+        Header containing the keyword ``MISSION`` or ``TELESCOP``
+
+    Returns
+    -------
+    info : :class:`stingray.mission_support.instruments.InstrumentInfo`
+        The description of the instrument
+    mission, instrument, mode : str
+        The names as written in the header, with the mission in lower case. Instrument and mode
+        are ``None`` if they are not in the header.
+    """
+    mission_key = "MISSION" if "MISSION" in header else "TELESCOP"
+    mission = header[mission_key].lower()
+
+    # The keywords containing the instrument and the mode depend on the mission
+    db = read_mission_info(mission)
+    instrument = mode = None
+    instkey = get_key_from_mission_info(db, "instkey", "INSTRUME")
+    if instkey in header:
+        instrument = header[instkey].strip()
+    modekey = get_key_from_mission_info(db, "dmodekey", None, instrument)
+    if modekey is not None and modekey in header:
+        mode = header[modekey].strip()
+
+    return get_instrument_info(mission, instrument, mode), mission, instrument, mode
 
 
 def get_rough_conversion_function(mission, instrument=None, epoch=None):
@@ -179,15 +323,11 @@ def get_rough_conversion_function(mission, instrument=None, epoch=None):
     function
         Conversion function
     """
-
-    if mission.lower() in SIMPLE_CONVERSION_FUNCTIONS:
-        return _wrap_function_ignoring_kwargs(SIMPLE_CONVERSION_FUNCTIONS[mission.lower()])
-
-    if mission.lower() == "xte":
-        func = rxte_calibration_func(instrument, epoch)
-        return func
-
-    raise ValueError(f"Mission {mission.lower()} not recognized")
+    settings = _energy_settings(mission, instrument)
+    if not settings:
+        raise ValueError(f"Mission {mission.lower()} not recognized")
+    info = InstrumentInfo(mission=mission.lower(), instrument=instrument, **settings)
+    return info.get_energy_converter(epoch)
 
 
 def mission_specific_event_interpretation(mission):
@@ -198,7 +338,5 @@ def mission_specific_event_interpretation(mission):
     example)
     """
 
-    if mission.lower() == "xte":
-        return rxte_pca_event_file_interpretation
-
-    return None
+    name = get_own_record(mission).get("event_function")
+    return None if name is None else import_function(name)

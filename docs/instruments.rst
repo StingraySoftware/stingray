@@ -1,0 +1,148 @@
+.. _instruments:
+
+Using data from other missions
+******************************
+
+An event file is a table with one row per photon. To read it, Stingray has to know which
+column contains the arrival times, which one contains the energy *channel* (an integer number
+measured by the detector, that grows with the energy of the photon), and how to transform the
+channel into an energy in keV.
+
+For most X-ray missions the names of the columns come from a database maintained by HEASARC, the
+NASA archive for high-energy astrophysics. For some, Stingray also knows how to calculate the
+energy. If your mission is missing, you can describe it in a small text file.
+
+Describing a mission
+====================
+
+Let us say that the satellite *ObscureX* has two cameras, and that this is ``my_missions.toml``:
+
+.. code-block:: toml
+
+    [obscurex]
+    time_column = "T"
+    events_extension = "PHOTONS"
+    gti_extensions = ["GOODT", "GTI"]
+    channel_column = "CHAN"
+    instrument_keyword = "CAMERA"
+    kev_per_channel = 0.5
+    energy_offset_kev = 1.0
+
+    # The second camera has narrower channels, and they start from 1
+    [obscurex.cam2]
+    kev_per_channel = 0.25
+    first_channel = 1
+
+The name between square brackets is the one written in the ``MISSION`` keyword of the file or,
+if that is missing, in ``TELESCOP``. Upper and lower case are the same. Names containing spaces
+or dots need quotes, as in ``["my mission"]``. The format is called `TOML <https://toml.io>`__.
+
+Load the file before reading the data:
+
+.. code-block:: python
+
+    from stingray import EventList
+    from stingray.mission_support import load_instrument_file
+
+    load_instrument_file("my_missions.toml")
+    events = EventList.read("obscurex_events.fits", fmt="hea")
+
+To have it always loaded, write its name in the environment variable ``STINGRAY_INSTRUMENTS``,
+for example in the file that configures your terminal. More files can be separated by ``:``
+(``;`` on Windows):
+
+.. code-block:: bash
+
+    export STINGRAY_INSTRUMENTS=~/my_missions.toml
+
+Use the environment variable also if your program runs on many processors with
+``multiprocessing``: the other processes might not see what you loaded with
+``load_instrument_file``.
+
+To check what Stingray knows about an instrument:
+
+.. code-block:: python
+
+    from stingray.mission_support import get_instrument_info
+
+    print(get_instrument_info("obscurex", "cam2"))
+
+What you can write
+==================
+
+Everything is optional. What you leave out comes from the HEASARC database or, if the mission is
+not there, from the default.
+
+=======================  ==================================================  ======================
+Name                     Meaning                                             Default
+=======================  ==================================================  ======================
+``aliases``              List of other names of the mission                  none
+``time_column``          Column with the arrival times                       ``"TIME"``
+``channel_column``       Column with the energy channels                     ``"PI"``
+``detector_column``      Column with the detector number                     none
+``events_extension``     Part of the FITS file containing the photons        ``"EVENTS"``
+``gti_extensions``       Parts of the file that can contain the good time    ``["GTI", "STDGTI"]``
+                         intervals, when the instrument was observing
+``instrument_keyword``   Header keyword with the name of the instrument      ``"INSTRUME"``
+``mode_keyword``         Header keyword with the observing mode              none
+``kev_per_channel``      Width of a channel in keV                           no energies
+``energy_offset_kev``    Energy in keV of the first channel                  0
+``first_channel``        Number of the first channel                         0
+``energy_function``      Python function for more complicated conversions    none
+``event_function``       Python function that prepares the data              none
+=======================  ==================================================  ======================
+
+The energy is calculated as
+
+.. math::
+
+    E = E_\mathrm{offset} + \Delta E \times (\mathrm{channel} - \mathrm{first\ channel}),
+
+where :math:`\Delta E` is ``kev_per_channel``. If the file already has a column called ``ENERGY``,
+Stingray uses that one.
+
+Which value is used
+===================
+
+A table can describe a mission, ``[mission]``, one of its instruments,
+``[mission.instrument]``, or an observing mode, ``[mission.instrument.mode]``. The most specific
+one wins. At the same level, your file wins over the records shipped with Stingray, which win over
+the HEASARC database. If you load more files, the last one wins.
+
+So, you can also change a mission that Stingray already knows, writing only what is different.
+The energy conversion is the exception: ``kev_per_channel`` or ``energy_function`` replace
+*all* of the previous conversion. If you change the width of the channels, write the offset and the
+first channel again, unless they are zero.
+
+When a straight line is not enough
+==================================
+
+``energy_function`` is the name of a function of yours, written as ``"module:function"``. Python
+must be able to import the module. The function receives the name of the instrument and the date
+of the observation (MJD, or ``None`` if the file does not have it), and returns *another* function,
+which transforms channels into energies:
+
+.. code-block:: python
+
+    # In my_calibration.py. In the TOML file:
+    # energy_function = "my_calibration:obscurex_energy"
+    def obscurex_energy(instrument, epoch):
+        gain = 0.5 if epoch is None or epoch < 58000 else 0.52
+
+        def convert(channel, **kwargs):
+            return gain * channel + 1e-4 * channel**2
+
+        return convert
+
+Raise a ``ValueError`` in ``obscurex_energy`` if the energy cannot be calculated: the events will be
+loaded without energies. ``kwargs`` is there because Stingray can also pass the detector number, as
+``detector_id``.
+
+``event_function`` is for files that need to be decoded before they can be used. See
+:func:`stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an example.
+
+These conversions are approximate. For a precise calibration use the response matrix of your
+observation, with the ``rmf_file`` option of :meth:`stingray.events.EventList.read`.
+If you describe a mission that could be useful to others, please consider contributing it: the
+records shipped with Stingray are in ``stingray/datasets/instruments.toml``, and have the same
+format.

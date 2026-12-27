@@ -154,7 +154,10 @@ class TestIO(object):
     def test_event_file_read_no_mission(self):
         """Test event file reading."""
         fname = os.path.join(datadir, "nomission.evt")
-        with pytest.warns(UserWarning, match="Sorting them"):
+        with (
+            pytest.warns(UserWarning, match="Mission babasone is unknown"),
+            pytest.warns(UserWarning, match="Sorting them"),
+        ):
             load_events_and_gtis(fname)
 
     def test_event_file_read_no_additional(self):

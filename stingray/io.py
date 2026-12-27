@@ -34,7 +34,10 @@ from .gti import (
     cross_two_gtis,
 )
 
+# Some of these are not used here, but other packages import them from this module.
 from .mission_support import (
+    get_instrument_info_from_header,
+    get_key_from_mission_info,
     read_mission_info,
     rough_calibration,
     get_rough_conversion_function,
@@ -439,70 +442,6 @@ def _get_additional_data(lctable, additional_columns, warn_if_missing=True):
     return additional_data
 
 
-def get_key_from_mission_info(info, key, default, inst=None, mode=None):
-    """Get the name of a header key or table column from the mission database.
-
-    Many entries in the mission database have default values that can be
-    altered for specific instruments or observing modes. Here, if there is a
-    definition for a given instrument and mode, we take that, otherwise we use
-    the default).
-
-    Parameters
-    ----------
-    info : dict
-        Nested dictionary containing all the information for a given mission.
-        It can be nested, e.g. contain some info for a given instrument, and
-        for each observing mode of that instrument.
-    key : str
-        The key to read from the info dictionary
-    default : object
-        The default value. It can be of any type, depending on the expected
-        type for the entry.
-
-    Other parameters
-    ----------------
-    inst : str
-        Instrument
-    mode : str
-        Observing mode
-
-    Returns
-    -------
-    retval : object
-        The wanted entry from the info dictionary
-
-    Examples
-    --------
-    >>> info = {'ecol': 'PI', "A": {"ecol": "BLA"}, "C": {"M1": {"ecol": "X"}}}
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode=None)
-    'BLA'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="B", mode=None)
-    'PI'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="A", mode="M1")
-    'BLA'
-    >>> get_key_from_mission_info(info, "ecol", "BU", inst="C", mode="M1")
-    'X'
-    >>> get_key_from_mission_info(info, "ghghg", "BU", inst="C", mode="M1")
-    'BU'
-    """
-    filt_info = make_dictionary_lowercase(info, recursive=True)
-    key = key.lower()
-    if inst is not None:
-        inst = inst.lower()
-        if inst in filt_info:
-            filt_info.update(filt_info[inst])
-            filt_info.pop(inst)
-    if mode is not None:
-        mode = mode.lower()
-        if mode in filt_info:
-            filt_info.update(filt_info[mode])
-            filt_info.pop(mode)
-
-    if key in filt_info:
-        return filt_info[key]
-    return default
-
-
 def lcurve_from_fits(
     fits_file,
     gtistring="GTI",
@@ -774,29 +713,16 @@ def load_events_and_gtis(
     # and the remaining information from header 1.
     if "TELESCOP" not in probe_header:
         probe_header = hdulist[1].header
-    mission_key = "MISSION"
-    if mission_key not in probe_header:
-        mission_key = "TELESCOP"
-    mission = probe_header[mission_key].lower()
+    info, mission, instr, _ = get_instrument_info_from_header(probe_header)
 
     mission_specific_processing = mission_specific_event_interpretation(mission)
     if mission_specific_processing is not None:
         mission_specific_processing(hdulist)
 
-    db = read_mission_info(mission)
-    instkey = get_key_from_mission_info(db, "instkey", "INSTRUME")
-    instr = mode = None
-    if instkey in probe_header:
-        instr = probe_header[instkey].strip()
-
-    modekey = get_key_from_mission_info(db, "dmodekey", None, instr)
-    if modekey is not None and modekey in probe_header:
-        mode = probe_header[modekey].strip()
-
     if gtistring is None:
-        gtistring = get_key_from_mission_info(db, "gti", "GTI,STDGTI", instr, mode)
+        gtistring = info.gti_extensions
     if hduname is None:
-        hduname = get_key_from_mission_info(db, "events", "EVENTS", instr, mode)
+        hduname = info.events_extension
 
     if hduname not in hdulist:
         warnings.warn(f"HDU {hduname} not found. Trying first extension")
@@ -817,11 +743,11 @@ def load_events_and_gtis(
         timesys = header["TIMESYS"].strip().lower()
 
     if column is None:
-        column = get_key_from_mission_info(db, "time", "TIME", instr, mode)
+        column = info.time_column
     ev_list = np.array(datatable.field(column), dtype=np.longdouble)
 
     detector_id = None
-    ckey = get_key_from_mission_info(db, "ccol", "NONE", instr, mode)
+    ckey = info.detector_column
     if ckey != "NONE" and ckey in datatable.columns.names:
         detector_id = datatable.field(ckey)
 
@@ -871,7 +797,7 @@ def load_events_and_gtis(
     else:
         gti_list = load_gtis(gti_file, gtistring)
 
-    pi_col = get_key_from_mission_info(db, "ecol", "PI", instr, mode)
+    pi_col = info.channel_column
     if additional_columns is None:
         additional_columns = [pi_col]
     if pi_col not in additional_columns:
@@ -1079,7 +1005,7 @@ class FITSTimeseriesReader(object):
             pi_energy_func = get_rough_conversion_function(
                 self.mission,
                 instrument=self.instr,
-                epoch=self.t_start / 86400 + self.mjdref,
+                epoch=None if self.t_start is None else self.t_start / 86400 + self.mjdref,
             )
         except ValueError:
             pi_energy_func = None
@@ -1150,37 +1076,23 @@ class FITSTimeseriesReader(object):
         # We need the minimal information to read the mission database.
         # That is, the name of the mission/telescope, the instrument and,
         # if available, the observing mode.
-        mission_key = "MISSION"
-        if mission_key not in probe_header:
-            mission_key = "TELESCOP"
-        self._add_meta_attr("mission", probe_header[mission_key].lower())
+        info, mission, instr, mode = get_instrument_info_from_header(probe_header)
+        self._add_meta_attr("mission", mission)
         self._add_meta_attr(
             "_mission_specific_processing",
             mission_specific_event_interpretation(self.mission),
         )
-
-        # Now, we read the mission info, and we try to get the relevant
-        # information from the header using the mission-specific keywords.
-        db = read_mission_info(self.mission)
-        instkey = get_key_from_mission_info(db, "instkey", "INSTRUME")
-        instr = mode = None
-        if instkey in probe_header:
-            instr = probe_header[instkey].strip()
-
-        modekey = get_key_from_mission_info(db, "dmodekey", None, instr)
-        if modekey is not None and modekey in probe_header:
-            mode = probe_header[modekey].strip()
         self._add_meta_attr("instr", instr)
         self._add_meta_attr("mode", mode)
 
         gtistring = self.gtistring
 
         if self.gtistring is None:
-            gtistring = get_key_from_mission_info(db, "gti", "GTI,STDGTI", instr, self.mode)
+            gtistring = info.gti_extensions
         self._add_meta_attr("gtistring", gtistring)
 
         if force_hduname is None:
-            hduname = get_key_from_mission_info(db, "events", "EVENTS", instr, self.mode)
+            hduname = info.events_extension
         else:
             hduname = force_hduname
 
@@ -1239,21 +1151,15 @@ class FITSTimeseriesReader(object):
         self._add_meta_attr("t_start", t_start)
         self._add_meta_attr("t_stop", t_stop)
 
-        self._add_meta_attr(
-            "time_column",
-            get_key_from_mission_info(db, "time", "TIME", instr, mode),
-        )
+        self._add_meta_attr("time_column", info.time_column)
 
-        self._add_meta_attr(
-            "detector_key",
-            get_key_from_mission_info(db, "ccol", "NONE", instr, mode),
-        )
+        self._add_meta_attr("detector_key", info.detector_column)
 
         self._add_meta_attr("mjdref", np.longdouble(high_precision_keyword_read(header, "MJDREF")))
 
         # Try to get the information needed to calculate the event energy. We start from the
         # PI column
-        default_pi_column = get_key_from_mission_info(db, "ecol", "PI", instr, self.mode)
+        default_pi_column = info.channel_column
         if isinstance(default_pi_column, str):
             default_pi_column = _case_insensitive_search_in_list(
                 default_pi_column, hdulist[self.hduname].data.columns.names
