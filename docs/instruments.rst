@@ -195,6 +195,10 @@ instead, and found an energy about five times too high.
   number of joined channels from the width of those in the response, so that it also works if they
   are not five.
 
+* The channels are counted from the first one, so the response has to contain it. If the energy where
+  the response starts is wrong by more than half of its channels, Stingray gives an error. In
+  the responses made by ``rmfgen`` that we checked (EPIC-pn, MOS1 and MOS2), it is exactly 0.
+
 Stingray first finds the *number* of the channel, and then reads its energy from the response. It
 would be wrong to look for the channel whose energy is ``PI`` / 1000 keV, because the response can
 contain a more precise energy scale. We checked this in December 2026 with files created by ``rmfgen``

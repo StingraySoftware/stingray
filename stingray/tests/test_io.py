@@ -334,11 +334,11 @@ class TestCalibrate(object):
     @pytest.mark.filterwarnings("ignore::UserWarning")
     def test_xmm_response(self, n_joined, tmp_path):
         """One channel of an XMM response joins 5 or 15 channels of the events. The energy must be
-        the one in the response, which can differ from the nominal one (here, by 4 eV)."""
-        rmf_file = write_response(tmp_path / "xmm.rmf", 4096, n_joined / 1000, e_min=0.004)
+        the one in the response, which can differ from the nominal one (here, by 2 eV)."""
+        rmf_file = write_response(tmp_path / "xmm.rmf", 4096, n_joined / 1000, e_min=0.002)
         fname = os.path.join(datadir, "xmm_test.fits")
         ev = EventList.read(fname, fmt="hea", rmf_file=rmf_file)
-        assert np.allclose(ev.energy, (ev.pi // n_joined + 0.5) * n_joined / 1000 + 0.004)
+        assert np.allclose(ev.energy, (ev.pi // n_joined + 0.5) * n_joined / 1000 + 0.002)
 
         ev2 = EventList(time=ev.time, pi=ev.pi, mission="xmm", instr="epn", rmf_file=rmf_file)
         assert np.array_equal(ev.energy, ev2.energy)
@@ -349,11 +349,15 @@ class TestCalibrate(object):
         energies = pi_to_energy(np.array([-1, 0, 1, 2, 3, 199, 200]), rmf, mission="nustar")
         assert np.allclose(energies, [0, 1.64, 1.64, 1.72, 1.72, 9.56, 0])
 
-    def test_pi_to_energy_grouped_response_not_from_start(self, tmp_path):
-        """If the first channels are missing from a grouped response, the others cannot be found."""
-        rmf = write_response(tmp_path / "cut.rmf", 100, 0.005, e_min=0.3)
+    @pytest.mark.parametrize(
+        "mission,width,e_min", [("xmm", 0.005, 0.3), ("xmm", 0.005, 0.005), ("nustar", 0.08, 1.68)]
+    )
+    def test_pi_to_energy_grouped_response_not_from_start(self, mission, width, e_min, tmp_path):
+        """If the first channels are missing from a grouped response, even only one, the others
+        cannot be found."""
+        rmf = write_response(tmp_path / "cut.rmf", 100, width, e_min=e_min)
         with pytest.raises(ValueError, match="does not start from the first channel"):
-            pi_to_energy(np.array([300, 301]), rmf, mission="xmm")
+            pi_to_energy(np.array([300, 301]), rmf, mission=mission)
 
     @pytest.mark.parametrize(
         "mission,instrument,n_channels,width,match",
