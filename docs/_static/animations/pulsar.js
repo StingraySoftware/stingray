@@ -96,6 +96,7 @@
         <input type="range" class="folding" min="1.9" max="2.1" step="0.002" value="${PERIOD}">
         <output></output>
       </label>
+      <button type="button" class="real">Use the real period</button>
     </div>
     <div class="panels">
       <div class="panel"><h4>1. The pulsar</h4>
@@ -113,8 +114,8 @@
   function start(root) {
     root.innerHTML = TEMPLATE;
     const find = (selector) => root.querySelector(selector);
-    const [playButton, moreButton, restartButton, message] =
-      [".play", ".more", ".restart", ".message"].map(find);
+    const [playButton, moreButton, restartButton, realButton, message] =
+      [".play", ".more", ".restart", ".real", ".message"].map(find);
     const [tiltSlider, foldingSlider] = [".tilt", ".folding"].map(find);
     const [starPlot, photonPlot, profilePlot] = root.querySelectorAll("svg");
 
@@ -150,6 +151,8 @@
     const flash = svg("circle", { cx: 289, cy: CY + 24, r: 12, fill: "var(--signal)" }, starPlot);
     svg("circle", { cx: 289, cy: CY + 24, r: 12, fill: "none", stroke: "var(--muted)" }, starPlot);
     svg("text", { x: 310, y: CY + 54, "text-anchor": "end" }, starPlot, "brightness");
+    svg("text", { x: 310, y: 287, "text-anchor": "end" }, starPlot,
+      `rotation period: ${PERIOD.toFixed(3)} s`);
 
     // 2. The brightness and the photons
     const [PX0, PX1] = [25, 470];
@@ -262,14 +265,14 @@
       const drift = Math.abs(time / foldingSlider.value - time / PERIOD);
       if (drift > 0.6) {
         message.textContent =
-          "The folding period is wrong: from one turn to the next, the pulse arrives at a slightly " +
-          `different phase. After ${Math.floor(time)} s the error is ${drift.toFixed(1)} turns, and the ` +
-          "pulses fall in all the bins and disappear.";
+          `The folding period is wrong, the real one is ${PERIOD.toFixed(3)} s: from one turn to the next, ` +
+          `the pulse arrives at a slightly different phase. After ${Math.floor(time)} s the error is ` +
+          `${drift.toFixed(1)} turns, and the pulses fall in all the bins and disappear.`;
       } else if (drift > 0.12) {
         message.textContent =
-          "The folding period is not exact: the pulses do not fall exactly on top of each other, and the " +
-          "profile is wider than expected. The longer the observation, the better we need to know the " +
-          "period.";
+          `The folding period is not exact, the real one is ${PERIOD.toFixed(3)} s: the pulses do not fall ` +
+          "exactly on top of each other, and the profile is wider than expected. The longer the " +
+          "observation, the better we need to know the period.";
       } else if (tiltSlider.value <= 10) {
         message.textContent =
           "The beams are almost aligned with the rotation axis: the star rotates, but its brightness " +
@@ -332,6 +335,10 @@
       update();
     });
     foldingSlider.addEventListener("input", update);
+    realButton.addEventListener("click", () => {
+      foldingSlider.value = PERIOD;
+      update();
+    });
 
     setTilt();
     update();

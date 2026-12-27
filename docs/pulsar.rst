@@ -20,7 +20,7 @@ turn, and sum them all: this is called *folding*, and the result is the *pulse p
 .. _animation-pulsar:
 
 Press "Rotate" to start the star. Then add more photons, and change the tilt of the beams and the period
-used for folding.
+used for folding. The star makes one turn in 2 s: "Use the real period" goes back to this value.
 
 .. raw:: html
 
