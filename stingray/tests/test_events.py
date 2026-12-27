@@ -7,6 +7,7 @@ import os
 import pytest
 import numpy as np
 from astropy.time import Time
+from astropy.utils import minversion
 
 from ..events import EventList
 from ..lightcurve import Lightcurve
@@ -248,7 +249,7 @@ class TestEvents(object):
             "sw00037258040xwtw2st_cl.evt.gz"
         )
 
-        ev = EventList.read(fname, fmt="hea")
+        ev = EventList.read(fname)
         assert np.isclose(ev.mjdref, 51910.00074287037)
 
     @pytest.mark.parametrize(
@@ -259,7 +260,13 @@ class TestEvents(object):
             ("EV.EVT.GZ", gzip.compress),
             ("ev.ds", bytes),
             ("ev.evt.bz2", bz2.compress),
-            ("ev", lzma.compress),
+            pytest.param(
+                "ev",
+                lzma.compress,
+                marks=pytest.mark.skipif(
+                    not minversion("astropy", "7.1"), reason="Astropy cannot open .xz FITS files"
+                ),
+            ),
         ],
     )
     def test_mission_files_are_recognized_from_their_content(self, tmp_path, name, compress):

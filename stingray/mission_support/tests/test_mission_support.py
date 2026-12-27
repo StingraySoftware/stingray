@@ -28,6 +28,15 @@ class TestAll(object):
         with pytest.raises(ValueError, match="Mission blah not recognized"):
             get_rough_conversion_function("blah")
 
+    @pytest.mark.parametrize(
+        "mission,instrument,match",
+        [("glast", "gbm", "EBOUNDS"), ("astrosat", None, "No energy conversion")],
+    )
+    def test_missing_conversion_is_explained(self, mission, instrument, match):
+        """If the channels cannot be converted to energies, the error says why."""
+        with pytest.raises(ValueError, match=match):
+            get_instrument_info(mission, instrument).get_energy_converter()
+
 
 class TestXTE(object):
     @classmethod
@@ -236,6 +245,8 @@ class TestInstrumentRecords(object):
         "text,match",
         [
             ("[bad]\nkev_per_chanel = 1.0", "kev_per_chanel.*Did you mean 'kev_per_channel'"),
+            ("[bad]\nsomething_else = 1.0", "something_else.*The valid keys are"),
+            ("[bad.cam.mode.other]\ntime_column = 'T'", "Too many levels"),
             ("[bad]\nkev_per_channel = 'a'", "kev_per_channel.*number"),
             ("[bad]\ntime_column = 3", "time_column.*text"),
             ("[bad]\nkev_per_channel = 1\nenergy_function = 'a:b'", "both"),

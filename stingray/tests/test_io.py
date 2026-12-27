@@ -402,7 +402,7 @@ class TestEnergiesInEventFile:
         fits.HDUList(hdus).writeto(fname)
         return fname
 
-    @pytest.mark.filterwarnings("error:.*(unknown|not found|not calculated)")
+    @pytest.mark.filterwarnings("error:.*(unknown|not found|not calculated):UserWarning")
     def test_gbm(self, tmp_path):
         """The channels and the energies are read by both loaders, without giving a format."""
         fname = self._write_gbm(tmp_path)
