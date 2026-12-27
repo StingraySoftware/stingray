@@ -364,6 +364,7 @@ __all__ = [
     "check_isallfinite",
     "heaviside",
     "make_dictionary_lowercase",
+    "is_fits_file",
 ]
 
 
@@ -2711,6 +2712,51 @@ def _int_sum_non_zero(array):
         if a > 0:
             sum += int(a)
     return sum
+
+
+def is_fits_file(filename):
+    """Check if a local file is a FITS file from its first bytes, and not from its name.
+
+    Files compressed with gzip, bzip2 and xz are also recognized. This is similar to what the
+    ``file`` command does. All FITS files start with ``SIMPLE  =`` (FITS Standard 4.0,
+    Section 4.4.1.1).
+
+    Parameters
+    ----------
+    filename : str
+        The name of the file. Remote files are not supported.
+
+    Returns
+    -------
+    is_fits : bool
+        ``True`` if the file is a FITS file.
+
+    Examples
+    --------
+    >>> import os
+    >>> import stingray
+    >>> datadir = os.path.join(os.path.dirname(stingray.__file__), "tests", "data")
+    >>> is_fits_file(os.path.join(datadir, "xte_test.evt.gz"))
+    True
+    >>> is_fits_file(stingray.__file__)
+    False
+    """
+    fits_start = b"SIMPLE  ="
+    with open(filename, "rb") as fobj:
+        start = fobj.read(len(fits_start))
+
+    # The compression libraries might be missing in some installations of Python
+    if start.startswith(b"\x1f\x8b"):
+        from gzip import open as open_compressed
+    elif start.startswith(b"BZh"):
+        from bz2 import open as open_compressed
+    elif start.startswith(b"\xfd7zXZ\x00"):
+        from lzma import open as open_compressed
+    else:
+        return start == fits_start
+
+    with open_compressed(filename, "rb") as fobj:
+        return fobj.read(len(fits_start)) == fits_start
 
 
 def fits_open_remote(filename, **kwargs):

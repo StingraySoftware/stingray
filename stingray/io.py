@@ -96,6 +96,7 @@ __all__ = [
     "save_as_xspec",
     "savefig",
     "to_portable_table",
+    "MissionNotFoundError",
 ]
 
 logger = setup_logger()
@@ -959,6 +960,10 @@ class EventReadOutput:
         pass
 
 
+class MissionNotFoundError(ValueError):
+    """No header of a FITS file contains the name of the mission."""
+
+
 class FITSTimeseriesReader(object):
     """Read a FITS table of event times without loading the data into memory.
 
@@ -1151,13 +1156,16 @@ class FITSTimeseriesReader(object):
         """
         hdulist = fits_open_including_remote(fname)
         self.data_hdus = hdulist
-        if not force_hduname:
-            for hdu in hdulist:
-                if "TELESCOP" in hdu.header or "MISSION" in hdu.header:
-                    probe_header = hdu.header
-                    break
+        hdus = [hdulist[force_hduname]] if force_hduname else hdulist
+        for hdu in hdus:
+            if "TELESCOP" in hdu.header or "MISSION" in hdu.header:
+                probe_header = hdu.header
+                break
         else:
-            probe_header = hdulist[force_hduname].header
+            hdulist.close()
+            raise MissionNotFoundError(
+                f"{fname} does not contain the name of the mission (keywords TELESCOP or MISSION)."
+            )
 
         # We need the minimal information to read the mission database.
         # That is, the name of the mission/telescope, the instrument and,

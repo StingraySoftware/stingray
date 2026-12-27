@@ -15,10 +15,10 @@ from .base import StingrayTimeseries
 from .filters import get_deadtime_mask
 from .gti import generate_indices_of_boundaries
 from .io import pi_to_energy, get_file_extension
-from .io import FITSTimeseriesReader
+from .io import FITSTimeseriesReader, MissionNotFoundError
 from .lightcurve import Lightcurve
 from .utils import simon, njit
-from .utils import histogram
+from .utils import histogram, is_fits_file
 
 __all__ = [
     "EventList",
@@ -602,10 +602,12 @@ class EventList(StingrayTimeseries):
         fmt: str
             Available options are 'pickle', 'hea', and any :class:`~astropy.table.Table`-supported
             format such as 'hdf5', 'ascii.ecsv', etc.
-            If not specified, it is 'hea' for files whose extension contains ``fit`` or
-            ``evt`` (e.g. ``.fits``, ``.evt``, ``.evt.gz``). For the other files, it is guessed
-            by :class:`~astropy.table.Table`. FITS files written by Stingray itself need
-            ``fmt="fits"``.
+            If not specified, it is 'hea' for all FITS files, also compressed. They are
+            recognized from their content, whatever their name, or from the extension
+            (``.fits``, ``.evt``, etc.) if they are remote. FITS files that do not contain the
+            name of the mission, such as those written by Stingray, are read as with
+            ``fmt="fits"``, with a warning. For the other files, the format is guessed by
+            :class:`~astropy.table.Table`.
 
         Other parameters
         ----------------
@@ -623,17 +625,37 @@ class EventList(StingrayTimeseries):
         ev: :class:`~stingray.events.EventList` object
             The :class:`~stingray.events.EventList` object reconstructed from file
         """
-        if fmt is None:
-            for fits_ext in ["fit", "evt"]:
-                if fits_ext in get_file_extension(filename.lower()):
-                    fmt = "hea"
-                    break
+        fmt_is_guessed = fmt is None
+        if fmt_is_guessed:
+            if "://" in filename:
+                # Do not download the file only to look at its first bytes
+                extension = get_file_extension(filename.lower())
+                is_fits = "fit" in extension or "evt" in extension
+            else:
+                is_fits = is_fits_file(filename)
+            if is_fits:
+                fmt = "hea"
         if fmt is not None and fmt.lower() in ("hea", "ogip"):
             additional_columns = kwargs.pop("additional_columns", None)
 
-            evt = FITSTimeseriesReader(
-                filename, output_class=EventList, additional_columns=additional_columns, **kwargs
-            )[:]
+            try:
+                evt = FITSTimeseriesReader(
+                    filename,
+                    output_class=EventList,
+                    additional_columns=additional_columns,
+                    **kwargs,
+                )[:]
+            except MissionNotFoundError as error:
+                # Do not catch other errors: the Astropy reader would silently lose the GTIs, the
+                # energies and the reference time of a mission file. For the same reason, do not
+                # ignore the options that only make sense for mission files.
+                if not fmt_is_guessed or kwargs:
+                    raise
+                warnings.warn(
+                    f"{error} Reading it as a table: GTIs, energies and the reference time might "
+                    "be missing. Use fmt='fits' to silence this warning."
+                )
+                evt = super().read(filename=filename, fmt="fits")
 
             if rmf_file is not None:
                 evt.convert_pi_to_energy(rmf_file)
