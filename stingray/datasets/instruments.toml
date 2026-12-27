@@ -19,6 +19,8 @@ kev_per_channel = 0.01
 [ixpe]
 kev_per_channel = 0.04
 
+# PI is in eV. The channels of the responses are wider, usually 5 eV: see "Where the numbers
+# come from" in docs/instruments.rst.
 [xmm]
 gti_extensions = ["STDGTI", "GTI0"]
 kev_per_channel = 0.001
@@ -35,6 +37,8 @@ detector_column = "PCUID"
 energy_function = "stingray.mission_support.rxte:rxte_calibration_func"
 event_function = "stingray.mission_support.rxte:rxte_pca_event_file_interpretation"
 
+# Events have the original ("absolute") channels, 0-255. Standard 2 data join them in 129:
+# https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html
 [xte.pca]
 n_channels = 256
 

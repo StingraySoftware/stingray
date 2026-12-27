@@ -151,3 +151,39 @@ fall in each of them. If the widths cannot be reconciled, you get an error.
 If you describe a mission that could be useful to others, please consider contributing it: the
 records shipped with Stingray are in ``stingray/datasets/instruments.toml``, and have the same
 format.
+
+Where the numbers come from
+===========================
+
+This section explains the choices that are not obvious from the code, with their sources.
+
+XMM-Newton events and response matrices
+---------------------------------------
+
+The ``PI`` column of XMM-Newton events is in steps of 1 eV, but the channels of the response
+matrices are usually 5 eV wide. So, the number in ``PI`` is *not* the channel number of the
+response: ``PI = 975`` is in channel 975 / 5 = 195. Before version 3.0, Stingray looked for channel 975
+instead, and found an energy about five times too high.
+
+* The official recipes to extract spectra join the channels five by five, starting from 0
+  (``spectralbinsize=5 specchannelmin=0``), with ``PI`` up to 20479 for
+  `EPIC-pn <https://www.cosmos.esa.int/web/xmm-newton/sas-thread-pn-spectrum>`__ and up to 11999 for
+  `EPIC-MOS <https://www.cosmos.esa.int/web/xmm-newton/sas-thread-mos-spectrum>`__. This gives
+  4096 and 2400 channels.
+* The program that creates the response, ``rmfgen``, `joins the channels in the same way as in the
+  spectrum <https://xmm-tools.cosmos.esa.int/external/sas/current/doc/rmfgen/node6.html>`__, and only
+  accepts spectra `whose first channel is 0
+  <https://xmm-tools.cosmos.esa.int/external/sas/current/doc/rmfgen/node7.html>`__. Stingray obtains the
+  number of joined channels from the width of those in the response, so that it also works if they
+  are not five.
+
+Stingray first finds the *number* of the channel, and then reads its energy from the response. It
+would be wrong to look for the channel whose energy is ``PI`` / 1000 keV, because the response can
+contain a more precise energy scale. We checked this in December 2026 with files created by ``rmfgen``
+2.8.7. For EPIC-MOS, channel :math:`n` starts exactly at :math:`5n` eV. For EPIC-pn, the difference
+reaches 28 eV: channel 200 is centered on 1.024 keV, and not on 1.0025 keV. The matrix in the same
+file confirms that the numbers are right: photons of 1 keV are most often detected in channel 195,
+whose energy in the file is 0.9997 keV.
+
+We do not know of a document explaining why the energies of EPIC-pn are shifted. The help of
+``rmfgen`` only says that they come from the calibration files.
