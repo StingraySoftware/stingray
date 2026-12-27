@@ -8,33 +8,50 @@
 # The most specific table wins.
 #
 # energy (keV) = energy_offset_kev + kev_per_channel * (channel - first_channel)
+#
+# Each table has the link to the document containing its values ("Source"). Please add it to
+# new ones. All links were checked in December 2026.
 
+# E = 1.6 keV + 0.04 keV * PI is the lower edge of the channel, 1.62 is the center of channel 0.
+# Source: https://heasarc.gsfc.nasa.gov/docs/nustar/nustar_faq.html ("conversion from PI channel")
 [nustar]
 kev_per_channel = 0.04
 energy_offset_kev = 1.62
 
+# Channels of 10 eV, starting from 0.
+# Source: https://heasarc.gsfc.nasa.gov/docs/nicer/mission_guide/ (description of the PI column)
 [nicer]
 kev_per_channel = 0.01
 
+# 375 channels of 40 eV. This gives the lower edge: the center of channel 0 is 0.02 keV.
+# Source: https://heasarc.gsfc.nasa.gov/docs/ixpe/analysis/ixpe_quickstart.pdf (Table 3)
 [ixpe]
 kev_per_channel = 0.04
 
 # PI is in eV. The channels of the responses are wider, usually 5 eV: see "Where the numbers
-# come from" in docs/instruments.rst.
+# come from" in docs/instruments.rst. The GTIs are in STDGTI and, if the user filtered the data,
+# in GTI000nn.
+# Source: https://xmm-tools.cosmos.esa.int/external/xmm_user_support/documentation/dfhb/evpnima.html
 [xmm]
 gti_extensions = ["STDGTI", "GTI0"]
 kev_per_channel = 0.001
 
-# This is for ACIS: PI = energy / 14.6 eV + 1, https://cxc.cfa.harvard.edu/ciao/dictionary/pi.html
+# This is for ACIS: PI = energy / 14.6 eV + 1
+# Source: https://cxc.cfa.harvard.edu/ciao/dictionary/pi.html
 [axaf]
 aliases = ["chandra"]
 first_channel = 1
 kev_per_channel = 0.0146
 
 # The HRC cannot measure the energy: this function only gives an error that explains it.
+# Source: https://cxc.cfa.harvard.edu/proposer/POG/html/chap7.html (section 7.7)
 [axaf.hrc]
 energy_function = "stingray.mission_support.chandra:hrc_calibration_func"
 
+# The columns PHA and PCUID are created by our event_function, from the description of the bits of
+# each event in the header (keyword TEVTB2). The energies are in a table, in energy_function.
+# Source (events): https://heasarc.gsfc.nasa.gov/docs/xte/abc/data_files.html
+# Source (energies): https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html
 [xte]
 aliases = ["rxte"]
 channel_column = "PHA"
@@ -42,22 +59,27 @@ detector_column = "PCUID"
 energy_function = "stingray.mission_support.rxte:rxte_calibration_func"
 event_function = "stingray.mission_support.rxte:rxte_pca_event_file_interpretation"
 
-# Events have the original ("absolute") channels, 0-255. Standard 2 data join them in 129:
-# https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html
+# Events have the original ("absolute") channels, 0-255. Standard 2 data join them in 129.
+# Source: https://heasarc.gsfc.nasa.gov/docs/xte/e-c_table.html
 [xte.pca]
 n_channels = 256
 
+# For the event files made by LaxpcSoft, which contain the energy in keV. We found no document with
+# the names of the columns: they are those of the file in stingray/tests/data/laxpc_file_read.fits.
+# Source (software): https://arxiv.org/abs/2101.07514 (section 5.2)
 [astrosat]
 instrument_keyword = "INSTRUME"
 channel_column = "Energy"
 detector_column = "LAXPC_No."
 
 # Fermi. The Large Area Telescope (LAT) measures the energy of each event, and needs nothing else.
+# Source: https://fermi.gsfc.nasa.gov/ssc/data/analysis/documentation/Cicerone/Cicerone_Data/LAT_Data_Columns.html
 [glast]
 aliases = ["fermi"]
 
 # 128 channels with different energies in each detector, listed in every event file:
-# https://arxiv.org/abs/0908.0450. See "Where the numbers come from" in docs/instruments.rst.
+# see "Where the numbers come from" in docs/instruments.rst.
+# Source: https://arxiv.org/abs/0908.0450 (section 3 and Table 2)
 [glast.gbm]
 channel_column = "PHA"
 n_channels = 128

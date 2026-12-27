@@ -153,7 +153,8 @@ fall in each of them. If the widths cannot be reconciled, you get an error.
 
 If you describe a mission that could be useful to others, please consider contributing it: the
 records shipped with Stingray are in ``stingray/datasets/instruments.toml``, and have the same
-format.
+format. Above each record, a comment has the link to the document containing its values. Please add it
+to yours.
 
 Where the numbers come from
 ===========================
