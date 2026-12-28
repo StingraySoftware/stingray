@@ -12,6 +12,8 @@ you use the bispectrum.
 **Do I need to check my old results?** Yes, if you used one of these:
 
 * good time intervals (GTIs) in power spectra or bispectra, or the ``gti`` argument;
+* the energies of photons from RXTE, XMM-Newton (with a response matrix) or Chandra/HRC or, to a lesser
+  extent, energies calculated without a response matrix for other missions;
 * the intrinsic coherence;
 * time lags of faint sources, or the error bars of lag and covariance spectra;
 * light curves with Gaussian error bars, or read from text files;
@@ -21,7 +23,7 @@ you use the bispectrum.
   ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_.
 
 See `Changes that alter the numbers`_. Power spectra, cross spectra and pulsation searches
-of photon counts, without GTIs, are the same as in version 2.5.
+of the same photons, without GTIs, are the same as in version 2.5.
 
 If your version is older than 2.5, look also at the :doc:`changelog <history>` of versions 2.4 and
 2.5, that corrected other results. For example, the powers of :class:`~stingray.multitaper.Multitaper` were
@@ -260,6 +262,51 @@ The GTIs saved *inside* the event list or the light curve were already used, wit
 of an event list) used also the bins before the first GTI and after the last one, unless you called
 ``lc.apply_gtis()`` first. This is now corrected.
 
+Energies of the photons
+-----------------------
+
+**Who is affected:** those who used the energies calculated by Stingray, for example to select photons
+or for lag and rms spectra as a function of energy. Nothing changes for NuSTAR, or if the file already
+contains the energy of each photon, as in most Chandra/ACIS files.
+
+* **XMM-Newton with a response matrix** (``rmf_file``). The energies were about five times too high, or
+  zero. Now they are right. If the response cannot be used with those events, you get an error.
+* **RXTE/PCA after 12 May 2000.** On that day, one of the five detectors (PCU 0) was damaged, and its
+  energies became different from the others. ``EventList.read`` used the values of PCU 0 for all
+  detectors: for the other four, the energies were about 5% too high at 20 keV, and up to 9 keV too high
+  in the last channels. If the file does not say which detector recorded each photon, now there is a
+  warning, and no energies.
+* **Chandra/HRC.** This camera cannot measure energies, and the values that Stingray gave were
+  meaningless. Now there is a warning, and no energies.
+* **Energies without a response matrix.** Each energy channel collects photons in a small range
+  of energies. Now we always use the center of this range. Before, it depended on the mission:
+
+  ==============  ==============  =============================================
+  Mission         Stingray 2.5    Change in Stingray 3.0
+  ==============  ==============  =============================================
+  NICER           lower edge      +5 eV
+  IXPE            lower edge      +20 eV
+  XMM-Newton      lower edge      +0.5 eV
+  Chandra/ACIS    lower edge      +7.3 eV
+  RXTE/PCA        upper edge      -0.1 to -0.2 keV in most channels below 15
+                                  keV, up to -3 keV in the last ones
+  NuSTAR          center          none
+  ==============  ==============  =============================================
+
+So, if you select photons between two energies, some photons close to the limits can change. With RXTE
+the difference can be large: in one of our test files, from 2009, 78% of the energies change by more
+than 0.5 keV.
+
+Two other changes when reading event files:
+
+* The name of the file does not matter anymore. Before, with no ``fmt``, files such as ``events.ds`` were
+  loaded without the mission, the energies and the GTIs. Now this only happens if the file does
+  not say which mission it comes from, and there is a warning.
+* :func:`~stingray.io.load_events_and_gtis` applies the clock correction ``TIMEZERO`` also to the GTIs,
+  and not only to the photons. In RXTE the difference is about 3.4 s. ``EventList.read`` already did it.
+
+The page :doc:`instruments` explains the reasons for these choices, with the sources.
+
 Intrinsic coherence
 -------------------
 
@@ -474,6 +521,8 @@ Main new features
 * **Following a quasi-periodic oscillation** that moves in frequency, also across gaps, with
   :meth:`DynamicalPowerspectrum.trace_maximum
   <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.
+* **Data from more missions**: Stingray reads the photons of Fermi/GBM with their energies, and you can
+  describe other missions in a small text file: see :doc:`instruments`.
 * **Speed**: ``import stingray`` is about 3.5 times faster, and so are, by different amounts,
   ``import stingray.pulse``, the fits in ``stingray.modeling``, the dead-time models and the
   pulsation searches with weights.
