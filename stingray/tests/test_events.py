@@ -724,11 +724,20 @@ class TestColors(object):
     def test_colors(self):
         start, stop, colors, color_errs = self.events.get_color_evolution([[0, 3], [4, 6]], 10000)
         # 5000 / 5000 = 1
-        # 2 x sqrt(5000) / 5000 = 0.0282
+        # sqrt(1 / 5000 + 1 / 5000) = 0.02
         assert np.allclose(colors, 1, rtol=0.1)
-        assert np.allclose(color_errs, 0.0282, atol=0.003)
+        assert np.allclose(color_errs, 0.02, atol=0.003)
         assert np.allclose(start, np.arange(10) * 10000)
         assert np.allclose(stop, np.arange(1, 11) * 10000)
+
+    def test_color_errors_sum_in_quadrature(self):
+        """The relative errors of the counts in the two bands, that are independent, are
+        summed in quadrature: with 400 and 100 photons, the color is 0.25 +- 0.028."""
+        energy = np.repeat([1.0, 5.0], [400, 100])
+        events = EventList(np.arange(500) + 0.5, energy=energy, gti=[[0, 500]])
+        _, _, colors, color_errs = events.get_color_evolution([[0, 3], [4, 6]])
+        assert np.allclose(colors, 0.25)
+        assert np.allclose(color_errs, 0.25 * np.sqrt(1 / 400 + 1 / 100))
 
     def test_colors_missing_energies(self):
         events = copy.deepcopy(self.events)
@@ -739,9 +748,9 @@ class TestColors(object):
     def test_colors_no_segment(self):
         start, stop, colors, color_errs = self.events.get_color_evolution([[0, 3], [4, 6]])
         # 50000 / 50000 = 1
-        # 2 x sqrt(50000) / 50000 = 0.0089
+        # sqrt(1 / 50000 + 1 / 50000) = 0.0063
         assert np.allclose(colors, 1, rtol=0.1)
-        assert np.allclose(color_errs, 0.0089, atol=0.001)
+        assert np.allclose(color_errs, 0.0063, atol=0.001)
         assert np.allclose(start, 0)
         assert np.allclose(stop, 100000)
 
