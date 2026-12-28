@@ -1,0 +1,1 @@
+``import stingray.pulse`` is more than twice as fast, because PINT, Matplotlib and parts of SciPy are now loaded only when they are used.
