@@ -832,10 +832,15 @@ class EventList(StingrayTimeseries):
 
         Returns
         -------
+        starts, stops : array-like
+            Start and stop times of the segments.
         color : array-like
             Array of colors, computed in each segment as the ratio of the
             counts in the second energy range to the counts in the first energy
             range.
+        color_err : array-like
+            Errors on the colors, from the Poisson errors of the counts in the
+            two energy ranges, summed in quadrature.
         """
         if energy_ranges is None or np.shape(energy_ranges) != (2, 2):
             raise ValueError("Energy ranges must be specified as a 2x2 array")
@@ -850,7 +855,7 @@ class EventList(StingrayTimeseries):
                 warnings.warn("No counts in one of the energy ranges. Returning NaN")
                 return np.nan, np.nan
             color = en2_ct / en1_ct
-            color_err = color * (np.sqrt(en1_ct) / en1_ct + np.sqrt(en2_ct) / en2_ct)
+            color_err = color * np.sqrt(1 / en1_ct + 1 / en2_ct)
             return color, color_err
 
         starts, stops, (colors, color_errs) = self.analyze_segments(color, segment_size)
