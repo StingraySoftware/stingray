@@ -6,10 +6,7 @@ import functools
 import math
 from collections.abc import Iterable
 import warnings
-from scipy.optimize import minimize, basinhopping
-import scipy.stats
 import numpy as np
-import matplotlib.pyplot as plt
 
 from .fftfit import fftfit as taylor_fftfit
 from ..utils import simon, jit
@@ -1048,6 +1045,7 @@ def _plot_TOA_fit(
     profile, template, toa, mod=None, toaerr=None, additional_phase=0.0, show=True, period=1
 ):
     """Plot diagnostic information on the TOA."""
+    import matplotlib.pyplot as plt
     from scipy.interpolate import interp1d
     import time
 

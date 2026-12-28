@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.optimize import minimize, brentq
 
 __all__ = [
     "fftfit",
@@ -92,6 +91,8 @@ def fftfit(prof, template):
     mean_phase, std_phase : floats
         Mean and standard deviation of the phase
     """
+    from scipy.optimize import brentq
+
     # Subtract mean
     prof = prof - np.mean(prof)
     nbin = len(prof)

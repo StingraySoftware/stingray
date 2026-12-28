@@ -4,11 +4,8 @@ import warnings
 import tempfile
 
 import numpy as np
-import scipy
 from scipy import special
-import scipy.signal
 from astropy.table import Table
-import matplotlib.pyplot as plt
 from stingray.loggingconfig import setup_logger
 
 logger = setup_logger()
@@ -76,7 +73,9 @@ def convolve(a, b, mode="ols", memout=None):
     if mode == "ols":
         return convolve_ols(a, b, memout=memout)
 
-    return scipy.signal.fftconvolve(a, b, mode="same")
+    from scipy.signal import fftconvolve
+
+    return fftconvolve(a, b, mode="same")
 
 
 @njit()
@@ -447,6 +446,8 @@ def accelsearch(
     freq = fftfreq(len(spectr), dt)
 
     if debug:
+        import matplotlib.pyplot as plt
+
         _good_f = freq > 0
         fig = plt.figure(figsize=(12, 8))
         plt.plot(freq[_good_f], (spectr * spectr.conj()).real[_good_f], label="initial PDS")

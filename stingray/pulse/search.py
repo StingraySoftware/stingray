@@ -4,8 +4,6 @@ from .pulsar import ef_profile_stat, pdm_profile_stat
 from .pulsar import _per_event_array, fold_events, z_n, pulse_phase
 from ..utils import jit, HAS_NUMBA
 from ..utils import contiguous_regions
-from astropy.stats import poisson_conf_interval
-import matplotlib.pyplot as plt
 
 
 __all__ = [
@@ -609,6 +607,8 @@ def plot_profile(phase, profile, err=None, ax=None):
         Axis where the profile was plotted.
     """
     if ax is None:
+        import matplotlib.pyplot as plt
+
         plt.figure("Pulse profile")
         ax = plt.subplot()
     mean = np.mean(profile)
@@ -617,6 +617,8 @@ def plot_profile(phase, profile, err=None, ax=None):
         profile = np.concatenate((profile, profile))
     ax.plot(phase, profile, drawstyle="steps-mid")
     if err is None:
+        from astropy.stats import poisson_conf_interval
+
         err_low, err_high = poisson_conf_interval(mean, interval="frequentist-confidence", sigma=1)
         ax.axhspan(err_low, err_high, alpha=0.5)
     else:
@@ -659,6 +661,8 @@ def plot_phaseogram(phaseogram, phase_bins, time_bins, unit_str="s", ax=None, **
         Axis where the phaseogram was plotted.
     """
     if ax is None:
+        import matplotlib.pyplot as plt
+
         plt.figure("Phaseogram")
         ax = plt.subplot()
 

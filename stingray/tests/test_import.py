@@ -17,21 +17,39 @@ HEAVY = [
 ]
 
 
-@pytest.fixture(scope="module")
-def loaded_by_import():
-    """Packages in HEAVY that a fresh ``import stingray`` loads."""
+# The same, for modules that ``import stingray`` does not load.
+HEAVY_PULSE = [
+    "matplotlib",
+    "scipy.signal",
+]
+
+
+def _loaded_by_import(module, packages):
+    """Which of ``packages`` are loaded by importing ``module`` in a fresh interpreter."""
     # A fresh interpreter, because in the test session they are already loaded.
-    code = f"import sys, stingray; print(' '.join(p for p in {HEAVY!r} if p in sys.modules))"
+    code = f"import sys, {module}; print(' '.join(p for p in {packages!r} if p in sys.modules))"
     out = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     ).stdout
     return set(out.split())
 
 
+@pytest.fixture(scope="module")
+def loaded_by_import():
+    """Packages in HEAVY that a fresh ``import stingray`` loads."""
+    return _loaded_by_import("stingray", HEAVY)
+
+
 @pytest.mark.parametrize("package", HEAVY)
 def test_import_stingray_does_not_load(package, loaded_by_import):
     """``import stingray`` must not load a package that only some functions need."""
     assert package not in loaded_by_import
+
+
+@pytest.mark.parametrize("module", ["stingray.pulse", "stingray.pulse.accelsearch"])
+def test_import_pulse_does_not_load_heavy_packages(module):
+    """Importing the pulsar tools must not load packages that only some functions need."""
+    assert _loaded_by_import(module, HEAVY_PULSE) == set()
 
 
 def _stingray_modules():
