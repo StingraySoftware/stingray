@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from stingray.pulse.accelsearch import accelsearch, create_responses, _create_responses
+from stingray.pulse.accelsearch import convolve
 from stingray.utils import HAS_NUMBA
 
 
@@ -20,6 +21,15 @@ def test_create_responses_old_name_warns_and_matches():
     assert np.size(new[1]) == 1
     for a, b in zip(new, old):
         assert np.array_equal(np.asarray(a), np.asarray(b))
+
+
+@pytest.mark.parametrize("mode", ["ols", "scipy"])
+def test_convolve_matches_numpy(mode):
+    """The two methods for the convolution give the same result as the direct sum of NumPy."""
+    rng = np.random.default_rng(1217)
+    a = rng.normal(size=200) + 1j * rng.normal(size=200)
+    b = rng.normal(size=11) + 1j * rng.normal(size=11)
+    assert np.allclose(convolve(a, b, mode=mode), np.convolve(a, b, mode="same"))
 
 
 def phase(time, freq, fdot=0.0):
