@@ -5,7 +5,11 @@ import os
 from stingray.gti import cross_gtis, append_gtis, load_gtis, get_btis, join_gtis
 from stingray.gti import check_separate, create_gti_mask, check_gtis, merge_gtis
 from stingray.gti import create_gti_from_condition, gti_border_bins
-from stingray.gti import time_intervals_from_gtis, bin_intervals_from_gtis
+from stingray.gti import (
+    bin_intervals_from_gtis,
+    calculate_segment_bin_start,
+    time_intervals_from_gtis,
+)
 from stingray.gti import create_gti_mask_complete, join_equal_gti_boundaries
 from stingray.gti import split_gtis_at_indices, split_gtis_by_exposure
 from stingray.gti import generate_indices_of_segment_boundaries_binned
@@ -355,6 +359,37 @@ class TestGTI(object):
 
         assert np.allclose(start_bins, np.array([0, 1, 2, 3, 6]))
         assert np.allclose(stop_bins, np.array([2, 3, 4, 5, 8]))
+
+    @pytest.mark.parametrize("fraction_step", [0.5, 0.25, 0.1])
+    def test_calculate_segment_bin_start_overlap(self, fraction_step):
+        """Ensure overlapping segments never extend beyond stopbin."""
+        st = calculate_segment_bin_start(0, 100, 30, fraction_step=fraction_step)
+        assert st.size > 0
+        assert np.all(st + 30 <= 100)
+        assert st[-1] + int(30 * fraction_step) + 30 > 100
+
+    def test_calculate_segment_bin_start_no_segment_fits(self):
+        """Ensure an empty integer array is returned when no segment fits."""
+        short = calculate_segment_bin_start(0, 20, 30, fraction_step=0.5)
+        empty = calculate_segment_bin_start(10, 10, 5, fraction_step=0.5)
+        assert short.size == 0
+        assert empty.size == 0
+        assert np.issubdtype(short.dtype, np.integer)
+        assert np.issubdtype(empty.dtype, np.integer)
+
+    def test_bin_intervals_from_gtis_overlap_within_gtis(self):
+        """Ensure overlapping bin intervals stay inside each GTI boundary."""
+        times = np.arange(0.5, 200)
+        gti = [[0, 100], [120, 195]]
+        start_bins, stop_bins = bin_intervals_from_gtis(gti, 30, times, fraction_step=0.25)
+        assert start_bins.size > 0
+        assert np.all(stop_bins <= times.size)
+        first_gti_stops = stop_bins[start_bins < 100]
+        second_gti_stops = stop_bins[start_bins >= 120]
+        assert first_gti_stops.size > 0
+        assert second_gti_stops.size > 0
+        assert np.all(first_gti_stops <= 100)
+        assert np.all(second_gti_stops <= 195)
 
     def test_gti_border_bins(self):
         times = np.arange(0.5, 2.5)

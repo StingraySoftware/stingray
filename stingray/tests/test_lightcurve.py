@@ -332,6 +332,22 @@ class TestChunks(object):
         assert np.allclose(nevar * mean**2, evar, rtol=0.01)
         assert np.allclose(nevar_err * mean**2, evar_err, rtol=0.01)
 
+    def test_analyze_segments_overlap_stays_in_gtis(self):
+        """Ensure overlapping segments do not read into gaps or past the light curve end."""
+        time = np.arange(0.5, 512)
+        counts = np.full(time.size, 100.0)
+        counts[(time > 220) & (time < 280)] = 0.0
+        lc = Lightcurve(time, counts, gti=[[0, 220], [280, 500]], dt=1, skip_checks=True)
+
+        _, _, mins = lc.analyze_segments(lambda x: np.min(x.counts), 64, fraction_step=0.5)
+        assert mins.size > 0
+        assert np.all(mins == 100.0)
+
+        lc.gti = np.array([[0, 220], [280, 512]])
+        _, _, mins_end = lc.analyze_segments(lambda x: np.min(x.counts), 64, fraction_step=0.5)
+        assert mins_end.size > 0
+        assert np.all(mins_end == 100.0)
+
 
 class TestLightcurve(object):
     @classmethod

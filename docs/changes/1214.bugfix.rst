@@ -1,0 +1,1 @@
+``calculate_segment_bin_start()`` now drops all overlapping segments (``fraction_step < 1``) that would extend beyond the end of a GTI, preventing ``bin_intervals_from_gtis()`` and ``analyze_segments()`` from including gap data or raising an ``IndexError``.
