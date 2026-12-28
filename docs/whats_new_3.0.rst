@@ -20,7 +20,9 @@ you use the bispectrum.
 * simulated light curves, or impulse responses;
 * the dead-time model at very high count rates;
 * error bars on the power or the amplitude of a pulsation, if you calculated them with
-  ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_.
+  ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_;
+* upper limits from ``power_upper_limit``, ``amplitude_upper_limit`` or ``pf_upper_limit``, if you used a
+  two-sided confidence level (for example, ``c=0.9973`` for 3 sigma): see the same section.
 
 See `Changes that alter the numbers`_. Power spectra, cross spectra and pulsation searches
 of the same photons, without GTIs, are the same as in version 2.5.
@@ -496,7 +498,8 @@ one harmonic the result is similar. With many, it is very wrong: with 10 harmoni
 the 1-sigma interval contained the true value 1% of the times, instead of 68%.
 
 The upper end of a 3-sigma interval is also the 3-sigma upper limit. An upper limit is *one-sided*: with
-:func:`~stingray.stats.power_upper_limit`, use ``c=0.99865`` for 3 sigma. Detection levels and significances
+:func:`~stingray.stats.power_upper_limit`, use ``c=0.99865`` for 3 sigma. With the two-sided
+value, ``c=0.9973``, the limit is only a 2.8-sigma one, and it is too low. Detection levels and significances
 were already one-sided, and did not change.
 
 Main new features
