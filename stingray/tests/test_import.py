@@ -19,8 +19,11 @@ HEAVY = [
 
 # The same, for modules that ``import stingray`` does not load.
 HEAVY_PULSE = [
+    "pint",
     "matplotlib",
+    "scipy.stats",
     "scipy.signal",
+    "scipy.optimize",
 ]
 
 

@@ -10,7 +10,6 @@ import numpy as np
 
 from .fftfit import fftfit as taylor_fftfit
 from ..utils import simon, jit
-from . import HAS_PINT, get_model, toa
 
 
 __all__ = [
@@ -33,6 +32,15 @@ __all__ = [
     "get_orbital_correction_from_ephemeris_file",
     "load_and_prepare_TOAs",
 ]
+
+
+def __getattr__(name):
+    """Give access to the PINT names of ``stingray.pulse``, without importing PINT before."""
+    from stingray import pulse
+
+    if name in pulse._PINT_NAMES:
+        return getattr(pulse, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _default_value_if_no_key(dictionary, key, default):
@@ -1164,6 +1172,8 @@ def load_and_prepare_TOAs(mjds, ephem="DE421"):
     ImportError
         If the optional dependency PINT is not installed.
     """
+    from . import HAS_PINT, toa
+
     if not HAS_PINT:
         raise ImportError(
             "You need the optional dependency PINT to use this "
@@ -1224,6 +1234,7 @@ def get_orbital_correction_from_ephemeris_file(
     """
     from scipy.interpolate import interp1d
     from astropy import units
+    from . import HAS_PINT, get_model
 
     if not HAS_PINT:
         raise ImportError(
