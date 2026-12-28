@@ -52,7 +52,10 @@ def test_import_stingray_does_not_load(package, loaded_by_import):
 @pytest.mark.parametrize("module", ["stingray.pulse", "stingray.pulse.accelsearch"])
 def test_import_pulse_does_not_load_heavy_packages(module):
     """Importing the pulsar tools must not load packages that only some functions need."""
-    assert _loaded_by_import(module, HEAVY_PULSE) == set()
+    # stingray.pulse needs astropy.modeling, that in old versions (e.g. Astropy 6.1) loads
+    # scipy.optimize by itself.
+    loaded_by_astropy = _loaded_by_import("astropy.modeling", HEAVY_PULSE)
+    assert _loaded_by_import(module, HEAVY_PULSE) - loaded_by_astropy == set()
 
 
 def _stingray_modules():
