@@ -443,6 +443,8 @@ Main new features
   probability of coming from the source: see :func:`~stingray.pulse.z_n` and
   :func:`~stingray.pulse.htest`. There are also functions for the significance of the H-test,
   such as :func:`~stingray.stats.htest_probability`.
+* **Error bars on the power of a pulsation**, that take into account the power added by noise: see
+  :func:`~stingray.stats.signal_power_interval`.
 * **Following a quasi-periodic oscillation** that moves in frequency, also across gaps, with
   :meth:`DynamicalPowerspectrum.trace_maximum
   <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.

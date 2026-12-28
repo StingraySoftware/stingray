@@ -22,6 +22,7 @@ from stingray.stats import (
     power_upper_limit,
     amplitude_upper_limit,
     power_confidence_limits,
+    signal_power_interval,
 )
 
 
@@ -73,6 +74,15 @@ def test_zn_detection_level():
     np.testing.assert_almost_equal(
         z2_n_detection_level(4, 0.01, ntrial=2), z2_n_detection_level(4, epsilon_corr)
     )
+
+
+def test_zn_detection_level_is_one_sided():
+    """Noise exceeds the detection level as often as requested, not half of the times."""
+    rng = np.random.default_rng(76)
+    nphot = 200
+    phases = rng.uniform(0, 2 * np.pi, (10000, nphot))
+    z2 = 2 / nphot * (np.cos(phases).sum(axis=1) ** 2 + np.sin(phases).sum(axis=1) ** 2)
+    assert np.isclose(np.mean(z2 > z2_n_detection_level(1, epsilon=0.1)), 0.1, atol=0.015)
 
 
 def test_htest_detection_level():
@@ -252,6 +262,41 @@ class TestClassicalSignificances(object):
         vals = np.random.uniform(0, maxval, 10)
         for val in vals:
             assert np.isclose(power_upper_limit(val, c=c, n=n, summed_flag=summed_flag), 0.0)
+
+    @pytest.mark.parametrize("n", [1, 4, 7.5])
+    @pytest.mark.parametrize("nsigma", [1, 3])
+    @pytest.mark.parametrize("summed_flag", [True, False])
+    def test_signal_power_interval(self, n, nsigma, summed_flag):
+        """Measuring less than pmeas (more than pmeas) is as unlikely as requested if the true
+        signal is at the upper (lower) end of the interval. The upper end is also the one-sided
+        upper limit for the same number of sigmas."""
+        tail = stats.norm.sf(nsigma)
+        for total in (60.0, 1000.0):
+            pmeas = total if summed_flag else total / n
+            low, high = signal_power_interval(pmeas, n, c=1 - 2 * tail, summed_flag=summed_flag)
+            assert 0 < low < high
+            total_low, total_high = (low, high) if summed_flag else (low * n, high * n)
+            assert np.isclose(stats.ncx2.sf(total, 2 * n, total_low), tail, rtol=1e-4)
+            assert np.isclose(stats.ncx2.cdf(total, 2 * n, total_high), tail, rtol=1e-4)
+            upper_limit = power_upper_limit(pmeas, n, c=1 - tail, summed_flag=summed_flag)
+            assert np.isclose(high, upper_limit)
+
+    def test_signal_power_interval_groth(self):
+        """Example from Groth (1975), Sect. III: if the measured power is 3, the 95% upper limit is
+        7.7. His powers are half of ours."""
+        assert np.isclose(signal_power_interval(2 * 3, n=1, c=0.90)[1], 2 * 7.7, atol=0.1)
+
+    def test_signal_power_interval_best_value(self):
+        """With c=0 the two ends coincide, and noise is subtracted from the measured power."""
+        low, high = signal_power_interval(100, n=10, c=0)
+        assert np.isclose(low, high)
+        assert np.isclose(low, 100 - 2 * 10, atol=1.5)
+
+    def test_signal_power_interval_only_noise(self):
+        """If noise alone easily gives the measured power, the signal can be zero."""
+        low, high = signal_power_interval(5, n=2, c=0.95)
+        assert low == 0
+        assert high > 5
 
 
 @pytest.mark.parametrize(
