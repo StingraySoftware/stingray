@@ -26,6 +26,7 @@ __all__ = [
     "equivalent_gaussian_Nsigma_from_logp",
     "power_confidence_limits",
     "power_upper_limit",
+    "signal_power_interval",
     "pf_from_ssig",
     "pf_from_a",
     "pf_upper_limit",
@@ -74,6 +75,9 @@ def equivalent_gaussian_Nsigma_from_logp(logp):
     Gaussian probability density function using the mpmath library
     between Nsigma and +inf.
 
+    The conversion is one-sided: 3 sigma correspond to p = 0.00135. If the p-value is two-sided
+    (3 sigma for p = 0.0027), divide it by two before using this function.
+
     Examples
     --------
     >>> pvalues = [0.15865525393145707, 0.0013498980316301035,
@@ -108,6 +112,9 @@ def equivalent_gaussian_Nsigma(p):
     The example values below are obtained by brute-force integrating the
     Gaussian probability density function using the mpmath library
     between Nsigma and +inf.
+
+    The conversion is one-sided: 3 sigma correspond to p = 0.00135. If the p-value is two-sided
+    (3 sigma for p = 0.0027), divide it by two before using this function.
 
     Examples
     --------
@@ -387,6 +394,8 @@ def p_single_trial_from_p_multitrial(pn, n):
 def fold_profile_probability(stat, nbin, ntrial=1):
     """Calculate the probability of a certain folded profile, due to noise.
 
+    This is a one-sided probability: the one of obtaining this value or a *higher* one.
+
     Parameters
     ----------
     stat : float
@@ -438,6 +447,8 @@ def fold_detection_level(nbin, epsilon=0.01, ntrial=1):
     """Return the detection level for a folded profile.
 
     See Leahy et al. (1983).
+
+    This is a one-sided test: only values *higher* than the detection level are detections.
 
     Parameters
     ----------
@@ -582,6 +593,8 @@ def phase_dispersion_detection_level(nsamples, nbin, epsilon=0.01, ntrial=1):
 def z2_n_probability(z2, n, ntrial=1, n_summed_spectra=1):
     """Calculate the probability of a certain folded profile, due to noise.
 
+    This is a one-sided probability: the one of obtaining this value or a *higher* one.
+
     Parameters
     ----------
     z2 : float
@@ -640,6 +653,8 @@ def z2_n_detection_level(n=2, epsilon=0.01, ntrial=1, n_summed_spectra=1):
     """Return the detection level for the Z^2_n statistics.
 
     See Buccheri et al. (1983), Bendat and Piersol (1971).
+
+    This is a one-sided test: only values *higher* than the detection level are detections.
 
     Parameters
     ----------
@@ -716,6 +731,8 @@ def htest_probability(h, ntrial=1):
     standard H-test with ``nmax=20`` and carries over to the weighted H-test
     (Kerr 2011, ApJ, 732, 38, Section 2.2; see also Appendix for ``nmax >= 10``).
 
+    This is a one-sided probability: the one of obtaining this value or a *higher* one.
+
     Parameters
     ----------
     h : float or array-like
@@ -743,6 +760,8 @@ def htest_detection_level(epsilon=0.01, ntrial=1):
     Inverts the asymptotic distribution :math:`P(>H) = \exp(-0.4 H)` from
     de Jager & Büsching (2010, A&A, 517, L9) for ``nmax=20``, which also
     applies to the weighted H-test (Kerr 2011, ApJ, 732, 38, Section 2.2).
+
+    This is a one-sided test: only values *higher* than the detection level are detections.
 
     Parameters
     ----------
@@ -776,6 +795,8 @@ def pds_probability(level, ntrial=1, n_summed_spectra=1, n_rebin=1):
     Spectrum of nbins bins, normalized a la Leahy (1983), based on
     the 2-dof :math:`{\chi}^2` statistics, corrected for rebinning (n_rebin)
     and multiple PDS averaging (n_summed_spectra)
+
+    This is a one-sided probability: the one of obtaining this value or a *higher* one.
 
     Parameters
     ----------
@@ -863,6 +884,8 @@ def pds_detection_level(epsilon=0.01, ntrial=1, n_summed_spectra=1, n_rebin=1):
     the 2-dof :math:`{\chi}^2` statistics, corrected for rebinning (n_rebin)
     and multiple PDS averaging (n_summed_spectra)
 
+    This is a one-sided test: only values *higher* than the detection level are detections.
+
     Parameters
     ----------
     epsilon : float
@@ -942,6 +965,8 @@ def power_confidence_limits(preal, n=1, c=0.95, summed_flag=True):
     This is to be used when we *expect* a given power (e.g. from the pulsed
     fraction measured in previous observations) and we want to know the
     range of values the measured power could take to a given confidence level.
+    For the opposite problem, the range of signal powers that can give a
+    *measured* power, use `signal_power_interval` or `power_upper_limit`.
     Adapted from Vaughan et al. 1994, noting that, after appropriate
     normalization of the spectral stats, the distribution of powers in the PDS
     and the Z^2_n searches is always described by a noncentral chi squared
@@ -1005,6 +1030,9 @@ def power_upper_limit(pmeas, n=1, c=0.95, summed_flag=True):
     integrating the CDF of this probability distribution, we start from a
     reasonable approximation and fit to find the preal that gives pmeas as
     a (e.g.95%) confidence limit.
+
+    This limit is one-sided: c=0.99865 for 3 sigma. For a two-sided interval, see
+    `signal_power_interval`.
 
     As Vaughan+94 shows, this power is always larger than the observed one.
     This is because we are looking for the maximum signal power that,
@@ -1074,6 +1102,65 @@ def power_upper_limit(pmeas, n=1, c=0.95, summed_flag=True):
         return sol
     else:
         return sol / n
+
+
+def signal_power_interval(pmeas, n=1, c=0.95, summed_flag=True):
+    """Confidence interval on signal power, given a measured power in the PDS/Z search.
+
+    This is the function to use to put error bars on a detected signal. It accounts for the
+    noise that is always present in the measured power (on average, 2 for each summed power).
+    To know instead what powers one could *measure* for a known signal, see
+    `power_confidence_limits`.
+
+    The interval is two-sided. If the signal was at its lower end, noise would give a power
+    higher than ``pmeas`` with probability (1 - c) / 2. If it was at its upper end, noise would
+    give a power lower than ``pmeas`` with the same probability. As a consequence, the upper end
+    of an N-sigma interval is the one-sided N-sigma upper limit from `power_upper_limit`.
+
+    The probability distribution of the measured power is a noncentral chi squared (Groth 1975,
+    ApJS, 29, 285; Vaughan et al. 1994, ApJ, 435, 362). Here, powers are normalized as in Leahy
+    et al. (1983) and Vaughan et al. (1994): noise alone gives 2 on average. The powers in
+    Groth (1975) are a factor of 2 smaller.
+
+    The interval does not consider that a candidate was selected because it was the highest of
+    many trials: just above the detection level, the signal power tends to be overestimated.
+
+    Parameters
+    ----------
+    pmeas: float
+        The measured value of power
+
+    Other Parameters
+    ----------------
+    n: int or float
+        The number of summed powers to obtain pmeas, as in `power_upper_limit`. In general, half
+        of the degrees of freedom: for epoch folding, use ``(nbin - 1) / 2``
+    c: float
+        The confidence level (e.g. 0.6827 for 1 sigma, 0.9973 for 3 sigma). With ``c=0``, the two
+        ends are the same: the signal power for which noise gives powers higher or lower
+        than ``pmeas`` with equal probability. This can be used as the best estimate.
+    summed_flag: bool
+        If True, pmeas is the sum of n powers. If False, pmeas is the average
+        of n powers. See `power_upper_limit`
+
+    Returns
+    -------
+    psig: (float, float)
+        The lower and upper ends of the interval on the signal power. They are 0 if noise
+        alone can easily give ``pmeas``
+
+    Examples
+    --------
+    >>> interval = signal_power_interval(40, n=2, c=0.6827)
+    >>> assert np.allclose(interval, [25.6, 50.5], atol=0.1)
+    >>> best, _ = signal_power_interval(40, n=2, c=0)
+    >>> assert np.isclose(best, 37, atol=0.1)
+    """
+    low, high = [
+        power_upper_limit(pmeas, n=n, c=prob, summed_flag=summed_flag)
+        for prob in ((1 - c) / 2, (1 + c) / 2)
+    ]
+    return low, high
 
 
 def amplitude_upper_limit(

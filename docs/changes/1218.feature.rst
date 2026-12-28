@@ -1,0 +1,1 @@
+Added ``stingray.stats.signal_power_interval``, the confidence interval on the power of a signal given the measured power, for power spectra, :math:`Z^2_n` searches and epoch folding.
