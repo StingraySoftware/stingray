@@ -186,6 +186,9 @@ Compatibility and Dependencies
       (e.g. ``matplotlib``, ``scipy.stats``, ``scipy.signal``,
       ``scipy.optimize``, ``astropy.table``, ``h5py``) are imported
       inside the functions that use them, not at the top of the module.
+      ``import stingray.pulse`` must not load Matplotlib, these parts of
+      SciPy, or PINT: PINT is loaded only when some code uses it, or asks
+      for ``HAS_PINT``, ``get_model`` or ``toa``.
       ``stingray/tests/test_import.py`` checks this.
    -  **Public names:** every module lists its public functions and
       classes in ``__all__``; only those are documented. Only the main

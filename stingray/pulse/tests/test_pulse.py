@@ -1,3 +1,5 @@
+import importlib
+
 import numpy as np
 from stingray.pulse import fold_events, get_TOA, phase_exposure
 from stingray.pulse import ef_profile_stat, z_n, pulse_phase
@@ -750,6 +752,24 @@ def test_load_and_prepare_TOAs_without_pint_raises():
     """Without the optional PINT package, the public TOA loader raises ImportError."""
     with pytest.raises(ImportError):
         load_and_prepare_TOAs(np.array([55000.0]))
+
+
+@pytest.mark.parametrize("module", ["stingray.pulse", "stingray.pulse.pulsar"])
+def test_pint_names_are_available(module):
+    """The PINT names can be imported from both modules, and are None if PINT is not installed."""
+    mod = importlib.import_module(module)
+    assert mod.HAS_PINT is HAS_PINT
+    if HAS_PINT:
+        import pint.models
+        import pint.toa
+
+        assert mod.get_model is pint.models.get_model
+        assert mod.toa is pint.toa
+    else:
+        assert mod.get_model is None
+        assert mod.toa is None
+    with pytest.raises(AttributeError, match="not_a_name"):
+        mod.not_a_name
 
 
 def test_default_ephemeris_is_DE421():

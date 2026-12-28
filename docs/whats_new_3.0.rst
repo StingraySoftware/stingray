@@ -446,5 +446,6 @@ Main new features
 * **Following a quasi-periodic oscillation** that moves in frequency, also across gaps, with
   :meth:`DynamicalPowerspectrum.trace_maximum
   <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.
-* **Speed**: ``import stingray`` is about 3.5 times faster, and so are, by different amounts, the
-  fits in ``stingray.modeling``, the dead-time models and the pulsation searches with weights.
+* **Speed**: ``import stingray`` is about 3.5 times faster, and so are, by different amounts,
+  ``import stingray.pulse``, the fits in ``stingray.modeling``, the dead-time models and the
+  pulsation searches with weights.
