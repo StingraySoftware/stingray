@@ -1308,9 +1308,7 @@ def calculate_segment_bin_start(startbin, stopbin, nbin, fraction_step=1):
     4
     """
     st = np.arange(startbin, stopbin, int(nbin * fraction_step), dtype=int)
-    if st[-1] + nbin > stopbin:
-        return st[:-1]
-    return st
+    return st[st + nbin <= stopbin]
 
 
 def bin_intervals_from_gtis(gtis, segment_size, time, dt=None, fraction_step=1, epsilon=0.001):
