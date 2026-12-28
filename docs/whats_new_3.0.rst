@@ -16,7 +16,9 @@ you use the bispectrum.
 * time lags of faint sources, or the error bars of lag and covariance spectra;
 * light curves with Gaussian error bars, or read from text files;
 * simulated light curves, or impulse responses;
-* the dead-time model at very high count rates.
+* the dead-time model at very high count rates;
+* error bars on the power or the amplitude of a pulsation, if you calculated them with
+  ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_.
 
 See `Changes that alter the numbers`_. Power spectra, cross spectra and pulsation searches
 of photon counts, without GTIs, are the same as in version 2.5.
@@ -424,6 +426,32 @@ Other corrections
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
   old one, use ``ephem="DE405"``.
 
+Error bars and upper limits on pulsations
+-----------------------------------------
+
+When you detect a pulsation, the power that you measure contains the signal, but also some noise. The new
+function :func:`~stingray.stats.signal_power_interval` gives the interval of signal powers that are compatible
+with the measured one, for power spectra, :math:`Z^2_n` searches and epoch folding:
+
+.. code-block:: python
+
+    from stingray.stats import a_from_ssig, signal_power_interval
+
+    # Z^2_2 = 40, with 30000 photons
+    low, high = signal_power_interval(40, n=2, c=0.6827)  # 1 sigma
+    best, _ = signal_power_interval(40, n=2, c=0)  # best value
+    # The amplitude of the pulsation: 0.050, between 0.041 and 0.058
+    amplitude = a_from_ssig(best, 30000)
+
+Before, it was easy to use :func:`~stingray.stats.power_confidence_limits` for this. That function did not
+change, but it answers the opposite question: which powers can we measure, if we already know the signal? With
+one harmonic the result is similar. With many, it is very wrong: with 10 harmonics and a signal power of 40,
+the 1-sigma interval contained the true value 1% of the times, instead of 68%.
+
+The upper end of a 3-sigma interval is also the 3-sigma upper limit. An upper limit is *one-sided*: with
+:func:`~stingray.stats.power_upper_limit`, use ``c=0.99865`` for 3 sigma. Detection levels and significances
+were already one-sided, and did not change.
+
 Main new features
 =================
 
@@ -443,8 +471,6 @@ Main new features
   probability of coming from the source: see :func:`~stingray.pulse.z_n` and
   :func:`~stingray.pulse.htest`. There are also functions for the significance of the H-test,
   such as :func:`~stingray.stats.htest_probability`.
-* **Error bars on the power of a pulsation**, that take into account the power added by noise: see
-  :func:`~stingray.stats.signal_power_interval`.
 * **Following a quasi-periodic oscillation** that moves in frequency, also across gaps, with
   :meth:`DynamicalPowerspectrum.trace_maximum
   <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.
