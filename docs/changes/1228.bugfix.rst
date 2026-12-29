@@ -1,0 +1,1 @@
+``stingray.spectroscopy.get_mean_phase_difference()`` now calculates the error on the mean from the scatter of the segments.

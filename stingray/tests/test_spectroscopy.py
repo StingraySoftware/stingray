@@ -361,6 +361,38 @@ def test_mean_phase_difference_recovers_input(psi):
     np.testing.assert_allclose(measured, psi, atol=1e-6)
 
 
+@pytest.mark.parametrize("mean_psi", [0.0, 1.5])
+@pytest.mark.parametrize("scatter", [0.0, 0.1])
+def test_mean_phase_difference_error(mean_psi, scatter):
+    """The error on the mean comes from the scatter of the segments. It is zero if they all have
+    the same phase difference, also when this is close to 0, which is the same as pi."""
+    dt = 1 / 64
+    n_seg = 4
+    time = (np.arange(n_seg * 128) + 0.5) * dt
+    phase = 2 * np.pi * 2 * time
+    psi = np.repeat(mean_psi + scatter * np.array([-1, 1, -1, 1]), 128)
+    counts = 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 2 * (psi + 0.3))
+    lc = Lightcurve(time, counts, dt=dt, gti=[[0, n_seg * 2]])
+    cs = AveragedCrossspectrum(lc, lc, segment_size=2, norm="none", silent=True)
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    measured, error = spec.get_mean_phase_difference(cs, model)
+
+    np.testing.assert_allclose(spec.psi_distance(measured, mean_psi), 0, atol=1e-6)
+    np.testing.assert_allclose(error, scatter / np.sqrt(n_seg - 1), atol=1e-6)
+
+
+def test_mean_phase_difference_error_single_segment():
+    """With a single segment there is no scatter to measure, so the error is NaN."""
+    time = (np.arange(128) + 0.5) / 64
+    lc = Lightcurve(time, 10 + np.cos(4 * np.pi * time) + np.cos(8 * np.pi * time), dt=1 / 64)
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    _, error = spec.get_mean_phase_difference(Crossspectrum(lc, lc, norm="none"), model)
+
+    assert np.isnan(error)
+
+
 def test_mean_phase_difference_of_simulated_qpo():
     """Averaging over segments recovers the waveform of a QPO with drifting phase."""
     times = np.arange(0, 1000, 1 / 60)
