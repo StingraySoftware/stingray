@@ -17,18 +17,19 @@ def _pulse(phases, sharpness=None):
     return pulse / np.mean(pulse)
 
 
-def _fit_simulations(add_noise, sharpness=None, mean=100, func=fftfit, nsim=300, **kwargs):
+def _fit_simulations(add_noise, sharpness=None, mean=100, func=fftfit, nsim=300, nbin=NBIN):
     """Fit many noisy profiles; return the standardized amplitudes and phases.
 
     If the errors are right, both have standard deviation 1.
     """
     rng = np.random.default_rng(76)
-    template = _pulse(PHASES, sharpness)
+    phases = (np.arange(nbin) + 0.5) / nbin
+    template = _pulse(phases, sharpness)
     amplitude = 0.5 * mean
     results = []
     for shift in rng.uniform(-0.5, 0.5, nsim):
-        expected = 0.5 * mean + amplitude * _pulse(PHASES - shift, sharpness)
-        amp, amp_err, phase, phase_err = func(add_noise(rng, expected), template, **kwargs)
+        expected = 0.5 * mean + amplitude * _pulse(phases - shift, sharpness)
+        amp, amp_err, phase, phase_err = func(add_noise(rng, expected), template)
         phase_diff = normalize_phase_0d5(phase - shift)
         results.append([(amp - amplitude) / amp_err, phase_diff / phase_err])
     return np.array(results).T
@@ -41,6 +42,20 @@ def test_errors_match_scatter_with_counts(func, sharpness):
     amp, phase = _fit_simulations(lambda rng, x: rng.poisson(x), sharpness, func=func)
     assert np.isclose(np.std(amp), 1, atol=0.15)
     assert np.isclose(np.std(phase), 1, atol=0.15)
+
+
+@pytest.mark.parametrize("nbin,sharpness", [(4, None), (8, None), (15, 3), (16, 3), (31, 3)])
+def test_few_bins(nbin, sharpness):
+    """Profiles with fewer than 32 bins used to crash; now phase, amplitude and errors are right."""
+    results = _fit_simulations(lambda rng, x: rng.poisson(x), sharpness, mean=400, nbin=nbin)
+    assert np.allclose(np.mean(results, axis=1), 0, atol=0.25)
+    assert np.allclose(np.std(results, axis=1), 1, atol=0.15)
+
+
+def test_too_few_bins():
+    """A pulse cannot be measured with less than three bins."""
+    with pytest.raises(ValueError, match="at least 3 bins"):
+        fftfit(np.array([1, 2]), np.array([1, 2]))
 
 
 @pytest.mark.parametrize("scale", [1e-3, 1])

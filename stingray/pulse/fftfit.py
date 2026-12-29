@@ -34,10 +34,10 @@ def _find_delay_with_ccf(amp, pha):
     nh = 32
     nprof = nh * 2
     ccf_inv = np.zeros(64, dtype=complex)
-    ccf_inv[:nh] = amp[:nh] * np.cos(pha[:nh]) + 1.0j * amp[:nh] * np.sin(pha[:nh])
-    ccf_inv[nprof : nprof - nh : -1] = np.conj(ccf_inv[nprof : nprof - nh : -1])
-    ccf_inv[nh // 2 : nh] = 0
-    ccf_inv[nprof - nh // 2 : nprof - nh : -1] = 0
+    # Use at most 15 harmonics, and only those below the Nyquist frequency of the profile. The
+    # negative frequencies are not needed, because only the real part is used below.
+    nharm = min(nh // 2, (len(amp) - 1) // 2 + 1)
+    ccf_inv[:nharm] = amp[:nharm] * np.cos(pha[:nharm]) + 1.0j * amp[:nharm] * np.sin(pha[:nharm])
     ccf = np.fft.ifft(ccf_inv)
 
     imax = np.argmax(ccf.real)
@@ -166,6 +166,8 @@ def fftfit(prof, template, sigma=None):
     # Subtract mean
     prof = prof - np.mean(prof)
     nbin = len(prof)
+    if nbin < 3:
+        raise ValueError("The profile must have at least 3 bins")
 
     template = template - np.mean(template)
 
@@ -205,7 +207,8 @@ def fftfit(prof, template, sigma=None):
     start_sign = np.sign(func_to_minimize(start_val))
 
     # We find the interval of phases for which func_to_minimize is monotonic
-    # around the approximate solution
+    # around the approximate solution. With few bins, a step of one bin would be too long.
+    step = 1 / max(nbin, 32)
     count_down = 0
     count_up = 0
     trial_val_up = start_val
@@ -217,12 +220,12 @@ def fftfit(prof, template, sigma=None):
         if np.sign(func_to_minimize(trial_val_down)) != start_sign:
             best_dph = trial_val_down
             break
-        trial_val_down -= 1 / nbin
+        trial_val_down -= step
         count_down += 1
-        trial_val_up += 1 / nbin
+        trial_val_up += step
         count_up += 1
 
-    a, b = best_dph - 2 / nbin, best_dph + 2 / nbin
+    a, b = best_dph - 2 * step, best_dph + 2 * step
 
     # Finally, we use the BRENTQ method to find the best estimate of tau in the
     # interval around the approximate solution
