@@ -1,1 +1,1 @@
-``CrossCorrelation(..., norm="variance")`` now raises a ``ValueError`` when the excess variance is non-positive.
+``CrossCorrelation(..., norm="variance")`` now warns and returns ``NaN`` for ``corr`` when the excess variance is non-positive.

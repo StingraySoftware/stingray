@@ -202,11 +202,15 @@ class CrossCorrelation(object):
             variance1 = np.var(lc1.counts) - utils._noise_variance(lc1)
             variance2 = np.var(lc2.counts) - utils._noise_variance(lc2)
             if variance1 <= 0 or variance2 <= 0:
-                raise ValueError(
-                    "Cannot normalize by variance: non-positive excess variance "
-                    f"(variance1={variance1}, variance2={variance2})."
+                warnings.warn(
+                    "Excess variance is not positive "
+                    f"(variance1={variance1}, variance2={variance2}); "
+                    "returning NaN for variance-normalized correlation.",
+                    UserWarning,
                 )
-            self.corr = self.corr / np.sqrt(variance1 * variance2) / lc1_counts.size
+                self.corr = np.full_like(self.corr, np.nan, dtype=float)
+            else:
+                self.corr = self.corr / np.sqrt(variance1 * variance2) / lc1_counts.size
 
     def cal_timeshift(self, dt=1.0):
         """
