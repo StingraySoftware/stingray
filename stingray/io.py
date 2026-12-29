@@ -721,6 +721,28 @@ def _rough_energies(channels, detector_id, mission, instrument, mode, epoch, fna
         return None
 
 
+def _ephemeris_name(value):
+    """Get the name of the JPL ephemeris from the ``PLEPHEM`` keyword of a FITS file.
+
+    In rare cases, the keyword only contains the number of the ephemeris.
+
+    Examples
+    --------
+    >>> _ephemeris_name("JPL-DE200")
+    'de200'
+    >>> _ephemeris_name("DE405 ")
+    'de405'
+    >>> _ephemeris_name(421)
+    'de421'
+    >>> _ephemeris_name("JPL-421")
+    'de421'
+    """
+    name = str(value).strip().lower().removeprefix("jpl-")
+    if name.isdigit():
+        name = "de" + name
+    return name
+
+
 def load_events_and_gtis(
     fits_file,
     additional_columns=None,
@@ -823,9 +845,7 @@ def load_events_and_gtis(
     ephem = timeref = timesys = None
 
     if "PLEPHEM" in header:
-        # For the rare cases where this is a number, e.g. 200, I add `str`
-        # It's supposed to be a string.
-        ephem = str(header["PLEPHEM"]).strip().lstrip("JPL-").lower()
+        ephem = _ephemeris_name(header["PLEPHEM"])
     if "TIMEREF" in header:
         timeref = header["TIMEREF"].strip().lower()
     if "TIMESYS" in header:
@@ -1224,9 +1244,7 @@ class FITSTimeseriesReader(object):
         # These are the important keywords for timing.
         ephem = timeref = timesys = None
         if "PLEPHEM" in header:
-            # For the rare cases where this is a number, e.g. 200, I add `str`
-            # It's supposed to be a string.
-            ephem = str(header["PLEPHEM"]).strip().lstrip("JPL-").lower()
+            ephem = _ephemeris_name(header["PLEPHEM"])
         if "TIMEREF" in header:
             timeref = header["TIMEREF"].strip().lower()
         if "TIMESYS" in header:

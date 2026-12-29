@@ -4,6 +4,7 @@ import importlib
 import copy
 import lzma
 import os
+import warnings
 import pytest
 import numpy as np
 from astropy.time import Time
@@ -769,3 +770,13 @@ class TestColors(object):
         assert np.allclose(rate_errs, 0.003, atol=0.001)
         assert np.allclose(start, 0)
         assert np.allclose(stop, 100000)
+
+
+@pytest.mark.parametrize("warn", [True, False])
+def test_suggest_compatible_dt_warns_only_if_asked(warn):
+    """The suggested time resolution is the same with and without the warning."""
+    events = EventList([1.0, 2.0, 3.0], gti=[[0, 4]], dt=0.1)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        assert np.isclose(events.suggest_compatible_dt(0.17, warn=warn), 0.2)
+    assert any("has a time resolution of" in str(w.message) for w in record) is warn

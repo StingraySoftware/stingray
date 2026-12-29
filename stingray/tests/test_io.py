@@ -649,3 +649,14 @@ def test_lcurve_from_fits_creates_gtis_from_bin_time(tmp_path):
     fname = tmp_path / "lc.fits"
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(fname)
     assert np.allclose(lcurve_from_fits(fname)["gti"], [[0, 6], [7, 8]])
+
+
+@pytest.mark.parametrize("value", ["JPL-DE421", 421, "421"])
+def test_ephemeris_name_from_fits(tmp_path, value):
+    """The two FITS readers understand the ephemeris also if the header only has its number."""
+    fname = str(tmp_path / "events.fits")
+    with fits.open(os.path.join(datadir, "monol_testA.evt")) as hdulist:
+        hdulist["EVENTS"].header["PLEPHEM"] = value
+        hdulist.writeto(fname)
+    assert load_events_and_gtis(fname).ephem == "de421"
+    assert FITSTimeseriesReader(fname).ephem == "de421"
