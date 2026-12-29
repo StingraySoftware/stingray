@@ -25,7 +25,7 @@ class CrossCorrelation(object):
         The light curve data for the correlation calculations.
 
     cross: :class: `stingray.Crossspectrum` object, default ``None``
-        The cross spectrum data for the correlation calculations.
+        The cross spectrum data for the correlation calculations. It cannot be rebinned.
 
     mode: {``full``, ``valid``, ``same``}, optional, default ``same``
         A string indicating the size of the correlation output.
@@ -64,6 +64,8 @@ class CrossCorrelation(object):
          Time lag that gives maximum value of correlation between two light curves.
          There will be maximum correlation between light curves if one of the light curve
          is shifted by ``time_shift``.
+         For anticorrelated signals, the delay is ``cr.time_lags[np.argmin(cr.corr)]`` instead,
+         where ``cr`` is the :class:`~stingray.CrossCorrelation` object.
 
     n: int
          Number of points in ``self.corr`` (length of cross-correlation data)
@@ -145,6 +147,11 @@ class CrossCorrelation(object):
             power = np.zeros(cross.n, dtype=complex)
             power[1 : n_pos + 1] = cross.power
             power[-n_pos:] = np.conj(cross.power[::-1])
+        elif n_pos != cross.n:
+            raise ValueError(
+                "The cross spectrum must contain all Fourier frequencies: "
+                "it cannot be rebinned or filtered in frequency."
+            )
 
         prelim_corr = ifft(power).real
         self.n = len(prelim_corr)

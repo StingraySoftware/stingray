@@ -141,6 +141,16 @@ class TestCrossCorrelation(object):
         assert cr.n == n_bins
         assert np.isclose(cr.time_lags[np.argmax(sign * cr.corr)], 3.0)
 
+    @pytest.mark.parametrize("rebin", ["rebin", "rebin_log"])
+    def test_rebinned_cross_raises(self, rebin):
+        times = np.arange(64) * 0.5
+        counts = np.random.default_rng(1).poisson(100, 64)
+        lc = Lightcurve(times, counts, dt=0.5, skip_checks=True)
+        cs = getattr(Crossspectrum(lc, lc, norm="none"), rebin)(f=2)
+
+        with pytest.raises(ValueError, match="rebinned"):
+            CrossCorrelation(cross=cs)
+
     def test_cross_correlation_with_unequal_lc(self):
         result = np.array([-0.66666667, -0.33333333, -1.0, 0.66666667, 3.13333333])
         lags_result = np.array([-1.0, 0.0, 1.0, 2.0, 3.0])
