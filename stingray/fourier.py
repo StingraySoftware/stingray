@@ -2246,8 +2246,8 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
         Array of frequencies, the same for all powers. Must be sorted and on a uniform
         grid.
     power_list : list of np.array
-        List of power spectra. Each power spectrum must have the same length
-        as the frequency array.
+        List of power spectra, or of (complex) cross spectra. Each spectrum must have the
+        same length as the frequency array.
     f0_list : list of float
         List of central frequencies
 
@@ -2320,7 +2320,14 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
 
     center_f_indices = np.searchsorted(freqs, f0_list)
 
-    final_powers, count = _shift_and_average_core(power_list, M, center_f_indices, nbins)
+    if np.iscomplexobj(power_list):
+        # The compiled core only accepts real numbers
+        power_list = np.asarray(power_list)
+        real, count = _shift_and_average_core(power_list.real, M, center_f_indices, nbins)
+        imag, _ = _shift_and_average_core(power_list.imag, M, center_f_indices, nbins)
+        final_powers = real + 1j * imag
+    else:
+        final_powers, count = _shift_and_average_core(power_list, M, center_f_indices, nbins)
 
     if df is None:
         df = freqs[1] - freqs[0]

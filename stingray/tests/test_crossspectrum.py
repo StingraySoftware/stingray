@@ -1980,6 +1980,24 @@ class TestDynamicalCrossspectrum(object):
         assert np.array_equal(output.power, [2.0, 2.0, 5.0, 2.0, 1.5])
         assert np.allclose(output.freq, [0.05, 0.15, 0.25, 0.35, 0.45])
 
+    def test_shift_and_add_recovers_phase_lag(self):
+        """Shifting and adding the cross spectra of a signal with a drifting frequency gives the
+        simulated phase lag between the two light curves, 0.6 radians."""
+        dt = 1 / 64
+        f0_list = np.array([8.0, 10.0, 12.0, 9.0])
+        time = (np.arange(4 * 64) + 0.5) * dt
+        phase = 2 * np.pi * np.repeat(f0_list, 64) * time
+        lc1, lc2 = [
+            Lightcurve(time, 100 + 10 * np.cos(phase + lag), dt=dt, gti=[[0, 4]])
+            for lag in (0, 0.6)
+        ]
+        dps = DynamicalCrossspectrum(lc1, lc2, segment_size=1, norm="leahy")
+
+        output = dps.shift_and_add(f0_list, nbins=5)
+
+        peak = np.argmax(np.abs(output.power))
+        assert np.isclose(np.angle(output.power[peak]), 0.6)
+
 
 class TestAveragedCrossspectrumOverlap(object):
     def setup_class(self):

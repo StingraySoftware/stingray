@@ -1,0 +1,1 @@
+The spectra returned by ``shift_and_add()`` with ``rebin`` now have the correct frequency resolution ``df``.

@@ -1604,6 +1604,7 @@ class TestDynamicalPowerspectrum(object):
         assert np.array_equal(output.m, [5, 6])
         assert np.array_equal(output.power, [2.0, 3.5])
         assert np.allclose(output.freq, [0.1, 0.3])
+        assert np.isclose(output.df, 0.2)
 
 
 class TestRoundTrip:
