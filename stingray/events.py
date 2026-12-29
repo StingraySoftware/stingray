@@ -723,11 +723,11 @@ class EventList(StingrayTimeseries):
         """
         if hasattr(self, "dt") and self.dt > 0 and not np.isclose(self.dt, dt, rtol=1e-4):
             dt = self.dt * max(np.rint(dt / self.dt), 1)
-            warnings.warn(
-                f"The input event list has a time resolution of {self.dt}. "
-                f"Using a multiple of that as dt ({dt})."
-            )
-            return dt
+            if warn:
+                warnings.warn(
+                    f"The input event list has a time resolution of {self.dt}. "
+                    f"Using a multiple of that as dt ({dt})."
+                )
         return dt
 
     def filter_energy_range(self, energy_range, inplace=False, use_pi=False):

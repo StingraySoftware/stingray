@@ -1,0 +1,1 @@
+``EventList.suggest_compatible_dt`` no longer issues a warning if ``warn=False``.
