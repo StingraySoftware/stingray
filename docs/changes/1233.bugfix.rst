@@ -1,0 +1,1 @@
+Fixed `Crossspectrum.rebin` and `Crossspectrum.rebin_log` when `m` is a per-bin array (such as after `shift_and_add` or notch-filtered `GtiCorrPowerspectrum.rebin`).
