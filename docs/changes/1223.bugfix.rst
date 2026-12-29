@@ -1,1 +1,1 @@
-```CrossCorrelation``` now gives the correct delay and sign of the correlation when created from a cross spectrum with only positive frequencies; the delay was about half of the true one.
+``CrossCorrelation`` now gives the correct delay and sign of the correlation when created from a cross spectrum with only positive frequencies; the delay was about half of the true one.
