@@ -13,7 +13,7 @@ from stingray.loggingconfig import setup_logger
 
 from .base import StingrayTimeseries
 from .filters import get_deadtime_mask
-from .gti import generate_indices_of_boundaries
+from .gti import generate_indices_of_boundaries, time_intervals_from_gtis
 from .io import pi_to_energy, get_file_extension
 from .io import FITSTimeseriesReader, MissionNotFoundError
 from .lightcurve import Lightcurve
@@ -880,23 +880,31 @@ class EventList(StingrayTimeseries):
 
         Returns
         -------
+        starts, stops : array-like
+            Start and stop times of the segments.
         intensity : array-like
-            Array of intensities (in counts/s), computed in each segment.
+            Array of intensities (in counts/s), computed in each segment. It is 0 in the
+            segments without photons.
+        intensity_err : array-like
+            Errors on the intensities, from the square root of the number of photons. In the
+            segments without photons, this would be 0, so we use the error of a single photon.
+            With less than ~10 photons per segment, these errors are only approximate.
         """
         if energy_range is None or np.shape(energy_range) != (2,):
             raise ValueError("Energy ranges must be specified as a 2-element list")
 
-        def intensity(ev):
-            mask1 = ev.get_energy_mask(energy_range, use_pi=use_pi)
-            en1_ct = np.count_nonzero(mask1)
-            segment_size = ev.gti[0, 1] - ev.gti[0, 0]
-            rate = en1_ct / segment_size
-            rate_err = np.sqrt(en1_ct) / segment_size
-            return rate, rate_err
+        if segment_size is None:
+            starts, stops = self.gti[:, 0], self.gti[:, 1]
+        else:
+            starts, stops = time_intervals_from_gtis(self.gti, segment_size)
 
-        starts, stops, (rate, rate_err) = self.analyze_segments(intensity, segment_size)
+        # Do not use ``analyze_segments`` here: it skips the segments with 0 or 1 photons, and
+        # the average intensity of faint sources would be too high.
+        times = self.time[self.get_energy_mask(energy_range, use_pi=use_pi)]
+        counts = np.searchsorted(times, stops) - np.searchsorted(times, starts)
+        lengths = stops - starts
 
-        return starts, stops, rate, rate_err
+        return starts, stops, counts / lengths, np.sqrt(np.maximum(counts, 1)) / lengths
 
     def get_mask_for_filter_by_detector_id(self, value):
         """Supplies a mask to filter the data for a particular detector(s) for a event file.

@@ -1,0 +1,1 @@
+``EventList.get_intensity_evolution()`` no longer skips the segments with 0 or 1 photons, which made faint sources look too bright; the error bar of a segment without photons is now that of a single photon.
