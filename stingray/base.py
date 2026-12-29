@@ -2787,7 +2787,8 @@ class StingrayTimeseries(StingrayObject):
     def analyze_segments(self, func, segment_size, fraction_step=1, **kwargs):
         """Analyze segments of the light curve with any function.
 
-        Intervals with less than one data point are skipped.
+        Segments with one data point or less are skipped, with a warning: they do not appear in
+        the results, nor in the start and stop times.
 
         Parameters
         ----------
@@ -2813,13 +2814,12 @@ class StingrayTimeseries(StingrayObject):
         Returns
         -------
         start_times : array
-            Lower time boundaries of all time segments.
+            Lower time boundaries of the analyzed segments.
         stop_times : array
-            upper time boundaries of all segments.
+            Upper time boundaries of the analyzed segments.
         result : list of N elements
-            The result of ``func`` for each segment of the light curve. If the function
+            The result of ``func`` for each analyzed segment of the light curve. If the function
             returns multiple outputs, they are returned as a list of arrays.
-            If a given interval has not enough data for a calculation, ``None`` is returned.
 
         Examples
         --------
@@ -2867,6 +2867,7 @@ class StingrayTimeseries(StingrayObject):
             stop = np.searchsorted(self.time, stop_times)
 
         results = []
+        analyzed = np.ones(len(start), dtype=bool)
 
         n_outs = 1
         for i, (st, sp, tst, tsp) in enumerate(zip(start, stop, start_times, stop_times)):
@@ -2874,7 +2875,7 @@ class StingrayTimeseries(StingrayObject):
                 warnings.warn(
                     f"Segment {i} ({tst}--{tsp}) has one data point or less. Skipping it "
                 )
-
+                analyzed[i] = False
                 continue
             lc_filt = self[st:sp]
             lc_filt.gti = np.asanyarray([[tst, tsp]])
@@ -2899,7 +2900,7 @@ class StingrayTimeseries(StingrayObject):
         except ValueError:  # pragma: no cover
             pass
 
-        return start_times, stop_times, results
+        return start_times[analyzed], stop_times[analyzed], results
 
     def analyze_by_gti(self, func, fraction_step=1, **kwargs):
         """Analyze the light curve with any function, on a GTI-by-GTI base.

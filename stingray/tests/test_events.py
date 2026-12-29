@@ -740,6 +740,18 @@ class TestColors(object):
         assert np.allclose(colors, 0.25)
         assert np.allclose(color_errs, 0.25 * np.sqrt(1 / 400 + 1 / 100))
 
+    def test_colors_empty_segment(self):
+        """A segment without events is left out of the times too, not only of the colors."""
+        time = np.concatenate([np.arange(0.5, 20), np.arange(30.5, 50)])
+        energy = np.tile([1.0, 5.0], 20)
+        events = EventList(time, energy=energy, gti=[[0, 50]])
+        with pytest.warns(UserWarning, match="has one data point or less"):
+            start, stop, colors, color_errs = events.get_color_evolution([[0, 3], [4, 6]], 10)
+        assert np.allclose(start, [0, 10, 30, 40])
+        assert np.allclose(stop, [10, 20, 40, 50])
+        assert np.allclose(colors, np.ones(4))
+        assert color_errs.size == 4
+
     def test_colors_missing_energies(self):
         events = copy.deepcopy(self.events)
         events.filter_energy_range([0, 3], inplace=True)

@@ -1723,6 +1723,7 @@ class TestAnalyzeChunks(object):
 
     @pytest.mark.parametrize("n_outs", [0, 1, 2, 3])
     def test_analyze_segments_bad_intv(self, n_outs):
+        """Segments with one data point or less are left out of the times and of the results."""
         ts = StingrayTimeseries(time=np.arange(10), dt=1, gti=[[-0.5, 0.5], [1.5, 10.5]])
 
         def func(x):
@@ -1732,7 +1733,10 @@ class TestAnalyzeChunks(object):
 
         # I do not specify the segment_size, which means results will be calculated per-GTI
         with pytest.warns(UserWarning, match="has one data point or less."):
-            ts.analyze_segments(func, segment_size=None)
+            start, stop, results = ts.analyze_segments(func, segment_size=None)
+        assert np.array_equal(start, [1.5])
+        assert np.array_equal(stop, [10.5])
+        assert np.size(results) == max(n_outs, 1)
 
     def test_analyze_segments_by_gti(self):
         ts = StingrayTimeseries(time=np.arange(11), dt=1, gti=[[-0.5, 5.5], [6.5, 10.5]])

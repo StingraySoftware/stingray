@@ -1,0 +1,1 @@
+``analyze_segments()``, ``get_color_evolution()`` and ``get_intensity_evolution()`` no longer return the times of the segments that they skip because they have too few data, so times and results always correspond.
