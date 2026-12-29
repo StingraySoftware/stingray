@@ -60,6 +60,16 @@ def _folding_search(
             if isinstance(value, Iterable) and len(value) == len(times):
                 value = value[good]
             segment_kwargs[key] = value
+        # The exposure correction of each segment only uses the GTIs inside it
+        if kwargs.get("gti") is not None:
+            seg_start = -np.inf if i_s == 0 else s
+            seg_stop = np.inf if i_s == len(start_times) - 1 else s + segment_size
+            seg_gti = np.clip(kwargs["gti"], seg_start, seg_stop)
+            seg_gti = seg_gti[seg_gti[:, 1] > seg_gti[:, 0]]
+            if kwargs.get("expocorr") and len(seg_gti) == 0:
+                # Without GTIs there is no exposure to correct for
+                continue
+            segment_kwargs["gti"] = seg_gti
         for i in range(stats.shape[0]):
             for j in range(stats.shape[1]):
                 f = fgrid[i, j]

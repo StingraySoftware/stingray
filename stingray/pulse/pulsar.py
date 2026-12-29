@@ -368,18 +368,9 @@ def fold_events(
 
     gti = gti - ref_time
     times = times - ref_time
-    # This dt has not the same meaning as in the Lightcurve case.
-    # it's just to define stop_time as a meaningful value after
-    # the last event.
-    dt = np.abs(times[1] - times[0]) if times.size > 1 else 0.0
-    start_time = times[0]
-    stop_time = times[-1] + dt
 
     phases = pulse_phase(times, *frequency_derivatives, to_1=True)
     gti_phases = pulse_phase(gti, *frequency_derivatives, to_1=False)
-    start_phase, stop_phase = pulse_phase(
-        np.array([start_time, stop_time]), *frequency_derivatives, to_1=False
-    )
 
     if mode == "ef":
         bin_edges = np.linspace(0, 1, nbin + 1)
@@ -398,6 +389,9 @@ def fold_events(
         raw_profile_err = np.sqrt(raw_profile_var)
 
         if expocorr:
+            # The exposure is that of the whole GTIs, not only of the interval between
+            # the first and the last event
+            start_phase, stop_phase = np.min(gti_phases), np.max(gti_phases)
             expo_norm = phase_exposure(start_phase, stop_phase, 1, nbin, gti=gti_phases)
             simon("For exposure != 1, the uncertainty might be incorrect")
         else:

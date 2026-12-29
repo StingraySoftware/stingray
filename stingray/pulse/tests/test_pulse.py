@@ -244,6 +244,17 @@ class TestAll(object):
                 _, prof, _ = fold_events(times, frequency, nbin=8, expocorr=True, ref_time=ref_time)
             np.testing.assert_allclose(prof / prof.mean(), 1, atol=0.05)
 
+    def test_fold_events_expocorr_uses_whole_gtis(self):
+        """The exposure is calculated over the whole GTIs, not only between the first and
+        the last event, so a constant source with gaps gives a flat profile."""
+        gti = np.array([[0, 150.0], [300, 420.0]])
+        # One event every 10 s, i.e. one per phase bin and period, starting 5 s after the GTI
+        times = np.concatenate([np.arange(5, 150, 10.0), np.arange(305, 420, 10.0)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=UserWarning)
+            _, prof, _ = fold_events(times, 0.01, nbin=10, expocorr=True, gti=gti)
+        np.testing.assert_allclose(prof, 4)
+
     def test_pulse_profile1(self):
         nbin = 16
         times = np.arange(0, 1, 1 / nbin)
@@ -261,7 +272,7 @@ class TestAll(object):
         nbin = 16
         dt = 1 / nbin
         times = np.arange(0, 2, dt)
-        gti = np.array([[-0.5 * dt, 2 + 0.5 * dt]])
+        gti = np.array([[0, 2]])
 
         period = 1
         with warnings.catch_warnings():
@@ -276,7 +287,7 @@ class TestAll(object):
         nbin = 16
         dt = 1 / nbin
         times = np.arange(0, 2 - dt, dt)
-        gti = np.array([[-0.5 * dt, 2 - dt]])
+        gti = np.array([[0, 2 - dt]])
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
@@ -336,7 +347,7 @@ class TestAll(object):
         nbin = 16
         dt = 1 / nbin
         times = np.arange(0, 2, dt)
-        gti = np.array([[-0.5 * dt, 2 + 0.5 * dt]])
+        gti = np.array([[0, 2]])
         weights = np.full(times.size, 0.5)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)

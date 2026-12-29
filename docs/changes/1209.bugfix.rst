@@ -1,0 +1,1 @@
+``fold_events`` with ``expocorr=True`` calculates the exposure over the whole GTIs instead of between the first and the last event, which gave wrong or NaN profiles for faint sources; when folding only part of the data, pass only the GTIs of that part.
