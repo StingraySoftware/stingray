@@ -229,7 +229,10 @@ class Multitaper(Powerspectrum):
         if self.gti.shape[0] != 1:
             raise TypeError("Non-averaged Spectra need a single Good Time Interval")
 
-        lc = lc.split_by_gti()[0]
+        lc_splits = lc.split_by_gti(gti=self.gti)
+        if not lc_splits:
+            raise ValueError("No data points found within the specified GTI.")
+        lc = lc_splits[0]
 
         self.meancounts = lc.meancounts
         self.nphots = np.float64(np.sum(lc.counts))

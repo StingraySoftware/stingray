@@ -1,0 +1,1 @@
+Fix ``Multitaper`` ignoring an explicit ``gti`` argument when splitting the input light curve.
