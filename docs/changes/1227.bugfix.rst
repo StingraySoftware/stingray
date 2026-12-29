@@ -1,0 +1,1 @@
+``DynamicalCrossspectrum.shift_and_add()`` now works with complex cross spectra: it crashed with Numba installed, and lost the imaginary part without it.

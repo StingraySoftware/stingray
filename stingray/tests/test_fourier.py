@@ -1843,6 +1843,19 @@ def test_shift_and_add_window_wider_than_spectrum():
     assert np.all(np.isnan(p[:10])) and np.all(np.isnan(p[20:]))
 
 
+def test_shift_and_add_complex():
+    """The average of complex cross spectra keeps the imaginary part, and the bins that are
+    not covered by any spectrum are NaN."""
+    from stingray.fourier import shift_and_add
+
+    freqs = np.arange(1.0, 11.0)
+    power_list = np.array([np.full(10, 1 + 2j), np.full(10, 3 - 4j)])
+    f, p, n = shift_and_add(freqs, power_list, [5.5, 5.5], nbins=30)
+
+    assert np.allclose(p[10:20], 2 - 1j)
+    assert np.all(np.isnan(p[:10])) and np.all(np.isnan(p[20:]))
+
+
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_raw_coherence_with_zero_power_is_nan():
     """A power of zero gives NaN at that frequency only, with and without Numba, and does not
