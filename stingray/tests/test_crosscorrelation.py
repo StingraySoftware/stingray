@@ -124,6 +124,23 @@ class TestCrossCorrelation(object):
         assert cr2.mode == "same"
         assert cr2.auto is False
 
+    @pytest.mark.parametrize("n_bins", [64, 65])
+    @pytest.mark.parametrize("sign", [1, -1])
+    def test_cross_with_positive_freqs_gives_the_true_delay(self, n_bins, sign):
+        """A cross spectrum with only the positive frequencies gives the delay put in the data.
+
+        The delay is 6 bins of 0.5 s. With ``sign=-1``, the light curves are anticorrelated."""
+        dt = 0.5
+        times = np.arange(n_bins) * dt
+        signal = np.random.default_rng(1).normal(size=n_bins)
+        kwargs = dict(err=np.zeros(n_bins), err_dist="gauss", dt=dt, skip_checks=True)
+        lc1 = Lightcurve(times, 100 + signal, **kwargs)
+        lc2 = Lightcurve(times, 100 + sign * np.roll(signal, 6), **kwargs)
+        cr = CrossCorrelation(cross=Crossspectrum(lc1, lc2, norm="none"))
+
+        assert cr.n == n_bins
+        assert np.isclose(cr.time_lags[np.argmax(sign * cr.corr)], 3.0)
+
     def test_cross_correlation_with_unequal_lc(self):
         result = np.array([-0.66666667, -0.33333333, -1.0, 0.66666667, 3.13333333])
         lags_result = np.array([-1.0, 0.0, 1.0, 2.0, 3.0])

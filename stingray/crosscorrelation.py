@@ -137,7 +137,16 @@ class CrossCorrelation(object):
         if self.dt is None:
             self.dt = 1 / (cross.df * cross.n)
 
-        prelim_corr = abs(ifft(cross.power).real)  # keep only the real
+        power = cross.power
+        n_pos = len(power)
+        if np.all(cross.freq > 0) and n_pos == (cross.n - 1) // 2:
+            # The inverse FFT needs all frequencies. The light curves are real, so the
+            # negative ones are the complex conjugates of the positive ones.
+            power = np.zeros(cross.n, dtype=complex)
+            power[1 : n_pos + 1] = cross.power
+            power[-n_pos:] = np.conj(cross.power[::-1])
+
+        prelim_corr = ifft(power).real
         self.n = len(prelim_corr)
 
         # ifft spits out an array that looks like [0,1,...n,-n,...-1]
