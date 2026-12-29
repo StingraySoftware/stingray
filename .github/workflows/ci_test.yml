@@ -191,7 +191,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # GitHub runs only a few macOS jobs at a time.
+          # Development version of dependencies. These break when the other
+          # projects change, not because of a pull request. This has to run on a
+          # Python the nightly wheels are actually built for, or pip silently
+          # falls back to the latest regular release and the job tests nothing new.
+          - name: Linux, Py3.13 with dev versions of dependencies
+            os: ubuntu-latest
+            python: '3.13'
+            tox_env: 'py313-test-devdeps'
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: Set up Python ${{ matrix.python }}
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python }}
+    - name: Install base dependencies
+      run: |
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install tox
+    - name: Run quick tests
+      run: tox -e ${{ matrix.tox_env }} --
+
+  # Only in the weekly run, and allowed to fail: GitHub runs only a few macOS jobs at a
+  # time, and cancels them if no machine is free.
+  ci-tests-mac:
+    if: ${{ github.event_name == 'schedule' }}
+    name: ci-tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - name: Older Mac OS, Py3.12
             os: macos-15
             python: '3.12'
@@ -201,15 +236,6 @@ jobs:
             os: macos-latest
             python: '3.12'
             tox_env: 'py312-test'
-
-          # Development version of dependencies. These break when the other
-          # projects change, not because of a pull request. This has to run on a
-          # Python the nightly wheels are actually built for, or pip silently
-          # falls back to the latest regular release and the job tests nothing new.
-          - name: Linux, Py3.13 with dev versions of dependencies
-            os: ubuntu-latest
-            python: '3.13'
-            tox_env: 'py313-test-devdeps'
 
     steps:
     - name: Check out repository
