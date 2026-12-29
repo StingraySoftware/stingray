@@ -137,7 +137,8 @@ def create_responses(range_z):
         # print(Yks, Zks)
         [SZs, CZs] = special.fresnel(Zks.astype(float))
         [SYs, CYs] = special.fresnel(Yks.astype(float))
-        weights = SZs - SYs + 1j * (CYs - CZs)
+        # The sine term changes sign with the acceleration, the cosine term does not
+        weights = -sign * (SZs - SYs) + 1j * (CYs - CZs)
         responses.append(weights * exponentials * factor)
     return responses
 
@@ -392,7 +393,8 @@ def accelsearch(
         Maximum frequency to search
     gti : ``[[gti00, gti01], [gti10, gti11], ...]``, default None
         Good Time Intervals. If None, it assumes the full range
-        ``[[time[0] - dt / 2 -- time[-1] + dt / 2]]``
+        ``[[time[0] - dt / 2 -- time[-1] + dt / 2]]``.
+        The data outside the GTIs are replaced by the mean of the signal.
     zmax : int, default 100
         Maximum frequency derivative to search (pos and neg), in bins.
         It corresponds to ``fdot_max = zmax / T**2``, where ``T`` is the
@@ -416,7 +418,8 @@ def accelsearch(
     candidate_table: :class:`Table`
         Table containing the candidate frequencies and frequency derivatives,
         the spectral power in Leahy normalization, the detection probability,
-        the time and the observation length.
+        the time and the observation length. The frequencies refer to ``time``,
+        the start of the light curve.
 
     """
     times = np.asanyarray(times)
@@ -424,14 +427,17 @@ def accelsearch(
 
     dt = times[1] - times[0]
     n_photons = np.sum(signal)
-    if gti is not None and isinstance(gti, Iterable) and len(gti) > 1:
-        warnings.warn(
-            "Data contain multiple GTIs. Bad time intervals will be "
-            "filled with the mean of the signal."
-        )
+    if gti is not None and isinstance(gti, Iterable) and len(gti) > 0:
+        if len(gti) > 1:
+            warnings.warn(
+                "Data contain multiple GTIs. Bad time intervals will be "
+                "filled with the mean of the signal."
+            )
         gti = np.asanyarray(gti)
         # Fill in the data with a constant outside GTIs
         gti_mask = create_gti_mask(times, gti)
+        if not np.any(gti_mask):
+            raise ValueError("No data inside the good time intervals")
         expo_fraction = np.count_nonzero(gti_mask) / len(gti_mask)
         bti_mask = ~gti_mask
         mean_ops = np.mean
@@ -443,7 +449,6 @@ def accelsearch(
         signal[bti_mask] = mean_ops(signal[gti_mask])
     else:
         expo_fraction = 1
-        gti = np.array([[times[0] - dt / 2, times[-1] + dt / 2]])
 
     spectr = fft(signal) * np.sqrt(2 / n_photons)
     freq = fftfreq(len(spectr), dt)
@@ -518,7 +523,8 @@ def accelsearch(
         prob = pds_probability(cand_power, freqs_to_search.size)
         candidate_table.add_row(
             [
-                ref_time + gti[0, 0],
+                # The frequency refers to the start of the light curve
+                ref_time + times[0] - dt / 2,
                 T,
                 expo_fraction,
                 cand_power,
