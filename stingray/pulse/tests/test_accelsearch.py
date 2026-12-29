@@ -32,6 +32,31 @@ def test_convolve_matches_numpy(mode):
     assert np.allclose(convolve(a, b, mode=mode), np.convolve(a, b, mode="same"))
 
 
+def test_accelsearch_no_false_detections_close_to_zero_frequency():
+    """The total number of counts does not leak into the lowest frequencies.
+
+    With the default ``fmin`` and ``zmax``, 64 s of Poisson noise gave hundreds of candidates.
+    """
+    rng = np.random.default_rng(64)
+    times = np.arange(0, 64, 1 / 64) + 1 / 128
+    counts = rng.poisson(100 / 64, times.size)
+    table = accelsearch(times, counts, nproc=1, det_p_value=1e-5)
+    assert len(table) == 0
+
+
+def test_accelsearch_finds_slow_pulsations():
+    """A pulsation of only 40 cycles is the best candidate, not the zero frequency."""
+    rng = np.random.default_rng(40)
+    length = 2048
+    times = np.arange(0, length, 1 / 4) + 1 / 8
+    freq, fdot = 40 / length, 8 / length**2
+    counts = rng.poisson(5 * (1 + 0.2 * np.cos(2 * np.pi * phase(times, freq, fdot))))
+    table = accelsearch(times, counts, fmin=0.003, zmax=20, nproc=1)
+    best = np.argmax(table["power"])
+    assert np.isclose(table["frequency"][best], freq, atol=2 / length)
+    assert np.isclose(table["fdot"][best], fdot, atol=3 / length**2)
+
+
 def phase(time, freq, fdot=0.0):
     return time * freq + 0.5 * time**2 * fdot
 

@@ -471,6 +471,10 @@ def accelsearch(
         plt.savefig(fname)
         plt.close(fig)
 
+    # The zero-frequency bin only contains the total number of counts. The convolution
+    # below would spread it over the nearby frequencies, as if it was a strong signal.
+    spectr[0] = 0
+
     T = times[-1] - times[0] + dt
 
     freq_intv_to_search = (freq >= fmin) & (freq < fmax)
