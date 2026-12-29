@@ -2201,3 +2201,55 @@ def test_gti_argument_without_data_raises():
     lc = _light_curve_or_events_for_gti_test("lc")
     with pytest.raises(ValueError, match="No bins of the light curve are inside the GTIs"):
         Powerspectrum(lc, gti=[[200, 300]])
+
+
+def test_rebin_and_rebin_log_with_array_m_powerspectrum():
+    """rebin and rebin_log preserve valid per-bin m for shift_and_add and notched spectra."""
+    t = (np.arange(128) + 0.5) / 16
+    c = 50.0 + 10.0 * np.sin(2 * np.pi * 4.0 * t)
+    lc = Lightcurve(t, c, dt=1 / 16, skip_checks=True)
+    dps = DynamicalPowerspectrum(lc, segment_size=2, norm="leahy")
+
+    out = dps.shift_and_add([1.0, 1.5, 2.0, 2.5], nbins=6)
+    reb = out.rebin(f=2)
+    assert reb.m.shape == reb.freq.shape
+    assert np.array_equal(reb.m, [5, 8, 8])
+    assert reb.classical_significances().shape[1] <= reb.freq.size
+
+    reb_log = out.rebin_log(0.2)
+    assert reb_log.m.shape == reb_log.freq.shape
+    assert np.sum(reb_log.m) == np.sum(out.m)
+    assert reb_log.classical_significances().shape[1] <= reb_log.freq.size
+
+    # Spectrum with array m and unnorm_power: compute_rms works after both rebin and rebin_log
+    aps = AveragedPowerspectrum(lc, segment_size=2, norm="leahy")
+    aps.m = np.full(aps.freq.shape, 40, dtype=int)
+    aps_lin = aps.rebin(f=2)
+    assert aps_lin.m.shape == aps_lin.freq.shape
+    assert np.all(aps_lin.m == 80)
+    rms_lin, _ = aps_lin.compute_rms(1.0, 6.0)
+    assert np.isfinite(rms_lin)
+
+    aps_log = aps.rebin_log(0.2)
+    assert aps_log.m.shape == aps_log.freq.shape
+    assert np.issubdtype(aps_log.m.dtype, np.integer)
+    assert np.array_equal(aps_log.m, aps_log.k * 40)
+    rms_log, _ = aps_log.compute_rms(1.0, 6.0)
+    assert np.isfinite(rms_log)
+
+    # Notched GtiCorrPowerspectrum: linear rebin (array m) followed by rebin_log with gaps
+    lc_gap = Lightcurve(
+        np.arange(0, 64, 1 / 16) + 1 / 32,
+        50.0 + 5.0 * np.sin(2 * np.pi * 2.0 * (np.arange(0, 64, 1 / 16) + 1 / 32)),
+        dt=1 / 16,
+        gti=[[0, 28], [32, 64]],
+        skip_checks=True,
+    )
+    gps = GtiCorrPowerspectrum(lc_gap)
+    gps.mask[5:10] = False
+    gps = gps.apply_mask(gps.mask)
+    gps_lin = gps.rebin(df=0.25)
+    gps_log = gps_lin.rebin_log(0.1)
+    assert gps_log.m.shape == gps_log.freq.shape
+    assert np.all(gps_log.m > 0)
+    assert np.sum(gps_log.m) == np.sum(gps_lin.m)

@@ -697,7 +697,11 @@ class Crossspectrum(StingrayObject):
         if hasattr(self, "pds2"):
             bin_cs.pds2 = self.pds2.rebin(df=df, f=f, method=method)
 
-        bin_cs.m = np.rint(step_size * self.m)
+        if np.size(self.m) > 1:
+            _, bin_m, _, _ = rebin_data(self.freq, self.m, df, method="sum", dx=self.df)
+            bin_cs.m = np.rint(bin_m)
+        else:
+            bin_cs.m = np.rint(step_size * self.m)
 
         return bin_cs
 
@@ -857,7 +861,16 @@ class Crossspectrum(StingrayObject):
         new_spec.freq = binfreq
         new_spec.power = binpower
         new_spec.power_err = binpower_err
-        new_spec.m = nsamples * self.m
+        if np.size(self.m) > 1:
+            _, mean_m, _, _ = rebin_data_log(self.freq, self.m, f, dx=self.df)
+            valid = nsamples > 0
+            bin_m = np.zeros(nsamples.shape, dtype=float)
+            bin_m[valid] = np.rint(mean_m[valid] * nsamples[valid])
+            if np.issubdtype(np.asarray(self.m).dtype, np.integer):
+                bin_m = bin_m.astype(int)
+            new_spec.m = bin_m
+        else:
+            new_spec.m = nsamples * self.m
         new_spec.dt = self.dt
         new_spec.k = nsamples
 

@@ -2632,3 +2632,40 @@ def test_gti_argument_replaces_the_gti_of_the_data_in_single_cross_spectra(data_
     np.testing.assert_allclose(cs.power, ref.power)
     for single_data in data:
         np.testing.assert_allclose(single_data.gti, [[0, 50]])
+
+
+def test_rebin_and_rebin_log_with_array_m():
+    """rebin and rebin_log sum per-bin array m (e.g. from shift_and_add)."""
+    t = (np.arange(128) + 0.5) / 16
+    c1 = 50.0 + 10.0 * np.sin(2 * np.pi * 4.0 * t)
+    c2 = 50.0 + 10.0 * np.sin(2 * np.pi * 4.0 * t + 0.6)
+    lc1 = Lightcurve(t, c1, dt=1 / 16, skip_checks=True)
+    lc2 = Lightcurve(t, c2, dt=1 / 16, skip_checks=True)
+    dcs = DynamicalCrossspectrum(lc1, lc2, segment_size=2)
+
+    # Shifted near the low-frequency edge so per-bin m varies: [2, 3, 4, 4, 4, 4]
+    out = dcs.shift_and_add([1.0, 1.5, 2.0, 2.5], nbins=6)
+    assert np.array_equal(out.m, [2, 3, 4, 4, 4, 4])
+
+    # Linear rebin matches shift_and_add(..., rebin=2) and keeps complex power
+    reb = out.rebin(f=2)
+    direct = dcs.shift_and_add([1.0, 1.5, 2.0, 2.5], nbins=6, rebin=2)
+    assert reb.m.shape == reb.freq.shape
+    assert np.array_equal(reb.m, direct.m)
+    assert np.allclose(reb.power, direct.power)
+    assert np.iscomplexobj(reb.power)
+
+    # Fractional rebin factor also yields matching shape and rounded sums
+    reb_frac = out.rebin(f=1.5)
+    assert reb_frac.m.shape == reb_frac.freq.shape
+    assert np.array_equal(reb_frac.m, [4, 6, 6, 6])
+
+    # Logarithmic rebin sums m per bin without broadcasting error
+    reb_log = out.rebin_log(0.2)
+    assert reb_log.m.shape == reb_log.freq.shape
+    assert np.iscomplexobj(reb_log.power)
+    assert np.sum(reb_log.m) == np.sum(out.m)
+    # Check exact bin-by-bin sum from k (nsamples)
+    edges = np.cumsum(np.r_[0, reb_log.k])
+    expected_m = [np.sum(out.m[a:b]) for a, b in zip(edges[:-1], edges[1:])]
+    assert np.array_equal(reb_log.m, expected_m)
