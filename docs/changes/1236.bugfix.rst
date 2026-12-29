@@ -1,0 +1,1 @@
+The errors on the phase and amplitude from ``fftfit``, and on the times from ``get_TOA``, are now the real ones: they were from several times to almost a hundred times too large. They also take into account that photon noise is larger on the pulse peak. If the profile is not made of integer counts, the noise is measured from the scatter around the best-fit pulse.

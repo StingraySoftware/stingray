@@ -1,0 +1,1 @@
+``fftfit`` and ``get_TOA`` now work with profiles of fewer than 32 bins, instead of failing with an unclear error.
