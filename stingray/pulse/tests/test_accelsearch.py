@@ -82,6 +82,39 @@ def test_accelsearch_gaps_with_integer_counts():
         assert np.allclose(tables[0][col], tables[1][col])
 
 
+@pytest.mark.parametrize("z", [-20.0, -3.0, 3.0, 20.0])
+def test_create_responses_matches_numerical_integral(z):
+    """The response is the Fourier transform of a drifting signal, for both signs of the drift.
+
+    The sign of one term was wrong for positive accelerations. The global phase is free, because
+    it does not change the powers.
+    """
+    response = create_responses([z])[0]
+    bins = np.arange(response.size) - response.size // 2
+    x = (np.arange(20000) + 0.5) / 20000
+    expected = np.array([np.mean(np.exp(-2j * np.pi * (q * x + 0.5 * z * x**2))) for q in bins])
+
+    global_phase = np.vdot(response, expected)
+    global_phase /= np.abs(global_phase)
+    assert np.allclose(response * global_phase, expected, atol=1e-6)
+
+
+@pytest.mark.parametrize("z", [-8, 8])
+def test_accelsearch_recovers_power_for_both_signs_of_fdot(z):
+    """Signals with increasing and decreasing frequency are found with their full power."""
+    length = 512
+    times = np.arange(0, length, 1 / 16) + 1 / 32
+    freq, fdot, amplitude, mean = 1.0, z / length**2, 0.2, 10
+    signal = mean * (1 + amplitude * np.cos(2 * np.pi * phase(times, freq, fdot)))
+    table = accelsearch(times, signal, fmin=0.5, fmax=1.5, zmax=10, nproc=1)
+    best = np.argmax(table["power"])
+    # Leahy power of a sinusoid without noise
+    expected_power = np.sum(signal) * amplitude**2 / 2
+    assert np.isclose(table["power"][best], expected_power, rtol=0.03)
+    assert np.isclose(table["frequency"][best], freq, atol=0.1 / length)
+    assert np.isclose(table["fdot"][best], fdot, atol=0.1 / length**2)
+
+
 def phase(time, freq, fdot=0.0):
     return time * freq + 0.5 * time**2 * fdot
 

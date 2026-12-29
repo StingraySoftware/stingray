@@ -137,7 +137,8 @@ def create_responses(range_z):
         # print(Yks, Zks)
         [SZs, CZs] = special.fresnel(Zks.astype(float))
         [SYs, CYs] = special.fresnel(Yks.astype(float))
-        weights = SZs - SYs + 1j * (CYs - CZs)
+        # The sine term changes sign with the acceleration, the cosine term does not
+        weights = -sign * (SZs - SYs) + 1j * (CYs - CZs)
         responses.append(weights * exponentials * factor)
     return responses
 
