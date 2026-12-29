@@ -1,0 +1,1 @@
+``accelsearch`` now fills the data outside the good time intervals with the mean of the signal also when there is only one interval. Before, padding the light curve of a bright source with zeros could give false candidates at low frequencies. Also, the ``time`` in the table of candidates is now always the start of the light curve, which the frequencies refer to.

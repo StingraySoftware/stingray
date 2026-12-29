@@ -57,6 +57,45 @@ def test_accelsearch_finds_slow_pulsations():
     assert np.isclose(table["fdot"][best], fdot, atol=3 / length**2)
 
 
+def test_accelsearch_single_gti_shorter_than_light_curve():
+    """A bright constant source, padded with zeros outside its only GTI, gives no candidates.
+
+    The zeros used to stay there, and the step at the borders of the GTI looked like a signal.
+    """
+    length, dt = 256, 1 / 16
+    times = np.arange(-length / 2, 1.5 * length, dt) + dt / 2
+    in_gti = (times > 0) & (times < length)
+    counts = np.where(in_gti, np.random.default_rng(1).poisson(200, times.size), 0)
+
+    table = accelsearch(times, counts, gti=[[0, length]], fmin=0.02, fmax=5, zmax=0, nproc=1)
+    assert len(table) == 0
+
+
+@pytest.mark.filterwarnings("ignore:Data contain multiple GTIs")
+@pytest.mark.parametrize("gti", [[[0, 512]], [[0, 246], [266, 512]]])
+def test_accelsearch_time_is_the_reference_of_the_frequency(gti):
+    """With padded data, the frequency of a drifting signal is right at the time in the table."""
+    length, dt, freq, z = 512, 1 / 16, 1.0, -16
+    fdot = z / (2 * length) ** 2
+    times = np.arange(-length / 2, 1.5 * length, dt) + dt / 2
+    in_gti = np.any([(times > start) & (times < stop) for start, stop in gti], axis=0)
+    signal = 100 * (1 + 0.3 * np.cos(2 * np.pi * phase(times, freq, fdot)))
+
+    table = accelsearch(
+        times, np.where(in_gti, signal, 0), gti=gti, fmin=0.5, fmax=1.5, zmax=20, nproc=1
+    )
+    best = table[np.argmax(table["power"])]
+    assert np.isclose(best["fdot"], fdot, atol=1.1 / (2 * length) ** 2)
+    assert np.isclose(best["frequency"], freq + fdot * best["time"], atol=0.6 / length)
+
+
+def test_accelsearch_no_data_in_gti_fails():
+    """GTIs that do not overlap the data give a clear error, not a search on invalid numbers."""
+    times = np.arange(0, 16, 1 / 16)
+    with pytest.raises(ValueError, match="No data inside the good time intervals"):
+        accelsearch(times, np.ones_like(times), gti=[[100, 200]], zmax=0, nproc=1)
+
+
 def test_accelsearch_gaps_with_integer_counts():
     """Integer and floating-point counts give the same candidates, and the input does not change."""
     rng = np.random.default_rng(3)
