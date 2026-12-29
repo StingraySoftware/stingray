@@ -783,6 +783,16 @@ class TestColors(object):
         assert np.allclose(start, 0)
         assert np.allclose(stop, 100000)
 
+    def test_intensity_counts_all_segments(self):
+        """Segments with 0 or 1 photons are measurements too. Without photons, the error is the
+        one of a single photon."""
+        events = EventList([1, 2, 3, 4, 25], energy=np.ones(5), gti=[[0, 30]])
+        start, stop, rate, rate_errs = events.get_intensity_evolution([0, 6], 10)
+        assert np.allclose(start, [0, 10, 20])
+        assert np.allclose(stop, [10, 20, 30])
+        assert np.allclose(rate, [0.4, 0, 0.1])
+        assert np.allclose(rate_errs, [0.2, 0.1, 0.1])
+
 
 @pytest.mark.parametrize("warn", [True, False])
 def test_suggest_compatible_dt_warns_only_if_asked(warn):

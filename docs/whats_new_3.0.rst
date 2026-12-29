@@ -470,6 +470,8 @@ Other corrections
   too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
   was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
+* :meth:`EventList.get_intensity_evolution <stingray.EventList.get_intensity_evolution>` now includes the
+  segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
 * The error bars of :meth:`EventList.get_color_evolution <stingray.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
 * The error returned by :func:`~stingray.spectroscopy.get_mean_phase_difference` now comes from the scatter
