@@ -437,6 +437,9 @@ def accelsearch(
         mean_ops = np.mean
         if np.mean(signal) > 10:
             mean_ops = np.median
+        # Work on a floating-point copy: the input array must not change, and an array
+        # of integer counts would truncate the mean (for example, 0.3 to 0).
+        signal = np.array(signal, dtype=float)
         signal[bti_mask] = mean_ops(signal[gti_mask])
     else:
         expo_fraction = 1

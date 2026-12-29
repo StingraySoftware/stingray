@@ -1,0 +1,1 @@
+``accelsearch`` now fills the gaps of integer light curves with the true mean instead of a truncated one, and no longer changes the input array.

@@ -57,6 +57,31 @@ def test_accelsearch_finds_slow_pulsations():
     assert np.isclose(table["fdot"][best], fdot, atol=3 / length**2)
 
 
+def test_accelsearch_gaps_with_integer_counts():
+    """Integer and floating-point counts give the same candidates, and the input does not change."""
+    rng = np.random.default_rng(3)
+    length = 2048
+    times = np.arange(0, length, 1 / 16) + 1 / 32
+    gti = np.array([[0, 500], [700, 1200], [1400, length]])
+    in_gti = np.any([(times > start) & (times < stop) for start, stop in gti], axis=0)
+    # On average, 0.6 counts per bin: as an integer, this mean would be 0.
+    lam = 0.6 * (1 + 0.3 * np.cos(2 * np.pi * phase(times, 0.02)))
+    counts = np.where(in_gti, rng.poisson(lam), 0)
+    counts_float = counts.astype(float)
+
+    tables = []
+    for signal in (counts, counts_float):
+        original = signal.copy()
+        with pytest.warns(UserWarning, match="Data contain multiple GTIs."):
+            table = accelsearch(times, signal, gti=gti, fmin=0.003, zmax=5, nproc=1)
+        assert np.array_equal(signal, original)
+        tables.append(table)
+
+    assert len(tables[0]) == len(tables[1]) > 0
+    for col in ("frequency", "fdot", "power"):
+        assert np.allclose(tables[0][col], tables[1][col])
+
+
 def phase(time, freq, fdot=0.0):
     return time * freq + 0.5 * time**2 * fdot
 
