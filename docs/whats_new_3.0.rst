@@ -472,6 +472,8 @@ Other corrections
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
 * The error bars of :meth:`EventList.get_color_evolution <stingray.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
+* The error returned by :func:`~stingray.spectroscopy.get_mean_phase_difference` now comes from the scatter
+  of the segments. Before, it was the mean divided by the number of segments, which is not an error.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
