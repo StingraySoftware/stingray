@@ -1,0 +1,1 @@
+``accelsearch`` no longer reports false candidates close to zero frequency, caused by the total number of counts leaking into the lowest frequencies.
