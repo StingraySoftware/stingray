@@ -2894,7 +2894,7 @@ class DynamicalCrossspectrum(AveragedCrossspectrum):
         output.freq = final_freqs[good]
         output.power = final_powers[good]
         output.m = count[good]
-        output.df = self.df
+        output.df = self.df if rebin is None else self.df * rebin
         output.norm = self.norm
         output.gti = self.gti
         output.segment_size = self.segment_size
