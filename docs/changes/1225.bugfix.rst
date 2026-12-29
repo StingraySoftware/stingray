@@ -1,0 +1,1 @@
+The name of the JPL ephemeris is now right also for FITS files whose ``PLEPHEM`` keyword only contains its number (for example, ``421`` instead of ``JPL-DE421``).
