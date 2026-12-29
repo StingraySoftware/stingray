@@ -374,6 +374,27 @@ class TestAll(object):
             _, stat = search(times, [0.0025], nbin=8, expocorr=True, gti=gti, segment_size=1200)
         assert stat[0] < 0.1
 
+    @pytest.mark.parametrize("search", [epoch_folding_search, z_n_search])
+    def test_search_expocorr_segment_without_gtis(self, search):
+        """Exposure-corrected searches skip the segments that contain events but no GTIs."""
+        rng = np.random.default_rng(1209)
+        times = np.sort(np.concatenate([rng.uniform(0, 1000, 500), rng.uniform(1300, 2300, 500)]))
+        gti = [[0, 1000.0]]
+        with pytest.warns(StingrayWarning):
+            _, stat = search(times, [0.0125], nbin=8, expocorr=True, gti=gti, segment_size=1200)
+            _, stat_first = search(times[times < 1000], [0.0125], nbin=8, expocorr=True, gti=gti)
+        assert np.allclose(stat, stat_first)
+
+    def test_phase_dispersion_search_segment_without_gtis(self):
+        """Without exposure correction, a segment with data but no GTIs does not make the
+        search fail, and the GTIs do not change the result."""
+        times = np.arange(0, 2300, 1.0)
+        flux = 10 + np.sin(2 * np.pi * 0.0125 * times)
+        kwargs = dict(nbin=8, segment_size=1200)
+        _, stat = phase_dispersion_search(times, flux, [0.0125], gti=[[0, 1000.0]], **kwargs)
+        _, stat_no_gti = phase_dispersion_search(times, flux, [0.0125], **kwargs)
+        assert np.allclose(stat, stat_no_gti)
+
     def test_z_n_search_expocorr_fails(self):
         """Test pulse phase calculation, frequency only."""
         frequencies = np.arange(9.8, 9.99, 0.1 / self.tseg)

@@ -366,9 +366,6 @@ def fold_events(
 
     phases = pulse_phase(times, *frequency_derivatives, to_1=True)
     gti_phases = pulse_phase(gti, *frequency_derivatives, to_1=False)
-    # The exposure is that of the whole GTIs, not only of the interval between
-    # the first and the last event
-    start_phase, stop_phase = np.min(gti_phases), np.max(gti_phases)
 
     if mode == "ef":
         bin_edges = np.linspace(0, 1, nbin + 1)
@@ -387,6 +384,9 @@ def fold_events(
         raw_profile_err = np.sqrt(raw_profile_var)
 
         if expocorr:
+            # The exposure is that of the whole GTIs, not only of the interval between
+            # the first and the last event
+            start_phase, stop_phase = np.min(gti_phases), np.max(gti_phases)
             expo_norm = phase_exposure(start_phase, stop_phase, 1, nbin, gti=gti_phases)
             simon("For exposure != 1, the uncertainty might be incorrect")
         else:
