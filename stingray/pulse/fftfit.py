@@ -73,8 +73,57 @@ def best_phase_func(tau, amp, pha, ngood=20):
 TWOPI = 2 * np.pi
 
 
+def _looks_like_counts(prof):
+    """Check if a profile can be made of photon counts: non-negative integers, not all zero.
+
+    Examples
+    --------
+    >>> assert _looks_like_counts([0.0, 2.0, 5.0])
+    >>> assert not _looks_like_counts([0.5, 2.0, 5.0])
+    >>> assert not _looks_like_counts([-1, 2, 5])
+    """
+    prof = np.asarray(prof, dtype=float)
+    counts = np.rint(prof)
+    return bool(np.all(np.abs(prof - counts) < 1e-6) and np.all(counts >= 0) and np.any(counts > 0))
+
+
+def _shifted_harmonics(template_ft, shift, harmonics, nbin, derivative=False):
+    """Some harmonics of the template, shifted in phase, or their derivative by the shift.
+
+    Input
+    -----
+    template_ft: array of complex
+        Fourier transform of the template
+    shift: float
+        Phase shift
+    harmonics: array of int
+        Harmonics to use, from 1 to less than ``nbin / 2``
+    nbin: int
+        Number of bins of the profile
+    derivative: bool
+        Return the derivative with respect to ``shift``
+
+    Output
+    ------
+    prof: array of floats
+        The shifted template, or its derivative, in each bin
+    """
+    new_ft = np.zeros(nbin // 2 + 1, dtype=complex)
+    new_ft[harmonics] = template_ft[harmonics] * np.exp(-1j * TWOPI * harmonics * shift)
+    if derivative:
+        new_ft[harmonics] *= -1j * TWOPI * harmonics
+    return np.fft.irfft(new_ft, nbin)
+
+
 def fftfit(prof, template):
     """Align a template to a pulse profile.
+
+    The phase is calculated with the FFTFIT method (Taylor 1992). The errors take into account
+    that the noise can be different in each bin: with photon counts, it is larger on the peak.
+
+    If all the values of the profile are non-negative integers, they are considered photon counts,
+    with Poisson errors. Otherwise, the noise is measured from the scatter of the profile around
+    the best-fit pulse, and it is considered the same in all bins.
 
     Parameters
     ----------
@@ -92,6 +141,9 @@ def fftfit(prof, template):
         Mean and standard deviation of the phase
     """
     from scipy.optimize import brentq
+
+    prof = np.asarray(prof, dtype=float)
+    bin_variance = prof if _looks_like_counts(prof) else None
 
     # Subtract mean
     prof = prof - np.mean(prof)
@@ -123,10 +175,8 @@ def fftfit(prof, template):
     dph_ccf = _find_delay_with_ccf(amp, pha)
 
     mean = np.mean(amp)
-    ngood = np.count_nonzero(amp >= mean)
-
-    idx = np.arange(0, len(P), dtype=int)
-    sigma = np.std(prof_ft[good])
+    # Only the harmonics below the Nyquist frequency are independent
+    ngood = min(np.count_nonzero(amp >= mean), (nbin - 1) // 2)
 
     # Now minimize the chi squared by minimizing the following function.
     # We start from the phase calculated above.
@@ -161,23 +211,31 @@ def fftfit(prof, template):
     shift, res = brentq(func_to_minimize, a, b, full_output=True)
     # print(shift, normalize_phase_0d5(shift))
     shift = normalize_phase_0d5(shift)
-    nmax = ngood
-    good = slice(1, nmax)
 
-    # We end with the error calculation, from Taylor 1992, eqns. A10--11
-    big_sum = np.sum(
-        idx[good] ** 2 * amp[good] * np.cos(-pha[good] + 2 * np.pi * idx[good] * -shift)
-    )
+    # Best-fit amplitude: least-squares fit of the shifted template (Taylor 1992, eqn. A8)
+    idx = np.arange(1, ngood + 1)
+    cos_term = amp[idx] * np.cos(pha[idx] + TWOPI * idx * shift)
+    sum_s2 = np.sum(S[idx] ** 2)
+    b = np.sum(cos_term) / sum_s2
 
-    b = np.sum(amp[good] * np.cos(-pha[good] + 2 * np.pi * idx[good] * -shift)) / np.sum(
-        S[good] ** 2
-    )
+    if bin_variance is None:
+        # Three parameters were fitted: mean, amplitude and phase
+        all_harmonics = np.arange(1, (nbin - 1) // 2 + 1)
+        residuals = prof - b * _shifted_harmonics(temp_ft, shift, all_harmonics, nbin)
+        bin_variance = np.full(nbin, np.sum(residuals**2) / max(nbin - 3, 1))
 
-    eshift = sigma**2 / (2 * b * big_sum)
+    # Taylor's errors (eqns. A10--11) are only valid if the noise is the same in all bins.
+    # Here we propagate the variance of each bin instead. The amplitude is a sum of the bins of
+    # the profile, multiplied by the shifted template. The phase is where the derivative of this
+    # sum is zero, so its error is the error on the derivative divided by the second derivative.
+    pulse = _shifted_harmonics(temp_ft, shift, idx, nbin)
+    slope = _shifted_harmonics(temp_ft, shift, idx, nbin, derivative=True)
+    second_derivative = 2 / nbin * TWOPI**2 * np.sum(idx**2 * cos_term)
 
-    eb = sigma**2 / (2 * np.sum(S[good] ** 2))
+    std_b = np.sqrt(np.sum(bin_variance * pulse**2)) / (2 / nbin * sum_s2)
+    std_shift = np.sqrt(np.sum(bin_variance * slope**2)) / np.abs(second_derivative)
 
-    return b, np.sqrt(eb), shift, np.sqrt(eshift)
+    return b, std_b, shift, std_shift
 
 
 def normalize_phase_0d5(phase):

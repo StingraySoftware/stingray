@@ -1036,10 +1036,6 @@ def fftfit(prof, template=None, quick=False, sigma=None, use_bootstrap=False, **
     mean_phase, std_phase : floats
         Mean and standard deviation of the phase
     """
-    prof = prof - np.mean(prof)
-
-    template = template - np.mean(template)
-
     return taylor_fftfit(prof, template)
 
 
