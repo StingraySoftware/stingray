@@ -454,15 +454,16 @@ class TestAll(object):
         template = _template_fun(phases, start_phase, 10, 20)
         prof = np.random.poisson(template)
 
-        toa, toaerr = get_TOA(
-            prof,
-            period,
-            tstart,
-            quick=True,
-            template=_template_fun(phases, 0, 1, 0),
-            nstep=200,
-            use_bootstrap=True,
-        )
+        with pytest.warns(DeprecationWarning, match="use_bootstrap"):
+            toa, toaerr = get_TOA(
+                prof,
+                period,
+                tstart,
+                quick=True,
+                template=_template_fun(phases, 0, 1, 0),
+                nstep=200,
+                use_bootstrap=True,
+            )
 
         real_toa = tstart + start_phase * period
         assert (real_toa >= toa - toaerr * 3) & (real_toa <= toa + toaerr * 3)

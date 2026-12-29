@@ -3,6 +3,7 @@ import pytest
 
 from stingray.pulse.fftfit import _looks_like_counts, fftfit, normalize_phase_0d5
 from stingray.pulse.pulsar import fftfit as pulsar_fftfit
+from stingray.pulse.pulsar import get_TOA
 
 NBIN = 32
 PHASES = (np.arange(NBIN) + 0.5) / NBIN
@@ -48,6 +49,49 @@ def test_errors_match_scatter_without_counts(scale):
     amp, phase = _fit_simulations(lambda rng, x: rng.normal(x, 2 * scale), 16, mean=30 * scale)
     assert np.isclose(np.std(amp), 1, atol=0.15)
     assert np.isclose(np.std(phase), 1, atol=0.15)
+
+
+@pytest.mark.parametrize("func", [fftfit, pulsar_fftfit])
+def test_sigma_gives_the_right_errors_to_normalized_profiles(func):
+    """A normalized profile with a sharp peak needs the errors on the bins, passed with sigma."""
+    norm, results, rng = 0.01, [], np.random.default_rng(76)
+    template = _pulse(PHASES, 16)
+    for shift in rng.uniform(-0.5, 0.5, 300):
+        counts = rng.poisson(50 + 50 * _pulse(PHASES - shift, 16))
+        amp, amp_err, phase, phase_err = func(counts * norm, template, sigma=np.sqrt(counts) * norm)
+        results.append(
+            [(amp - 50 * norm) / amp_err, normalize_phase_0d5(phase - shift) / phase_err]
+        )
+    assert np.allclose(np.std(results, axis=0), 1, atol=0.15)
+
+
+def test_sigma_can_be_a_single_number():
+    """A number is the same as an array with equal values, and is used also with counts."""
+    prof = np.random.default_rng(1).poisson(50 * _pulse(PHASES))
+    number = fftfit(prof, _pulse(PHASES), sigma=20.0)
+    assert np.allclose(number, fftfit(prof, _pulse(PHASES), sigma=np.full(NBIN, 20.0)))
+    # Twice the noise, twice the errors, same amplitude and phase
+    assert np.allclose(fftfit(prof, _pulse(PHASES), sigma=40.0), np.array(number) * [1, 2, 1, 2])
+
+
+@pytest.mark.parametrize("sigma", [np.ones(NBIN - 1), -1.0, np.nan])
+def test_invalid_sigma(sigma):
+    """Errors with the wrong size, negative, or not finite are refused."""
+    with pytest.raises(ValueError, match="sigma"):
+        fftfit(_pulse(PHASES), _pulse(PHASES), sigma=sigma)
+
+
+def test_get_toa_uses_sigma():
+    """The errors on the profile bins reach fftfit from get_TOA."""
+    prof = np.random.default_rng(1).poisson(50 * _pulse(PHASES))
+    _, err = get_TOA(prof, 2.0, 0.0, template=_pulse(PHASES), sigma=20.0)
+    assert np.isclose(err, 2 * fftfit(prof, _pulse(PHASES), sigma=20.0)[3])
+
+
+def test_use_bootstrap_is_deprecated():
+    """The option never had any effect."""
+    with pytest.warns(DeprecationWarning, match="use_bootstrap"):
+        pulsar_fftfit(_pulse(PHASES), _pulse(PHASES), use_bootstrap=True)
 
 
 def test_looks_like_counts():

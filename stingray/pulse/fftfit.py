@@ -115,15 +115,18 @@ def _shifted_harmonics(template_ft, shift, harmonics, nbin, derivative=False):
     return np.fft.irfft(new_ft, nbin)
 
 
-def fftfit(prof, template):
+def fftfit(prof, template, sigma=None):
     """Align a template to a pulse profile.
 
     The phase is calculated with the FFTFIT method (Taylor 1992). The errors take into account
     that the noise can be different in each bin: with photon counts, it is larger on the peak.
 
-    If all the values of the profile are non-negative integers, they are considered photon counts,
-    with Poisson errors. Otherwise, the noise is measured from the scatter of the profile around
-    the best-fit pulse, and it is considered the same in all bins.
+    If ``sigma`` is not given, and all the values of the profile are non-negative integers, they
+    are considered photon counts, with Poisson errors. If they are not integers, the noise is
+    measured from the scatter of the profile around the best-fit pulse, and it is considered the
+    same in all bins. This is not right for photon counts that were normalized, or corrected for
+    the exposure or the background: if the pulse has a sharp peak, the errors can be too small by a
+    factor 2. Use ``sigma`` in these cases.
 
     Parameters
     ----------
@@ -132,6 +135,11 @@ def fftfit(prof, template):
     template : array, default None
         The template of the pulse used to perform the TOA calculation. If None,
         a simple sinusoid is used
+
+    Other parameters
+    ----------------
+    sigma : float or array, default None
+        Error on the profile, for each bin or the same for all bins
 
     Returns
     -------
@@ -143,7 +151,17 @@ def fftfit(prof, template):
     from scipy.optimize import brentq
 
     prof = np.asarray(prof, dtype=float)
-    bin_variance = prof if _looks_like_counts(prof) else None
+    if sigma is not None:
+        sigma = np.asarray(sigma, dtype=float)
+        if sigma.shape not in [(), prof.shape]:
+            raise ValueError("sigma must be a number, or have the same size as the profile")
+        if not np.all(np.isfinite(sigma)) or np.any(sigma < 0):
+            raise ValueError("The values of sigma must be finite and not negative")
+        bin_variance = np.broadcast_to(sigma**2, prof.shape)
+    elif _looks_like_counts(prof):
+        bin_variance = prof
+    else:
+        bin_variance = None
 
     # Subtract mean
     prof = prof - np.mean(prof)

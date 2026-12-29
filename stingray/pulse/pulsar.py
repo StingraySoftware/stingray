@@ -1023,11 +1023,13 @@ def fftfit(prof, template=None, quick=False, sigma=None, use_bootstrap=False, **
 
     Other parameters
     ----------------
-    sigma : array
-        error on profile bins (currently has no effect)
+    sigma : float or array, default None
+        Error on the profile, for each bin or the same for all bins. If None, use Poisson errors
+        if all the values of the profile are non-negative integers. Otherwise, measure the noise
+        from the scatter around the best-fit pulse. See :func:`stingray.pulse.fftfit.fftfit`
     use_bootstrap : bool
-        Calculate errors using a bootstrap method, with ``fftfit_error``
-    **fftfit_kwargs : additional arguments for ``fftfit_error``
+        Deprecated. It never had any effect
+    **fftfit_kwargs : additional arguments, ignored
 
     Returns
     -------
@@ -1036,7 +1038,14 @@ def fftfit(prof, template=None, quick=False, sigma=None, use_bootstrap=False, **
     mean_phase, std_phase : floats
         Mean and standard deviation of the phase
     """
-    return taylor_fftfit(prof, template)
+    if use_bootstrap:
+        warnings.warn(
+            "The use_bootstrap option never had any effect, and is deprecated. The errors from "
+            "fftfit already take into account the noise in each bin.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+    return taylor_fftfit(prof, template, sigma=sigma)
 
 
 def _plot_TOA_fit(
@@ -1096,8 +1105,11 @@ def get_TOA(
 
     Other parameters
     ----------------
-    nstep : int, optional, default 100
-        Number of steps for the bootstrap method
+    use_bootstrap : bool
+        Deprecated. It never had any effect
+    sigma : float or array, default None
+        Error on the profile, for each bin or the same for all bins. See
+        :func:`stingray.pulse.pulsar.fftfit` for what happens if it is not given
 
     Returns
     -------

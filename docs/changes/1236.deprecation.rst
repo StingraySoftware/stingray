@@ -1,0 +1,1 @@
+The ``use_bootstrap`` argument of ``stingray.pulse.fftfit`` and ``get_TOA`` is deprecated. It never had any effect.

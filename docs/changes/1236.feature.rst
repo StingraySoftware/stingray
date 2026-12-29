@@ -1,0 +1,1 @@
+The ``sigma`` argument of ``stingray.pulse.fftfit`` now works, and can be used in ``get_TOA`` too: it is the error on the profile, the same for all bins or different in each one. It is needed for the right errors with profiles that are not photon counts anymore, for example normalized or corrected for the exposure.
