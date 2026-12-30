@@ -637,6 +637,30 @@ class TestFITSTimeseriesReader(object):
 
 
 @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize(
+    ("filename", "gtistring", "expected_gtis", "first_bin"),
+    [
+        ("rxte_10154_02_01_00_lc_excerpt.fits.gz", "STDGTI", 1, 93605315.37843166),
+        ("xrism_901001010_lc_excerpt.fits.gz", "GTI", 65, 181392806.0),
+    ],
+    ids=["rxte-explicit-zero", "xrism-rate-offset-only"],
+)
+def test_lcurve_from_fits_pipeline_gti_boundaries(filename, gtistring, expected_gtis, first_bin):
+    """Preserve archived GTI boundaries when the GTI offset is zero or absent."""
+    path = os.path.join(datadir, filename)
+    with fits.open(path) as hdus:
+        gti = hdus[gtistring].data
+        expected = np.column_stack((gti["START"], gti["STOP"]))
+
+    result = lcurve_from_fits(path, gtistring=gtistring, ratehdu="RATE")
+
+    assert len(result["time"]) == 16
+    assert len(result["gti"]) == expected_gtis
+    np.testing.assert_allclose(result["time"][0], first_bin, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result["gti"], expected)
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
 def test_lcurve_from_fits_creates_gtis_from_bin_time(tmp_path):
     """Without a GTI table, GTIs use the bin time in the file, also if the data start with a gap."""
     columns = [
