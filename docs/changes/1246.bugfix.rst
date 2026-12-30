@@ -1,0 +1,1 @@
+FITS light curves with a ``RATE`` column are no longer corrected twice for the exposure of each bin (rates were up to 11% too high), and bins with low exposure keep their value and error bar but are left out of the good time intervals, instead of being set to zero; the default limit is now 30% of the bin, instead of 90%.

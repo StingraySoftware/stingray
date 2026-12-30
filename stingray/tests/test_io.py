@@ -802,3 +802,52 @@ def test_lcurve_from_fits_archived_times(filename, mjdref, first_time, dt):
     assert np.isclose(float(result["dt"]), dt, rtol=1e-5)
     np.testing.assert_allclose(result["time"], first_time + elapsed, rtol=0, atol=1e-5)
     assert np.all((result["gti"] > first_time - 1000) & (result["gti"] < first_time + 1e5))
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize("column", ["RATE", "COUNTS"])
+@pytest.mark.parametrize("with_gti", [True, False])
+def test_lcurve_from_fits_partial_exposure(tmp_path, column, with_gti):
+    """RATE is already corrected for exposure, COUNTS is not. Bad bins are never good time."""
+    fracexp = np.array([0.35, 1, 0.25, 1, 1, 1])
+    signal = np.array([10.0, 11, 12, np.nan, 14, 15])
+    columns = [
+        fits.Column(name="TIME", format="D", array=np.arange(6) * 2 + 101.0),
+        fits.Column(name=column, format="D", array=signal),
+        fits.Column(name="ERROR", format="D", array=np.ones(6)),
+        fits.Column(name="FRACEXP", format="D", array=fracexp),
+    ]
+    hdu = fits.BinTableHDU.from_columns(columns, name="RATE")
+    hdu.header.update(TIMEUNIT="s", MJDREF=55000, TSTART=100.0, TSTOP=112.0, TIMEDEL=2.0)
+    hdus = [fits.PrimaryHDU(), hdu]
+    if with_gti:
+        gti = [
+            fits.Column(name="START", format="D", array=[100.1]),
+            fits.Column(name="STOP", format="D", array=[112.0]),
+        ]
+        hdus.append(fits.BinTableHDU.from_columns(gti, name="GTI"))
+    fits.HDUList(hdus).writeto(tmp_path / "lc.fits")
+
+    data = lcurve_from_fits(tmp_path / "lc.fits")
+
+    # The light curve contains counts per bin: RATE is multiplied by the bin time
+    factor = 2 if column == "RATE" else 1 / fracexp
+    good = [0, 1, 2, 4, 5]
+    assert np.allclose((data["counts"].astype(float) / factor)[good], signal[good])
+    assert np.allclose((data["err"].astype(float) / factor)[good], 1)
+    assert data["counts"][3] == 0
+    assert np.allclose(data["gti"].astype(float), [[100.1 if with_gti else 100, 104], [108, 112]])
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+def test_lcurve_from_fits_all_bins_below_exposure_limit():
+    """If no bin has enough exposure, the warning explains how to read the light curve."""
+    fname = os.path.join(datadir, "integral_jemx1_lc_excerpt.fits.gz")
+    with pytest.warns(UserWarning, match="fracexp_limit"):
+        assert len(lcurve_from_fits(fname, fracexp_limit=0.9)["gti"]) == 0
+
+    data = lcurve_from_fits(fname)
+    with fits.open(fname) as hdus:
+        rate = hdus[1].data["RATE"]
+    assert np.allclose(data["counts"] / float(data["dt"]), rate)
+    assert len(data["gti"]) > 0
