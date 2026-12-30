@@ -47,6 +47,28 @@ class TestSimulator(object):
         with pytest.raises(ValueError):
             self.transfer.time_response(e0=3.1, e1=3.2)
 
+    @pytest.mark.parametrize("n_time", [2, 4, 7])
+    def test_time_response_averages_all_energies(self, n_time):
+        """All the energies are used by default, for any number of times."""
+        data = np.arange(4.0 * n_time).reshape(4, n_time) ** 2
+        tr = transfer.TransferFunction(data)
+        tr.time_response()
+        assert np.allclose(tr.time, data.mean(axis=0))
+
+    @pytest.mark.parametrize("estart, de", [(0, 1), (2, 1), (2, 0.5), (0.3, 0.1)])
+    def test_time_response_selects_energy_interval(self, estart, de):
+        """The interval from e0 to e1 is in energy units and starts from estart."""
+        data = np.arange(30.0).reshape(10, 3) ** 2
+        tr = transfer.TransferFunction(data, estart=estart, de=de)
+        tr.time_response(e0=estart + 6 * de, e1=estart + 9 * de)
+        assert np.allclose(tr.time, data[6:9].mean(axis=0))
+
+    def test_time_response_energy_below_estart(self):
+        """An interval that starts below the lowest energy is not valid."""
+        tr = transfer.TransferFunction(np.ones((10, 20)), estart=2)
+        with pytest.raises(ValueError, match="out of range"):
+            tr.time_response(e0=1, e1=5)
+
     def test_energy_response(self):
         """Test obtaining an energy-resolved response."""
         self.transfer.energy_response()

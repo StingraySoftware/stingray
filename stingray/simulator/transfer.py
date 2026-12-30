@@ -70,6 +70,14 @@ class TransferFunction(object):
         if len(data[:]) < 2:
             raise ValueError("Number of rows should be greater than 1.")
 
+    def _energy_index(self, energy):
+        """Index of the energy channel that contains ``energy``."""
+        channel = (energy - self.estart) / self.de
+        # An energy at the edge of a channel can fall just below it by rounding error
+        if np.isclose(channel, np.round(channel), rtol=0, atol=1e-9):
+            channel = np.round(channel)
+        return int(np.floor(channel))
+
     def time_response(self, e0=None, e1=None):
         """
         Form an energy-averaged/time-resolved response of 2-d transfer
@@ -87,22 +95,12 @@ class TransferFunction(object):
             end value of energy interval to be averaged
         """
 
-        # Set start and stop values
-        if e0 is None:
-            start = 0
-        else:
-            start = int(self.estart + e0 / self.de)
-
-        if e1 is None:
-            stop = len(self.data[:][0]) - 1
-        else:
-            stop = int(self.estart + e1 / self.de)
+        n_energies = len(self.data)
+        start = 0 if e0 is None else self._energy_index(e0)
+        stop = n_energies if e1 is None else self._energy_index(e1)
 
         # Ensure start and stop values are legal
-        if (start < 0) or (stop < 0):
-            raise ValueError("e0 and e1 must be positive.")
-
-        if (start > len(self.data[:][0])) or (stop > len(self.data[:][0])):
+        if not (0 <= start <= n_energies and 0 <= stop <= n_energies):
             raise ValueError("One or both energy values are out of range.")
 
         if start == stop:
