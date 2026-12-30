@@ -1,0 +1,1 @@
+``time_lag()`` and ``phase_lag()`` work on the cross spectrum returned by ``FAD(..., return_objects=True)`` and ``get_periodograms_from_FAD_results()``, instead of raising an ``AttributeError``.
