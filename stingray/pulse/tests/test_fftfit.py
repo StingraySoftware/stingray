@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -101,6 +103,32 @@ def test_get_toa_uses_sigma():
     prof = np.random.default_rng(1).poisson(50 * _pulse(PHASES))
     _, err = get_TOA(prof, 2.0, 0.0, template=_pulse(PHASES), sigma=20.0)
     assert np.isclose(err, 2 * fftfit(prof, _pulse(PHASES), sigma=20.0)[3])
+
+
+def test_no_pulse_gives_no_phase():
+    """Without a clear pulse, the phase and its error are NaN: it does not fail, and it does
+    not give a random phase with a small error. The amplitude is still there."""
+    template = np.exp(-0.5 * (np.minimum(PHASES, 1 - PHASES) / 0.04) ** 2)
+    rng = np.random.default_rng(1)
+    n_phases = 0
+    for _ in range(100):
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="No clear pulse")
+            amp, amp_err, phase, phase_err = fftfit(rng.poisson(94, NBIN), template)
+        assert np.isfinite([amp, amp_err]).all()
+        assert np.isfinite(phase) == np.isfinite(phase_err)
+        if np.isfinite(phase):
+            assert amp > 3 * amp_err
+            n_phases += 1
+    # A few profiles can be above 3 sigma by chance
+    assert n_phases < 10
+
+
+def test_flat_profile_gives_no_phase():
+    """A profile with the same value in all bins has no pulse, and gives a warning."""
+    with pytest.warns(UserWarning, match="No clear pulse"):
+        toa, toa_err = get_TOA(np.full(NBIN, 10), 2.0, 0.0, template=_pulse(PHASES))
+    assert np.isnan([toa, toa_err]).all()
 
 
 def test_use_bootstrap_is_deprecated():
