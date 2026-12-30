@@ -1415,35 +1415,29 @@ class FITSTimeseriesReader(object):
 
         """
 
-        if len(new_gti_lists[0]) == len(self.gti) and np.all(
-            np.abs(np.asanyarray(new_gti_lists[0]).flatten() - self.gti.flatten()) < 1e-3
-        ):
-            ev = self[:]
-            if root_file_name is None:
-                yield ev
+        for i, gti in enumerate(new_gti_lists):
+            if len(gti) == 0:
+                continue
+            gti = np.asarray(gti)
+            if len(gti) == len(self.gti) and np.all(
+                np.abs(gti.flatten() - self.gti.flatten()) < 1e-3
+            ):
+                ev = self[:]
             else:
-                output_file = root_file_name + f"_00." + fmt.lstrip(".")
-                ev.write(output_file, fmt=fmt)
-                yield output_file
-
-        else:
-            for i, gti in enumerate(new_gti_lists):
-                if len(gti) == 0:
-                    continue
-                gti = np.asarray(gti)
                 lower_edge, upper_edge = self._get_idx_from_time_range(gti[0, 0], gti[-1, 1])
-
                 ev = self[lower_edge : upper_edge + 1]
-                if hasattr(ev, "gti"):
+                if len(gti) > 1 and hasattr(ev, "apply_gtis"):
+                    ev.apply_gtis(gti, inplace=True)
+                elif hasattr(ev, "gti"):
                     ev.gti = gti
 
-                if root_file_name is not None:
-                    new_file = root_file_name + f"_{i:002d}." + fmt.lstrip(".")
-                    logger.info(f"Writing {new_file}")
-                    ev.write(new_file, fmt=fmt)
-                    yield new_file
-                else:
-                    yield ev
+            if root_file_name is not None:
+                new_file = root_file_name + f"_{i:002d}." + fmt.lstrip(".")
+                logger.info(f"Writing {new_file}")
+                ev.write(new_file, fmt=fmt)
+                yield new_file
+            else:
+                yield ev
 
     def _trace_nphots_in_file(self, nedges=1001):
         """Trace the number of photons as time advances in the file.

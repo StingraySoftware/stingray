@@ -581,6 +581,24 @@ class TestFITSTimeseriesReader(object):
         assert np.allclose(evs[0].gti, gti_list[1])
         assert np.allclose(evs[1].gti, gti_list[2])
 
+    def test_read_apply_gti_lists_first_same_does_not_drop_rest(self):
+        """Ensure matching the first GTI list does not drop subsequent GTI lists."""
+        reader = FITSTimeseriesReader(self.fname, output_class=EventList)
+        gti_list = [reader.gti, [[80000000, 80000512]]]
+        evs = list(reader.apply_gti_lists(gti_list))
+        assert len(evs) == 2
+        assert np.allclose(evs[0].gti, reader.gti)
+        assert np.allclose(evs[1].gti, gti_list[1])
+
+    def test_read_apply_gti_lists_multi_interval_filters_gaps(self):
+        """Ensure multi-interval GTIs exclude events in intermediate bad gaps."""
+        reader = FITSTimeseriesReader(self.fname, output_class=EventList)
+        gti_list = [[[80000000, 80000200], [80000800, 80001024]]]
+        evs = list(reader.apply_gti_lists(gti_list))
+        assert len(evs) == 1
+        assert len(evs[0].time) > 0
+        assert np.all((evs[0].time <= 80000200) | (evs[0].time >= 80000800))
+
     def test_read_fits_timeseries_by_nsamples(self):
         reader = FITSTimeseriesReader(self.fname, output_class=EventList)
         # Full slice

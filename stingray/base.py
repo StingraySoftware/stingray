@@ -2951,17 +2951,22 @@ class StingrayTimeseries(StingrayObject):
 
         """
 
-        if len(new_gti_lists[0]) == len(self.gti) and np.all(
-            np.abs(np.asanyarray(new_gti_lists[0]).flatten() - self.gti.flatten()) < 1e-3
-        ):
-            ev = self[:]
-            yield ev
+        for gti in new_gti_lists:
+            if len(gti) == 0:
+                continue
+            gti = np.asarray(gti)
+            empty_time = self.time is None or self.time.size == 0
+            if (
+                self._gti is not None
+                and len(gti) == len(self.gti)
+                and np.all(np.abs(gti.flatten() - self.gti.flatten()) < 1e-3)
+            ):
+                yield copy.deepcopy(self) if empty_time else self[:]
+                continue
 
-        else:
-            for gti in new_gti_lists:
-                if len(gti) == 0:
-                    continue
-                gti = np.asarray(gti)
+            if empty_time:
+                ev = copy.deepcopy(self)
+            else:
                 lower_edge = np.searchsorted(self.time, gti[0, 0])
                 upper_edge = np.searchsorted(self.time, gti[-1, 1])
                 if upper_edge == self.time.size:
@@ -2970,10 +2975,12 @@ class StingrayTimeseries(StingrayObject):
                     upper_edge -= 1
                 ev = self[lower_edge : upper_edge + 1]
 
-                if hasattr(ev, "gti"):
-                    ev.gti = gti
+            if len(gti) > 1 and ev.time is not None and ev.time.size > 0:
+                ev.apply_gtis(gti, inplace=True)
+            elif hasattr(ev, "gti"):
+                ev.gti = gti
 
-                yield ev
+            yield ev
 
     def filter_at_time_intervals(self, time_intervals, check_gtis=True):
         """Filter the event list at the given time intervals.

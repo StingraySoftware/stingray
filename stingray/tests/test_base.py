@@ -1226,6 +1226,35 @@ class TestStingrayTimeseriesSubclass:
         assert np.allclose(evs[0].gti, gti_list[1])
         assert np.allclose(evs[1].gti, gti_list[2])
 
+    def test_apply_gti_lists_first_same_does_not_drop_rest(self):
+        """Ensure matching the first GTI list does not drop subsequent GTI lists."""
+        reader = FITSTimeseriesReader(self.fname, output_class=DummyStingrayTs)[:]
+        gti_list = [reader.gti, [[80000000, 80000512]]]
+        evs = list(reader.apply_gti_lists(gti_list))
+        assert len(evs) == 2
+        assert np.allclose(evs[0].gti, reader.gti)
+        assert np.allclose(evs[1].gti, gti_list[1])
+
+    def test_apply_gti_lists_multi_interval_filters_gaps(self):
+        """Ensure multi-interval GTIs exclude events in intermediate bad gaps."""
+        reader = FITSTimeseriesReader(self.fname, output_class=DummyStingrayTs)[:]
+        gti_list = [[[80000000, 80000200], [80000800, 80001024]]]
+        evs = list(reader.apply_gti_lists(gti_list))
+        assert len(evs) == 1
+        assert len(evs[0].time) > 0
+        assert np.all((evs[0].time <= 80000200) | (evs[0].time >= 80000800))
+
+    def test_apply_gti_lists_empty_inputs(self):
+        """Ensure empty GTI lists and empty time arrays are handled safely."""
+        reader = FITSTimeseriesReader(self.fname, output_class=DummyStingrayTs)[:]
+        assert list(reader.apply_gti_lists([])) == []
+
+        empty_ts = StingrayTimeseries(time=np.array([], dtype=float), gti=[[0, 10]])
+        evs = list(empty_ts.apply_gti_lists([[[1, 5]]]))
+        assert len(evs) == 1
+        assert evs[0].time is None or evs[0].time.size == 0
+        assert np.allclose(evs[0].gti, [[1, 5]])
+
 
 class TestJoinEvents:
     def test_join_without_times_simulated(self):
