@@ -999,11 +999,14 @@ class TestAveragedPowerspectrum(object):
         lc = copy.deepcopy(self.lc)
         lc.gti = np.array([[0, 10], [12, 20]])
 
-        ps = AveragedPowerspectrum(lc, 1)
+        with pytest.warns(UserWarning, match="1 of 2 GTIs start after the last time stamp"):
+            ps = AveragedPowerspectrum(lc, 1)
         ps_ref = AveragedPowerspectrum(self.lc, 1)
         assert ps.m == 10
         assert np.array_equal(ps.power, ps_ref.power)
-        assert len(lc.split_by_gti()) == 1
+        with pytest.warns(UserWarning, match="1 of 2 GTIs start after the last time stamp"):
+            split = lc.split_by_gti()
+        assert len(split) == 1
 
     def test_segments_with_leftover(self):
         segment_size = self.lc.tseg / 2.0 - 1.0

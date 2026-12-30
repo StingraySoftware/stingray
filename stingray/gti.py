@@ -1311,6 +1311,17 @@ def calculate_segment_bin_start(startbin, stopbin, nbin, fraction_step=1):
     return st[st + nbin <= stopbin]
 
 
+def _warn_about_gtis_after_the_data(gtis, gti_low, last_time):
+    """Warn if any GTIs start after the last time stamp, because they contain no data."""
+    late = gti_low > last_time
+    if np.any(late):
+        warnings.warn(
+            f"{np.count_nonzero(late)} of {len(gtis)} GTIs start after the last time stamp "
+            f"({last_time}) and contain no data. They will be ignored. Please check that the "
+            f"GTIs match the data. First GTI affected: {gtis[late][0].tolist()}"
+        )
+
+
 def bin_intervals_from_gtis(gtis, segment_size, time, dt=None, fraction_step=1, epsilon=0.001):
     """
     Compute start/stop times of equal time intervals, compatible with GTIs,
@@ -1387,6 +1398,7 @@ def bin_intervals_from_gtis(gtis, segment_size, time, dt=None, fraction_step=1, 
 
     gti_low = gtis[:, 0] + dt / 2 - epsilon_times_dt
     gti_up = gtis[:, 1] - dt / 2 + epsilon_times_dt
+    _warn_about_gtis_after_the_data(gtis, gti_low, time[-1])
 
     for g0, g1 in zip(gti_low, gti_up):
         if (g1 - g0 + dt + epsilon_times_dt) < segment_size:
@@ -1485,6 +1497,7 @@ def gti_border_bins(gtis, time, dt=None, epsilon=0.001):
 
     gti_low = gtis[:, 0] + dt_start / 2 - epsilon_times_dt_start
     gti_up = gtis[:, 1] - dt_stop / 2 + epsilon_times_dt_stop
+    _warn_about_gtis_after_the_data(gtis, gti_low, time[-1])
 
     for g0, g1 in zip(gti_low, gti_up):
         startbin, stopbin = np.searchsorted(time, [g0, g1], "left")

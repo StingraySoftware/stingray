@@ -361,14 +361,16 @@ class TestGTI(object):
         assert np.allclose(stop_bins, np.array([2, 3, 4, 5, 8]))
 
     def test_gti_after_the_last_time_stamp(self):
-        """A GTI that starts after the last time stamp contains no bins."""
+        """A GTI that starts after the last time stamp gives a warning and no bins."""
         times = np.arange(0.5, 10)
         gtis = [[0, 4], [6, 10], [12, 16]]
 
-        start_bins, stop_bins = gti_border_bins(gtis, times)
+        with pytest.warns(UserWarning, match="1 of 3 GTIs start after the last time stamp"):
+            start_bins, stop_bins = gti_border_bins(gtis, times)
         assert np.array_equal(stop_bins - start_bins, [4, 4, 0])
 
-        start_bins, stop_bins = bin_intervals_from_gtis(gtis, 2, times)
+        with pytest.warns(UserWarning, match="1 of 3 GTIs start after the last time stamp"):
+            start_bins, stop_bins = bin_intervals_from_gtis(gtis, 2, times)
         assert np.array_equal(start_bins, [0, 2, 6, 8])
         assert np.array_equal(stop_bins, [2, 4, 8, 10])
 
