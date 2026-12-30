@@ -544,7 +544,8 @@ def lcurve_from_fits(
     ratehdu : str or int
         Name or index of the FITS extension containing the light curve
     fracexp_limit : float
-        Minimum exposure fraction allowed
+        Minimum fraction of the duration of a bin that has to be exposed. The bins below this
+        limit keep their value and error bar, but they are excluded from the GTIs.
     noclobber : bool
         If True, do not overwrite existing files
     """
@@ -558,7 +559,7 @@ def lcurve_from_fits(
     from astropy.io import fits as pf
     from astropy.time import Time
     import numpy as np
-    from stingray.gti import create_gti_from_condition
+    from stingray.gti import create_gti_from_condition, cross_gtis, get_btis
 
     lchdulist = pf.open(fits_file)
     lctable = lchdulist[ratehdu].data
@@ -676,13 +677,22 @@ def lcurve_from_fits(
     except Exception:
         fracexp = np.ones_like(rate)
 
-    good_intervals = (rate == rate) * (fracexp >= fracexp_limit)
+    # RATE is already corrected for the exposure of the bin, COUNTS is not.
+    # See "Light curves: bins with low exposure" in docs/instruments.rst.
+    if "RATE" not in ratecolumn:
+        exposed = fracexp > 0
+        rate[exposed] /= fracexp[exposed]
+        if rate_e is not None:
+            rate_e[exposed] /= fracexp[exposed]
 
-    rate[good_intervals] /= fracexp[good_intervals]
-    if rate_e is not None:
-        rate_e[good_intervals] /= fracexp[good_intervals]
+    good_intervals = np.isfinite(rate) & (fracexp >= fracexp_limit)
+    rate[~np.isfinite(rate)] = 0
 
-    rate[~good_intervals] = 0
+    if not np.any(good_intervals):
+        warnings.warn(
+            f"No bin of the light curve is valid and exposed for at least {fracexp_limit:.0%} of its "
+            "duration, so there are no good time intervals. Try a lower fracexp_limit."
+        )
 
     try:
         gti_hdu = lchdulist[gtistring]
@@ -696,6 +706,13 @@ def lcurve_from_fits(
             gti_list += gti_timezero
     except Exception:
         gti_list = create_gti_from_condition(time, good_intervals, dt=dt)
+    else:
+        if len(gti_list) > 0 and not np.all(good_intervals):
+            # Remove the bad bins from the GTIs in the file
+            bad_bins = create_gti_from_condition(time, ~good_intervals, dt=dt)
+            start = min(gti_list[0, 0], bad_bins[0, 0]) - dt
+            stop = max(gti_list[-1, 1], bad_bins[-1, 1]) + dt
+            gti_list = np.asanyarray(cross_gtis([gti_list, get_btis(bad_bins, start, stop)]))
 
     lchdulist.close()
 

@@ -293,10 +293,27 @@ We checked these rules in December 2026 with about 100 light curves from the `HE
 <https://heasarc.gsfc.nasa.gov/>`__, `XMM-Newton <https://nxsa.esac.esa.int/>`__ and `INTEGRAL
 <https://isla.esac.esa.int/>`__ archives.
 
-Stingray sets to zero the bins that were exposed for less than 90% of their duration, and if the file
-has no ``GTI`` table it also leaves them out of the good time intervals. In some light curves, such as
-those from INTEGRAL/JEM-X, *all* bins can be below this limit: in that case, use a lower
-``fracexp_limit``.
+Light curves: bins with low exposure
+------------------------------------
+
+The column ``FRACEXP`` contains the fraction of each time bin in which the instrument was observing. If
+it is 0.5 in a bin of 10 s, the photons were collected in 5 s.
+
+* **Rates are already corrected.** The ``RATE`` column is the number of photons divided by the time in
+  which they were collected (5 s in the example). We verified it in December 2026 with files from NICER,
+  Suzaku, XRISM, XMM-Newton and INTEGRAL/JEM-X. In the first four, the error bars agree with the number
+  of photons only if the rate is already corrected. In the last, the rate of a bright source does not
+  depend on ``FRACEXP``. So, :func:`stingray.io.lcurve_from_fits` uses the rate as it is. Before version
+  3.0 it was divided by ``FRACEXP`` again, and it was up to 11% too high.
+* **Counts are not.** If the file has a ``COUNTS`` column instead, Stingray divides it by ``FRACEXP``.
+* **Bins with low exposure are not good time.** With few photons, the rate is very uncertain. The bins
+  that were exposed for less than 90% of their duration keep their rate and error bar, but Stingray
+  leaves them out of the good time intervals (GTIs), also when the GTIs come from the file. Before
+  version 3.0 they were set to zero, and with the GTIs from the file they could be used as if the
+  source had disappeared.
+
+You can change the limit with ``fracexp_limit``. In some light curves, such as those from
+INTEGRAL/JEM-X, *all* bins can be below 90%: in that case there is a warning, and you need a lower limit.
 
 Chandra energies: ACIS and HRC
 ------------------------------
