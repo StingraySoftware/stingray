@@ -1311,15 +1311,27 @@ def calculate_segment_bin_start(startbin, stopbin, nbin, fraction_step=1):
     return st[st + nbin <= stopbin]
 
 
+def _warn_about_ignored_gtis(gtis, ignored, reason):
+    """Warn if any GTIs are ignored because they contain no data."""
+    if np.any(ignored):
+        warnings.warn(
+            f"{np.count_nonzero(ignored)} of {len(gtis)} GTIs {reason}. They will be ignored. "
+            f"Please check that the GTIs match the data. "
+            f"First GTI affected: {gtis[ignored][0].tolist()}"
+        )
+
+
 def _warn_about_gtis_after_the_data(gtis, gti_low, last_time):
     """Warn if any GTIs start after the last time stamp, because they contain no data."""
-    late = gti_low > last_time
-    if np.any(late):
-        warnings.warn(
-            f"{np.count_nonzero(late)} of {len(gtis)} GTIs start after the last time stamp "
-            f"({last_time}) and contain no data. They will be ignored. Please check that the "
-            f"GTIs match the data. First GTI affected: {gtis[late][0].tolist()}"
-        )
+    reason = f"start after the last time stamp ({last_time}) and contain no data"
+    _warn_about_ignored_gtis(gtis, gti_low > last_time, reason)
+
+
+def _check_gtis_without_data(gtis, no_data):
+    """Warn if some GTIs contain no data, and raise an error if none of them does."""
+    if np.all(no_data):
+        raise ValueError("There are no data inside the GTIs.")
+    _warn_about_ignored_gtis(gtis, no_data, "contain no data")
 
 
 def bin_intervals_from_gtis(gtis, segment_size, time, dt=None, fraction_step=1, epsilon=0.001):

@@ -14,6 +14,10 @@ from stingray.gti import create_gti_mask_complete, join_equal_gti_boundaries
 from stingray.gti import split_gtis_at_indices, split_gtis_by_exposure
 from stingray.gti import generate_indices_of_segment_boundaries_binned
 from stingray import StingrayError
+from stingray import EventList, Lightcurve, StingrayTimeseries
+from stingray.deadtime.fad import FAD
+from stingray.lombscargle import LombScarglePowerspectrum
+from stingray.varenergyspectrum import CovarianceSpectrum, LagSpectrum
 
 curdir = os.path.abspath(os.path.dirname(__file__))
 datadir = os.path.join(curdir, "data")
@@ -661,3 +665,68 @@ def test_binned_segments_end_at_last_bin():
     time = np.array([0.5, 1.5, 2.5, 3.5, 10.5, 11.5])
     segments = generate_indices_of_segment_boundaries_binned(time, [[0, 4], [10, 12]], 2, dt=1)
     assert np.allclose([s[:2] for s in segments], [[0, 2], [2, 4], [10, 12]])
+
+
+class TestGTIsWithoutData(object):
+    """GTIs that do not match the data, which go from 0 to 30 s."""
+
+    @staticmethod
+    def _light_curve(gti):
+        times = np.arange(0.5, 30)
+        return Lightcurve(times, 100 + times, dt=1, gti=gti, skip_checks=True)
+
+    @staticmethod
+    def _time_series(gti):
+        times = np.arange(0.5, 30)
+        return StingrayTimeseries(times, array_attrs={"flux": times}, dt=1, gti=np.array(gti))
+
+    @staticmethod
+    def _events(gti):
+        times = np.arange(0.005, 30, 0.01)
+        energy = np.tile([1.0, 5.0], times.size // 2)
+        return EventList(times, energy=energy, gti=np.array(gti))
+
+    @pytest.mark.parametrize(
+        "gti, good_gti",
+        [
+            ([[0, 10], [20, 30], [40, 50]], [[0, 10], [20, 30]]),
+            ([[-50, -40], [0, 30]], [[0, 30]]),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "func",
+        [
+            lambda self, gti: self._light_curve(gti).rebin(2).counts,
+            lambda self, gti: self._light_curve(gti).rebin(2).gti,
+            lambda self, gti: self._time_series(gti).rebin(2).flux,
+            lambda self, gti: self._time_series(gti).rebin(2).gti,
+            lambda self, gti: self._light_curve(gti).baseline(1e3, 0.01),
+        ],
+    )
+    def test_some_gtis_contain_no_data(self, func, gti, good_gti):
+        with pytest.warns(UserWarning, match=f"1 of {len(gti)} GTIs contain no data"):
+            result = func(self, gti)
+        assert np.array_equal(result, func(self, good_gti))
+
+    @pytest.mark.parametrize("gti", [[[40, 50]], [[-50, -40]]])
+    @pytest.mark.parametrize(
+        "func",
+        [
+            lambda self, gti: self._light_curve(gti).rebin(2),
+            lambda self, gti: self._time_series(gti).rebin(2),
+            lambda self, gti: self._light_curve(gti).baseline(1e3, 0.01),
+            lambda self, gti: LombScarglePowerspectrum(self._light_curve(gti)),
+            lambda self, gti: self._events(gti).get_color_evolution([[0, 2], [2, 10]]),
+            lambda self, gti: LagSpectrum(
+                self._events(gti), [0.2, 4], [0, 2, 10], bin_time=0.1, segment_size=5
+            ),
+            lambda self, gti: CovarianceSpectrum(
+                self._events(gti), [0, 2, 10], freq_interval=[0.2, 4], bin_time=0.1, segment_size=5
+            ),
+            lambda self, gti: FAD(self._events(gti), self._events(gti), 5, 0.1),
+        ],
+    )
+    @pytest.mark.filterwarnings("ignore:.*one data point or less:UserWarning")
+    def test_no_gti_contains_data(self, func, gti):
+        with pytest.raises(ValueError, match="no data inside the GTIs"):
+            func(self, gti)

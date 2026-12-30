@@ -333,6 +333,8 @@ class LombScargleCrossspectrum(Crossspectrum):
 
         self.lc1 = data1.apply_gtis(inplace=False)
         self.lc2 = data2.apply_gtis(inplace=False)
+        if self.lc1.time.size == 0 or self.lc2.time.size == 0:
+            raise ValueError("There are no data inside the GTIs.")
 
         spec = lscrossspectrum_from_lightcurve(
             self.lc1,
