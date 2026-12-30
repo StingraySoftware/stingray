@@ -112,6 +112,17 @@ class TestEvents(object):
         assert np.array_equal(ts.counts, lc.counts)
         assert np.array_equal(ts.bla, ts.counts * 2)
 
+    @pytest.mark.parametrize("tstart, dt, nbins", [(0, 0.7, 3), (100, 0.1, 33), (100, 0.25, 6)])
+    def test_to_binned_timeseries_keeps_last_bin(self, tstart, dt, nbins):
+        """The last bin is not lost when rounding makes the GTI slightly shorter than an
+        integer number of bins."""
+        times = tstart + (np.arange(nbins) + 0.5) * dt
+        ev = EventList(times, gti=[[tstart, tstart + nbins * dt]], energy=np.arange(nbins))
+        ts = ev.to_binned_timeseries(dt)
+        assert np.allclose(ts.time, times)
+        assert np.array_equal(ts.counts, np.ones(nbins))
+        assert np.array_equal(ts.energy, np.arange(nbins))
+
     def test_from_lc(self):
         """Load event list from lightcurve"""
         lc = Lightcurve(time=[0.5, 1.5, 2.5], counts=[2, -1, 2])
