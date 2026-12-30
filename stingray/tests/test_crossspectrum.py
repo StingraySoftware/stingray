@@ -2669,3 +2669,96 @@ def test_rebin_and_rebin_log_with_array_m():
     edges = np.cumsum(np.r_[0, reb_log.k])
     expected_m = [np.sum(out.m[a:b]) for a, b in zip(edges[:-1], edges[1:])]
     assert np.array_equal(reb_log.m, expected_m)
+
+
+def test_rebin_and_rebin_log_weighted_by_array_m():
+    """Averaging rebin/rebin_log weights power, unnorm_power, cs_all, and errors by m;
+    method='sum' stays unweighted."""
+    cs = AveragedCrossspectrum()
+    cs.freq = np.arange(1, 5, dtype=float)
+    cs.df = 1.0
+    cs.dt = 0.1
+    cs.m = np.array([1, 4, 2, 3])
+    cs.power = np.array([10.0 + 2j, 2.0 + 6j, 6.0 - 1j, 4.0 + 4j])
+    cs.power_err = np.array([1.0, 0.5, 2.0, 1.0])
+    cs.unnorm_power = cs.power * 2.0
+    cs.unnorm_power_err = cs.power_err * 2.0
+    cs.cs_all = [np.array([10.0, 2.0, 6.0, 4.0]), np.array([1.0, 5.0, 3.0, 7.0])]
+
+    # Linear rebin (mean): weighted by m
+    reb = cs.rebin(f=2, method="mean")
+    expected_m = np.array([5, 5])
+    expected_p = np.array(
+        [(1 * (10 + 2j) + 4 * (2 + 6j)) / 5, (2 * (6 - 1j) + 3 * (4 + 4j)) / 5]
+    )
+    expected_err = np.array(
+        [np.hypot(1 * 1.0, 4 * 0.5) / 5, np.hypot(2 * 2.0, 3 * 1.0) / 5]
+    )
+    assert np.array_equal(reb.m, expected_m)
+    assert np.allclose(reb.power, expected_p)
+    assert np.allclose(reb.power_err, expected_err)
+    assert np.allclose(reb.unnorm_power, expected_p * 2.0)
+    assert np.allclose(reb.unnorm_power_err, expected_err * 2.0)
+    assert np.allclose(reb.cs_all[0], [(1 * 10 + 4 * 2) / 5, (2 * 6 + 3 * 4) / 5])
+    assert np.allclose(reb.cs_all[1], [(1 * 1 + 4 * 5) / 5, (2 * 3 + 3 * 7) / 5])
+
+    # Linear rebin (sum): powers and errors are summed without m weights
+    reb_sum = cs.rebin(f=2, method="sum")
+    assert np.array_equal(reb_sum.m, expected_m)
+    assert np.allclose(reb_sum.power, [cs.power[0] + cs.power[1], cs.power[2] + cs.power[3]])
+    assert np.allclose(
+        reb_sum.power_err,
+        [np.hypot(cs.power_err[0], cs.power_err[1]), np.hypot(cs.power_err[2], cs.power_err[3])],
+    )
+    assert np.allclose(reb_sum.unnorm_power, reb_sum.power * 2.0)
+    assert np.allclose(reb_sum.cs_all[0], [12.0, 10.0])
+
+    # Log rebin: weighted by m for all attributes
+    reb_log = cs.rebin_log(0.5)
+    edges = np.cumsum(np.r_[0, reb_log.k])
+    for j, (a, b) in enumerate(zip(edges[:-1], edges[1:])):
+        mj = cs.m[a:b]
+        wsum = np.sum(mj)
+        assert reb_log.m[j] == wsum
+        assert np.isclose(reb_log.power[j], np.sum(mj * cs.power[a:b]) / wsum)
+        assert np.isclose(
+            reb_log.power_err[j], np.sqrt(np.sum((mj * cs.power_err[a:b]) ** 2)) / wsum
+        )
+        assert np.isclose(reb_log.unnorm_power[j], np.sum(mj * cs.unnorm_power[a:b]) / wsum)
+        assert np.isclose(
+            reb_log.unnorm_power_err[j],
+            np.sqrt(np.sum((mj * cs.unnorm_power_err[a:b]) ** 2)) / wsum,
+        )
+        for c_reb, c_orig in zip(reb_log.cs_all, cs.cs_all):
+            assert np.isclose(c_reb[j], np.sum(mj * c_orig[a:b]) / wsum)
+
+
+def test_double_rebin_log_matches_original_bin_averages():
+    """Calling rebin_log twice yields the exact mean of the original bins in each output bin."""
+    rng = np.random.default_rng(42)
+    t = (np.arange(1024) + 0.5) / 32
+    c1 = rng.poisson(20.0, size=t.size).astype(float)
+    c2 = rng.poisson(20.0, size=t.size).astype(float)
+    lc1 = Lightcurve(t, c1, dt=1 / 32, skip_checks=True)
+    lc2 = Lightcurve(t, c2, dt=1 / 32, skip_checks=True)
+    acs = AveragedCrossspectrum(lc1, lc2, segment_size=8, save_all=True)
+
+    first = acs.rebin_log(0.05)
+    second = first.rebin_log(0.25)
+    assert np.any(second.k > 1)
+
+    edges1 = np.cumsum(np.r_[0, first.k])
+    edges2 = np.cumsum(np.r_[0, second.k])
+    for j, (i0, i1) in enumerate(zip(edges2[:-1], edges2[1:])):
+        if i0 == i1:
+            continue
+        orig_slice = slice(edges1[i0], edges1[i1])
+        n_orig = edges1[i1] - edges1[i0]
+        assert second.m[j] == acs.m * n_orig
+        assert np.isclose(second.power[j], np.mean(acs.power[orig_slice]))
+        assert np.isclose(second.unnorm_power[j], np.mean(acs.unnorm_power[orig_slice]))
+        expected_err_re = np.sqrt(np.sum(acs.power_err[orig_slice].real ** 2)) / n_orig
+        expected_err_im = np.sqrt(np.sum(acs.power_err[orig_slice].imag ** 2)) / n_orig
+        assert np.isclose(second.power_err[j], expected_err_re + 1j * expected_err_im)
+        for c2_seg, c0_seg in zip(second.cs_all, acs.cs_all):
+            assert np.isclose(c2_seg[j], np.mean(c0_seg[orig_slice]))

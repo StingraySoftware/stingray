@@ -1,1 +1,1 @@
-Fixed `Crossspectrum.rebin` and `Crossspectrum.rebin_log` when `m` is a per-bin array (such as after `shift_and_add` or notch-filtered `GtiCorrPowerspectrum.rebin`).
+Fixed ``Crossspectrum.rebin``, ``Crossspectrum.rebin_log``, ``shift_and_add(..., rebin=...)``, and ``GtiCorrPowerspectrum.rebin`` to sum per-bin array ``m`` and weight averaged powers and uncertainties by ``m``.

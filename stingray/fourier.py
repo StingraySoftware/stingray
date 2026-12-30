@@ -2336,9 +2336,13 @@ def shift_and_add(freqs, power_list, f0_list, nbins=100, rebin=None, df=None, M=
     final_freqs = final_freqs - (final_freqs[0] + final_freqs[-1]) / 2 + np.mean(f0_list)
 
     if rebin is not None:
-        _, count, _, _ = rebin_data(final_freqs, count, rebin * df)
-        final_freqs, final_powers, _, _ = rebin_data(final_freqs, final_powers, rebin * df)
-        final_powers = final_powers / rebin
+        _, new_count, _, _ = rebin_data(final_freqs, count, rebin * df, dx=df)
+        final_freqs, weighted_powers, _, _ = rebin_data(
+            final_freqs, final_powers * count, rebin * df, dx=df
+        )
+        with np.errstate(invalid="ignore", divide="ignore"):
+            final_powers = weighted_powers / new_count
+        count = new_count
 
     return final_freqs, final_powers, count
 

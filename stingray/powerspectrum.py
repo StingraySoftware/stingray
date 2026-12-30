@@ -1751,17 +1751,35 @@ class GtiCorrPowerspectrum(Powerspectrum):
         if df < self.df:
             raise ValueError("New frequency resolution must be larger than old one.")
 
+        if method not in ["sum", "mean", "avg", "average", "arithmetic mean"]:
+            raise ValueError(
+                "Method for summing or averaging not recognized. Please enter either 'sum' or 'mean'."
+            )
+
         # New bins start where the first bin of the full frequency grid starts
         start = self.df / 2
         bin_idx = np.floor((self.freq - start) / df).astype(int)
         new_bins, inverse, counts = np.unique(bin_idx, return_inverse=True, return_counts=True)
-        divisor = counts if method == "mean" else 1
+        m = np.broadcast_to(self.m, self.freq.shape).astype(float, copy=False)
+        bin_m = np.bincount(inverse, weights=m)
 
-        def _bin(values):
-            return np.bincount(inverse, weights=values) / divisor
+        if method == "sum":
 
-        def _bin_err(values):
-            return np.sqrt(np.bincount(inverse, weights=values**2)) / divisor
+            def _bin(values):
+                return np.bincount(inverse, weights=values)
+
+            def _bin_err(values):
+                return np.sqrt(np.bincount(inverse, weights=values**2))
+
+        else:
+
+            def _bin(values):
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    return np.bincount(inverse, weights=m * values) / bin_m
+
+            def _bin_err(values):
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    return np.sqrt(np.bincount(inverse, weights=(m * values) ** 2)) / bin_m
 
         bin_ps = copy.copy(self)
         bin_ps.freq = start + (new_bins + 0.5) * df
@@ -1772,8 +1790,7 @@ class GtiCorrPowerspectrum(Powerspectrum):
             err_attr = attr + "_err"
             if getattr(self, err_attr, None) is not None:
                 setattr(bin_ps, err_attr, _bin_err(getattr(self, err_attr)))
-        m = np.broadcast_to(self.m, self.freq.shape)
-        bin_ps.m = np.bincount(inverse, weights=m).astype(int)
+        bin_ps.m = np.rint(bin_m).astype(int)
         bin_ps.k = counts
         bin_ps.mask = None
         return bin_ps
