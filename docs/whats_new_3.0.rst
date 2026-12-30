@@ -500,6 +500,10 @@ Other corrections
   changes this sign by itself, remove that step.
 * :meth:`analyze_segments <stingray.StingrayTimeseries.analyze_segments>` returned the times of all
   segments, also those skipped because they had too few data. Times and results could have different lengths.
+* **The FAD dead-time correction** (:func:`~stingray.deadtime.fad.FAD`) gave too much power with short segments
+  or a small ``smoothing_length``, and a small false signal in the cospectrum, also from pure noise. With segments
+  of 4 s, the power of a weak signal was about 30% too high, and time lags were about 5% too small. With 32 s, the
+  powers were about 5% too high. Now each frequency bin is left out of its own noise estimate, and this does not happen.
 
 Error bars and upper limits on pulsations
 -----------------------------------------

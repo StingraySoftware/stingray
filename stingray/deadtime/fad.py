@@ -21,6 +21,41 @@ __all__ = ["calculate_FAD_correction", "get_periodograms_from_FAD_results", "FAD
 logger = setup_logger()
 
 
+def _smooth_from_neighbours(values, smoothing_length):
+    """Smooth with a Gaussian window, leaving each bin out of its own average.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        The values to smooth.
+    smoothing_length : float
+        Standard deviation of the Gaussian window, in bins.
+
+    Returns
+    -------
+    smoothed : np.ndarray
+        For each bin, the weighted average of the bins around it.
+    """
+    n = values.size
+    # Same window as ``gaussian_filter1d``, that cuts it at 4 standard deviations
+    radius = int(4 * smoothing_length + 0.5)
+    distance = np.arange(-radius, radius + 1)
+    window = np.exp(-0.5 * (distance / smoothing_length) ** 2)
+    window /= window.sum()
+
+    # ``gaussian_filter1d`` reflects the data at the borders, again and again for wide windows.
+    # So, the images of bin ``i`` are at distances 0 and ``2 * i + 1``, plus multiples of ``2 * n``
+    window = np.bincount(distance % (2 * n), weights=window, minlength=2 * n)
+    self_weight = window[0] + window[2 * np.arange(n) + 1]
+    if np.any(self_weight > 0.99):
+        raise ValueError(
+            "The noise is estimated from the neighbouring frequency bins, but they are too few. "
+            "Please increase smoothing_length or segment_size."
+        )
+    smoothed = gaussian_filter1d(values, smoothing_length)
+    return (smoothed - self_weight * values) / (1 - self_weight)
+
+
 def FAD(
     data1,
     data2,
@@ -81,7 +116,8 @@ def FAD(
         Smoothing algorithm. For now, the only smoothing algorithm allowed is
         ``gauss``, which applies a Gaussian Filter from `scipy`.
     smoothing_length : int, default ``segment_size * 3``
-        Number of bins to smooth in gaussian window smoothing
+        Number of bins to smooth in gaussian window smoothing. Each bin is left out of its own
+        average.
     verbose: bool, default False
         Print out information on the outcome of the algorithm (recommended)
     tolerance : float, default 0.05
@@ -178,7 +214,9 @@ def FAD(
             ax.scatter(freq, fourier_diff.real, s=1)
 
         if smoothing_alg == "gauss":
-            smooth_real = gaussian_filter1d(fourier_diff.real**2, smoothing_length)
+            # If a bin entered its own noise estimate, noise that by chance agrees in the two
+            # channels would weigh more, and look like a signal.
+            smooth_real = _smooth_from_neighbours(np.abs(fourier_diff) ** 2 / 2, smoothing_length)
         else:
             raise ValueError("Unknown smoothing algorithm: {}".format(smoothing_alg))
 
@@ -355,7 +393,8 @@ def calculate_FAD_correction(
         Smoothing algorithm. For now, the only smoothing algorithm allowed is
         ``gauss``, which applies a Gaussian Filter from `scipy`.
     smoothing_length : int, default ``segment_size * 3``
-        Number of bins to smooth in gaussian window smoothing
+        Number of bins to smooth in gaussian window smoothing. Each bin is left out of its own
+        average.
     verbose: bool, default False
         Print out information on the outcome of the algorithm (recommended)
     tolerance : float, default 0.05

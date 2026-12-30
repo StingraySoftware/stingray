@@ -1,0 +1,1 @@
+The ``FAD`` dead-time correction no longer gives too much power, and a false signal in the cospectrum from pure noise, with short segments or a small ``smoothing_length``.
