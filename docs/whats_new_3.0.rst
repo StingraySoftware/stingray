@@ -488,6 +488,8 @@ Other corrections
   large. The phases and the times themselves were right. If your profile is not made of photon counts, for
   example because you normalized it or corrected it for the exposure, give its errors with the option
   ``sigma``. The option ``use_bootstrap`` never had any effect, and is deprecated.
+  If there is no significant pulse (amplitude below 3 times its error), the phase, the time and their
+  errors are now NaN, with a warning. Before, they were random, with small errors.
 * **Accelerated pulsars.** :func:`~stingray.pulse.accelsearch.accelsearch` lost up to about 40% of the power of
   signals whose frequency *increases* during the observation. Weak signals could be missed: if you
   looked for pulsars that spin up, or in a binary system, it is worth repeating the search.
