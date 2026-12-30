@@ -157,7 +157,10 @@ result into a coherence::
     )
 
     coherence = coherence_from_cross_spectral_matrix(power1, power2, cross)
-    lag = -np.angle(cross) / (2 * np.pi * matrix.freq)
+    lag = np.angle(cross) / (2 * np.pi * matrix.freq)
+
+The lag is positive if the first band comes after the second, as in the rest of
+Stingray.
 
 .. warning::
 
@@ -268,7 +271,7 @@ matrix::
     coherence = coherence_from_cross_spectral_matrix(
         power1.mean(axis=1), power2.mean(axis=1), cross.mean(axis=1)
     )
-    lag = -np.angle(cross.mean(axis=1)) / (2 * np.pi * matrix.freq)
+    lag = np.angle(cross.mean(axis=1)) / (2 * np.pi * matrix.freq)
 
 .. warning::
 
