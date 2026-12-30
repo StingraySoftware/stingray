@@ -309,6 +309,25 @@ Two other changes when reading event files:
 
 The page :doc:`instruments` explains the reasons for these choices, with the sources.
 
+Light curves read from FITS files
+---------------------------------
+
+**Who is affected:** those who used :func:`~stingray.io.lcurve_from_fits`, or
+:meth:`Lightcurve.read <stingray.Lightcurve.read>` with ``fmt="hea"`` or ``fmt="ogip"``.
+
+* **Rates were up to 11% too high** in the bins where the instrument was observing for only a part of the
+  time. If the file has a column ``RATE``, the rates are already corrected for this, but Stingray
+  corrected them again.
+* **Bins with low exposure** were set to zero, and they could stay inside the GTIs, as if the source had
+  disappeared. Now they keep their value and error bar, but they are left out of the GTIs.
+* **More bins are used.** A bin is now good if the instrument was observing for at least 30% of its
+  duration, instead of 90%. With the old limit, some light curves from XMM-Newton/EPIC-pn and RXTE/HEXTE
+  had no good bins at all. To keep the old limit, use ``fracexp_limit=0.9``.
+* **Times were wrong** in files with times in days, such as those of INTEGRAL and Ginga, and in some files of
+  BeppoSAX. Also, if the table of the GTIs has its own clock correction ``TIMEZERO``, it is now used.
+
+The rules are in :doc:`instruments`.
+
 Intrinsic coherence
 -------------------
 
