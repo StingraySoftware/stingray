@@ -307,13 +307,15 @@ it is 0.5 in a bin of 10 s, the photons were collected in 5 s.
   3.0 it was divided by ``FRACEXP`` again, and it was up to 11% too high.
 * **Counts are not.** If the file has a ``COUNTS`` column instead, Stingray divides it by ``FRACEXP``.
 * **Bins with low exposure are not good time.** With few photons, the rate is very uncertain. The bins
-  that were exposed for less than 90% of their duration keep their rate and error bar, but Stingray
+  that were exposed for less than 30% of their duration keep their rate and error bar, but Stingray
   leaves them out of the good time intervals (GTIs), also when the GTIs come from the file. Before
   version 3.0 they were set to zero, and with the GTIs from the file they could be used as if the
   source had disappeared.
 
-You can change the limit with ``fracexp_limit``. In some light curves, such as those from
-INTEGRAL/JEM-X, *all* bins can be below 90%: in that case there is a warning, and you need a lower limit.
+You can change the limit with ``fracexp_limit``. If all bins are below it, there is a warning. Before
+version 3.0 the limit was 90%, which is too strict for some instruments: in some light curves from
+XMM-Newton/EPIC-pn, INTEGRAL/JEM-X and RXTE/HEXTE, no bin was exposed for that long. With 30% exposure,
+a bin has fewer photons, and its error bar is about 1.8 times larger (:math:`1/\sqrt{0.3}`).
 
 Chandra energies: ACIS and HRC
 ------------------------------

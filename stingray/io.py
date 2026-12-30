@@ -511,7 +511,7 @@ def lcurve_from_fits(
     timecolumn="TIME",
     ratecolumn=None,
     ratehdu=1,
-    fracexp_limit=0.9,
+    fracexp_limit=0.3,
     outfile=None,
     noclobber=False,
     outdir=None,

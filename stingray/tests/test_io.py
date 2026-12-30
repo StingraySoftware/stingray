@@ -796,7 +796,7 @@ def test_lcurve_from_fits_archived_times(filename, mjdref, first_time, dt):
     if "integral" in filename:
         elapsed = elapsed * 86400
 
-    result = lcurve_from_fits(os.path.join(datadir, filename), fracexp_limit=0.1)
+    result = lcurve_from_fits(os.path.join(datadir, filename))
 
     assert np.isclose(float(result["mjdref"]), mjdref, rtol=0, atol=1e-9)
     assert np.isclose(float(result["dt"]), dt, rtol=1e-5)
@@ -809,7 +809,7 @@ def test_lcurve_from_fits_archived_times(filename, mjdref, first_time, dt):
 @pytest.mark.parametrize("with_gti", [True, False])
 def test_lcurve_from_fits_partial_exposure(tmp_path, column, with_gti):
     """RATE is already corrected for exposure, COUNTS is not. Bad bins are never good time."""
-    fracexp = np.array([0.95, 1, 0.5, 1, 1, 1])
+    fracexp = np.array([0.35, 1, 0.25, 1, 1, 1])
     signal = np.array([10.0, 11, 12, np.nan, 14, 15])
     columns = [
         fits.Column(name="TIME", format="D", array=np.arange(6) * 2 + 101.0),
@@ -844,9 +844,9 @@ def test_lcurve_from_fits_all_bins_below_exposure_limit():
     """If no bin has enough exposure, the warning explains how to read the light curve."""
     fname = os.path.join(datadir, "integral_jemx1_lc_excerpt.fits.gz")
     with pytest.warns(UserWarning, match="fracexp_limit"):
-        assert len(lcurve_from_fits(fname)["gti"]) == 0
+        assert len(lcurve_from_fits(fname, fracexp_limit=0.9)["gti"]) == 0
 
-    data = lcurve_from_fits(fname, fracexp_limit=0.5)
+    data = lcurve_from_fits(fname)
     with fits.open(fname) as hdus:
         rate = hdus[1].data["RATE"]
     assert np.allclose(data["counts"] / float(data["dt"]), rate)
