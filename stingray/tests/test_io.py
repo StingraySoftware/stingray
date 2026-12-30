@@ -637,6 +637,22 @@ class TestFITSTimeseriesReader(object):
 
 
 @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+def test_lcurve_from_fits_pipeline_gti_boundaries():
+    """Preserve the XRISM GTI boundaries when only the RATE table has TIMEZERO."""
+    path = os.path.join(datadir, "xrism_901001010_lc_excerpt.fits.gz")
+    with fits.open(path) as hdus:
+        gti = hdus["GTI"].data
+        expected = np.column_stack((gti["START"], gti["STOP"]))
+
+    result = lcurve_from_fits(path, gtistring="GTI", ratehdu="RATE")
+
+    assert len(result["time"]) == 16
+    assert len(result["gti"]) == 65
+    np.testing.assert_allclose(result["time"][0], 181392806.0, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result["gti"], expected)
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
 def test_lcurve_from_fits_creates_gtis_from_bin_time(tmp_path):
     """Without a GTI table, GTIs use the bin time in the file, also if the data start with a gap."""
     columns = [
@@ -660,3 +676,102 @@ def test_ephemeris_name_from_fits(tmp_path, value):
         hdulist.writeto(fname)
     assert load_events_and_gtis(fname).ephem == "de421"
     assert FITSTimeseriesReader(fname).ephem == "de421"
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize("gti_offset", [0.0, 3.4])
+def test_lcurve_from_fits_uses_gti_timezero(tmp_path, gti_offset):
+    """Apply the GTI extension's own time offset to its boundaries."""
+    rate = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("TIME", "D", array=[1000.5, 1001.5]),
+            fits.Column("RATE", "D", array=[1.0, 2.0]),
+        ],
+        name="RATE",
+    )
+    rate.header.update(
+        TIMEUNIT="s",
+        MJDREF=55000,
+        TSTART=1000.0,
+        TSTOP=1002.0,
+        TIMEDEL=1.0,
+        TIMEZERO=3.4,
+    )
+
+    gti = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("START", "D", array=[1000.0]),
+            fits.Column("STOP", "D", array=[1002.0]),
+        ],
+        name="GTI",
+    )
+    gti.header.update(TIMEUNIT="s", MJDREF=55000, TIMEZERO=gti_offset)
+
+    filename = tmp_path / "lightcurve.fits"
+    fits.HDUList([fits.PrimaryHDU(), rate, gti]).writeto(filename)
+
+    result = lcurve_from_fits(filename)
+
+    np.testing.assert_allclose(result["time"], [1003.9, 1004.9], rtol=0, atol=1e-9)
+    expected_gti = np.array([[1000.0, 1002.0]]) + gti_offset
+    np.testing.assert_allclose(result["gti"], expected_gti, rtol=0, atol=1e-9)
+
+
+def test_swift_pc_timepixr_preserves_gti_boundaries():
+    """Center Swift/XRT photon-counting events and preserve the original GTI."""
+    path = os.path.join(datadir, "swift_00031403035_pc_excerpt.evt.gz")
+    with fits.open(path) as hdus:
+        event_times = hdus["EVENTS"].data["TIME"].copy()
+        gti = hdus["GTI"].data
+        expected_gti = np.column_stack((gti["START"], gti["STOP"]))
+
+    expected_times = event_times + 1.25365
+    result = EventList.read(path, fmt="hea")
+    legacy = load_events_and_gtis(path)
+
+    np.testing.assert_allclose(result.time, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_allclose(legacy.ev_list, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result.gti, expected_gti)
+    np.testing.assert_array_equal(legacy.gti_list, expected_gti)
+
+
+def test_event_timepixr_preserves_gti_boundaries(tmp_path):
+    """Center event timestamps while applying only the clock correction to GTIs."""
+    events = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("TIME", "D", array=[1000.0, 1001.0]),
+            fits.Column("PI", "J", array=[100, 101]),
+        ],
+        name="EVENTS",
+    )
+    events.header.update(
+        TELESCOP="NuSTAR",
+        INSTRUME="FPMA",
+        MJDREF=55197.0,
+        TIMEUNIT="s",
+        TSTART=1000.0,
+        TSTOP=1002.0,
+        TIMEZERO=3.4,
+        TIMEPIXR=0.0,
+        TIMEDEL=1.0,
+    )
+    gti = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("START", "D", array=[1000.0]),
+            fits.Column("STOP", "D", array=[1002.0]),
+        ],
+        name="GTI",
+    )
+    filename = str(tmp_path / "events.evt")
+    fits.HDUList([fits.PrimaryHDU(), events, gti]).writeto(filename)
+
+    result = EventList.read(filename, fmt="hea")
+
+    np.testing.assert_allclose(result.time, [1003.9, 1004.9], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(result.gti, [[1003.4, 1005.4]], rtol=0, atol=1e-9)
+    np.testing.assert_allclose([result.t_start, result.t_stop], [1003.4, 1005.4], rtol=0, atol=1e-9)
+
+    legacy = load_events_and_gtis(filename, gtistring="GTI")
+    np.testing.assert_allclose(legacy.ev_list, [1003.9, 1004.9], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(legacy.gti_list, [[1003.4, 1005.4]], rtol=0, atol=1e-9)
+    np.testing.assert_allclose([legacy.t_start, legacy.t_stop], [1003.4, 1005.4], rtol=0, atol=1e-9)
