@@ -470,11 +470,11 @@ Other corrections
   too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
   was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
-* :meth:`EventList.get_intensity_evolution <stingray.EventList.get_intensity_evolution>` now includes the
+* :meth:`EventList.get_intensity_evolution <stingray.events.EventList.get_intensity_evolution>` now includes the
   segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
-* The error bars of :meth:`EventList.get_color_evolution <stingray.EventList.get_color_evolution>` were
+* The error bars of :meth:`EventList.get_color_evolution <stingray.events.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
-* The error returned by :func:`~stingray.spectroscopy.get_mean_phase_difference` now comes from the scatter
+* The error returned by ``stingray.spectroscopy.get_mean_phase_difference`` now comes from the scatter
   of the segments. Before, it was the mean divided by the number of segments, which is not an error.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
@@ -483,6 +483,22 @@ Other corrections
 * The orbital correction from :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` was not
   precise in observations longer than a few days. With an orbit of 60 hours and 22 light-seconds, the
   error was 2 ms in 12 days, and 0.2 s in 116 days. Now it is about 0.1 microseconds.
+* **Pulse arrival times.** The errors on the phase and amplitude from :func:`~stingray.pulse.fftfit`, and on
+  the times from :func:`~stingray.pulse.get_TOA`, were from several times to almost a hundred times too
+  large. The phases and the times themselves were right. If your profile is not made of photon counts, for
+  example because you normalized it or corrected it for the exposure, give its errors with the option
+  ``sigma``. The option ``use_bootstrap`` never had any effect, and is deprecated.
+* **Accelerated pulsars.** :func:`~stingray.pulse.accelsearch.accelsearch` lost up to about 40% of the power of
+  signals whose frequency *increases* during the observation. Weak signals could be missed: if you
+  looked for pulsars that spin up, or in a binary system, it is worth repeating the search.
+  Also, there are fewer false candidates at low frequencies.
+* :class:`~stingray.CrossCorrelation` **from a cross spectrum** gave about half of the true delay,
+  unless you created the cross spectrum with ``fullspec=True``. Also, anticorrelated signals looked
+  correlated. Rebinned cross spectra now raise an error, because they cannot give the right delay.
+  Beware: the delay from a cross spectrum has the opposite sign of the delay from two light curves. This
+  has not changed.
+* :meth:`analyze_segments <stingray.StingrayTimeseries.analyze_segments>` returned the times of all
+  segments, also those skipped because they had too few data. Times and results could have different lengths.
 
 Error bars and upper limits on pulsations
 -----------------------------------------
@@ -532,7 +548,7 @@ Main new features
   such as :func:`~stingray.stats.htest_probability`.
 * **Following a quasi-periodic oscillation** that moves in frequency, also across gaps, with
   :meth:`DynamicalPowerspectrum.trace_maximum
-  <stingray.powerspectrum.DynamicalPowerspectrum.trace_maximum>`.
+  <stingray.DynamicalPowerspectrum.trace_maximum>`.
 * **Data from more missions**: Stingray reads the photons of Fermi/GBM with their energies, and you can
   describe other missions in a small text file: see :doc:`instruments`.
 * **Speed**: ``import stingray`` is about 3.5 times faster, and so are, by different amounts,
