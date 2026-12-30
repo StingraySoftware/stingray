@@ -1258,6 +1258,9 @@ class FITSTimeseriesReader(object):
         self._add_meta_attr("timeref", timeref)
         self._add_meta_attr("timesys", timesys)
 
+        # TIMEZERO corrects event times, GTI boundaries, and observation start and stop times.
+        # TIMEPIXR centers only event timestamps. See "The TIMEZERO clock correction"
+        # in docs/instruments.rst.
         clock_offset = np.longdouble(0.0)
         if "TIMEZERO" in header:
             clock_offset = np.longdouble(header["TIMEZERO"])

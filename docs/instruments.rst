@@ -262,6 +262,13 @@ given by the reader are corrected, including ``reader.gti``, and the time interv
 have to be corrected times as well. If you use a separate file for the GTIs, Stingray adds to them
 the ``TIMEZERO`` of the event file.
 
+When an event file specifies ``TIMEPIXR``, Stingray uses it with ``TIMEDEL`` to
+center the event timestamps in their time bins. GTI boundaries and the observation
+start and stop times receive only the ``TIMEZERO`` clock correction.
+
+For FITS light curves, :func:`stingray.io.lcurve_from_fits` applies the GTI
+extension's own ``TIMEZERO``, when present, to the GTI start and stop times.
+
 Chandra energies: ACIS and HRC
 ------------------------------
 

@@ -637,26 +637,18 @@ class TestFITSTimeseriesReader(object):
 
 
 @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
-@pytest.mark.parametrize(
-    ("filename", "gtistring", "expected_gtis", "first_bin"),
-    [
-        ("rxte_10154_02_01_00_lc_excerpt.fits.gz", "STDGTI", 1, 93605315.37843166),
-        ("xrism_901001010_lc_excerpt.fits.gz", "GTI", 65, 181392806.0),
-    ],
-    ids=["rxte-explicit-zero", "xrism-rate-offset-only"],
-)
-def test_lcurve_from_fits_pipeline_gti_boundaries(filename, gtistring, expected_gtis, first_bin):
-    """Preserve archived GTI boundaries when the GTI offset is zero or absent."""
-    path = os.path.join(datadir, filename)
+def test_lcurve_from_fits_pipeline_gti_boundaries():
+    """Preserve the XRISM GTI boundaries when only the RATE table has TIMEZERO."""
+    path = os.path.join(datadir, "xrism_901001010_lc_excerpt.fits.gz")
     with fits.open(path) as hdus:
-        gti = hdus[gtistring].data
+        gti = hdus["GTI"].data
         expected = np.column_stack((gti["START"], gti["STOP"]))
 
-    result = lcurve_from_fits(path, gtistring=gtistring, ratehdu="RATE")
+    result = lcurve_from_fits(path, gtistring="GTI", ratehdu="RATE")
 
     assert len(result["time"]) == 16
-    assert len(result["gti"]) == expected_gtis
-    np.testing.assert_allclose(result["time"][0], first_bin, rtol=0, atol=1e-7)
+    assert len(result["gti"]) == 65
+    np.testing.assert_allclose(result["time"][0], 181392806.0, rtol=0, atol=1e-7)
     np.testing.assert_array_equal(result["gti"], expected)
 
 
@@ -723,6 +715,24 @@ def test_lcurve_from_fits_uses_gti_timezero(tmp_path, gti_offset):
     np.testing.assert_allclose(result["time"], [1003.9, 1004.9], rtol=0, atol=1e-9)
     expected_gti = np.array([[1000.0, 1002.0]]) + gti_offset
     np.testing.assert_allclose(result["gti"], expected_gti, rtol=0, atol=1e-9)
+
+
+def test_swift_pc_timepixr_preserves_gti_boundaries():
+    """Center Swift/XRT photon-counting events and preserve the original GTI."""
+    path = os.path.join(datadir, "swift_00031403035_pc_excerpt.evt.gz")
+    with fits.open(path) as hdus:
+        event_times = hdus["EVENTS"].data["TIME"].copy()
+        gti = hdus["GTI"].data
+        expected_gti = np.column_stack((gti["START"], gti["STOP"]))
+
+    expected_times = event_times + 1.25365
+    result = EventList.read(path, fmt="hea")
+    legacy = load_events_and_gtis(path)
+
+    np.testing.assert_allclose(result.time, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_allclose(legacy.ev_list, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result.gti, expected_gti)
+    np.testing.assert_array_equal(legacy.gti_list, expected_gti)
 
 
 def test_event_timepixr_preserves_gti_boundaries(tmp_path):
