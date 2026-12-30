@@ -1,0 +1,1 @@
+The weekly tests now check that Stingray can be installed and imported with Python 3.15.
