@@ -313,7 +313,7 @@ def power_color(
     two power colors are calculated as the following ratios of the integrated power
     (which are variances):
 
-    + PC0 = Var([f0, f1]) / Var([f2, f3])
+    + PC0 = Var([f2, f3]) / Var([f0, f1])
 
     + PC1 = Var([f1, f2]) / Var([f3, f4])
 
@@ -438,7 +438,7 @@ def power_color(
         m=m,
         poisson_power=poisson_power,
     )
-    pc0 = var00 / var01
+    pc0 = var01 / var00
     pc1 = var10 / var11
     pc0_err = pc0 * (var00_err / var00 + var01_err / var01)
     pc1_err = pc1 * (var10_err / var10 + var11_err / var11)

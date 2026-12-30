@@ -27,6 +27,13 @@ class TestPowerColor(object):
         assert np.isclose(self.pc0, 1)
         assert np.isclose(self.pc1, 1)
 
+    def test_power_color_order_of_bands(self):
+        """The bands are divided as in Heil et al. 2015, MNRAS 448, 3339, section 3.1."""
+        pc0, _, pc1, _ = power_color(self.freq, np.ones_like(self.freq))
+        # With constant power, the variance in a band is proportional to its width
+        assert np.isclose(pc0, (2 - 1 / 4) / (1 / 32 - 1 / 256), rtol=0.001)
+        assert np.isclose(pc1, (1 / 4 - 1 / 32) / (16 - 2), rtol=0.001)
+
     def test_return_log(self):
         # The colors calculated with these frequency edges on a 1/f spectrum should be 1
         assert np.isclose(self.lpc0, 0, atol=0.001)
