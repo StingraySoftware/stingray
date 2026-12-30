@@ -660,3 +660,30 @@ def test_ephemeris_name_from_fits(tmp_path, value):
         hdulist.writeto(fname)
     assert load_events_and_gtis(fname).ephem == "de421"
     assert FITSTimeseriesReader(fname).ephem == "de421"
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize(
+    ("filename", "mjdref", "first_time", "dt"),
+    [
+        ("integral_jemx1_lc_excerpt.fits.gz", 51544, 2069.4733796342653 * 86400, 1000),
+        ("sax_pds_lc_excerpt.fits.gz", 49353, 95652928.795226, 2),
+    ],
+    ids=["times-in-days", "timezero-just-before-tstart"],
+)
+def test_lcurve_from_fits_archived_times(filename, mjdref, first_time, dt):
+    """Times are seconds from MJDREF, also if the file has days or TIMEZERO is before TSTART.
+
+    The files are the first rows of light curves from the INTEGRAL and BeppoSAX archives.
+    """
+    with fits.open(os.path.join(datadir, filename)) as hdus:
+        elapsed = hdus[1].data["TIME"] - hdus[1].data["TIME"][0]
+    if "integral" in filename:
+        elapsed = elapsed * 86400
+
+    result = lcurve_from_fits(os.path.join(datadir, filename))
+
+    assert np.isclose(float(result["mjdref"]), mjdref, rtol=0, atol=1e-9)
+    assert np.isclose(float(result["dt"]), dt, rtol=1e-5)
+    np.testing.assert_allclose(result["time"], first_time + elapsed, rtol=0, atol=1e-5)
+    assert np.all((result["gti"] > first_time - 1000) & (result["gti"] < first_time + 1e5))

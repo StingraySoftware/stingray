@@ -1,0 +1,1 @@
+Reading FITS light curves with times in days (e.g. from INTEGRAL or Ginga), or with a ``TIMEZERO`` slightly smaller than ``TSTART`` (some BeppoSAX files), now gives the correct times.

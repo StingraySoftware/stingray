@@ -594,8 +594,19 @@ def lcurve_from_fits(
     # referred to tstart
     timezero = assign_value_if_none(timezero, 0)
 
-    # for lcurve light curves this should instead work
-    if tunit == "d":
+    time = np.array(lctable.field(timecolumn), dtype=np.longdouble)
+
+    # The unit of the time column can be different from the one of the header keywords. If it is
+    # missing, it is TIMEUNIT. See "Light curves: finding the start time" in docs/instruments.rst.
+    column_unit = lctable.columns[timecolumn].unit or tunit
+    if column_unit == "d":
+        time *= 86400
+
+    if tunit == "d" and column_unit == "d":
+        # Standard FITS: days from MJDREF (e.g. INTEGRAL, Ginga)
+        timezero, tstart, tstop = timezero * 86400, tstart * 86400, tstop * 86400
+    elif tunit == "d":
+        # Light curves from the FTOOL lcurve: keywords in days, time column in seconds.
         # TODO:
         # Check this. For now, I assume TD (JD - 2440000.5).
         # This is likely wrong
@@ -612,10 +623,11 @@ def lcurve_from_fits(
         tstart = (tstart - mjdref).to("s").value
         tstop = (tstop - mjdref).to("s").value
 
-    if timezero > tstart:
+    # A clock correction is a few seconds. A start time is close to TSTART, but it can also be
+    # slightly smaller (e.g. in some BeppoSAX light curves).
+    if timezero > tstart / 2:
         timezero -= tstart
 
-    time = np.array(lctable.field(timecolumn), dtype=np.longdouble)
     if time[-1] < tstart:
         time += timezero + tstart
     else:

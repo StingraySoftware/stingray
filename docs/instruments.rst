@@ -262,6 +262,35 @@ given by the reader are corrected, including ``reader.gti``, and the time interv
 have to be corrected times as well. If you use a separate file for the GTIs, Stingray adds to them
 the ``TIMEZERO`` of the event file.
 
+Light curves: finding the start time
+------------------------------------
+
+Missions write the times of their light curves in different ways, and
+:func:`stingray.io.lcurve_from_fits` has to understand which one was used. The result is always in
+seconds from ``MJDREF``.
+
+* **Times from zero, or absolute times.** In many files (e.g. NICER, Suzaku, XRISM and BeppoSAX) the
+  ``TIME`` column starts from zero, and ``TIMEZERO`` is the time of the first bin. In others (e.g.
+  XMM-Newton, RXTE and INTEGRAL) the column already contains the full time. If the last time in the
+  column is smaller than ``TSTART``, Stingray concludes that the times start from zero.
+* **Two meanings of** ``TIMEZERO``. It can be the start time, or a clock correction of a few seconds.
+  Stingray takes it as a start time if it is larger than half of ``TSTART``. It cannot just check that
+  it is larger than ``TSTART``: in the PDS light curve of the BeppoSAX observation 00000000,
+  ``TIMEZERO`` is 0.015 s *smaller*. Before version 3.0, the start time of this file was added twice.
+* **Seconds or days.** INTEGRAL and Ginga use days, both in the header and in the ``TIME`` column.
+  The light curves made by the FTOOL ``lcurve`` have days in the header but seconds in the column. So,
+  Stingray looks at the unit of the column first, and uses the keyword ``TIMEUNIT`` if there is none.
+  Before version 3.0, days in the column were used as if they were seconds.
+
+We checked these rules in December 2026 with about 100 light curves from the `HEASARC
+<https://heasarc.gsfc.nasa.gov/>`__, `XMM-Newton <https://nxsa.esac.esa.int/>`__ and `INTEGRAL
+<https://isla.esac.esa.int/>`__ archives.
+
+Stingray sets to zero the bins that were exposed for less than 90% of their duration, and if the file
+has no ``GTI`` table it also leaves them out of the good time intervals. In some light curves, such as
+those from INTEGRAL/JEM-X, *all* bins can be below this limit: in that case, use a lower
+``fracexp_limit``.
+
 Chandra energies: ACIS and HRC
 ------------------------------
 
