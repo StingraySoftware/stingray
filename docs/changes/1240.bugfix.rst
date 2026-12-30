@@ -1,0 +1,1 @@
+Power spectra, ``analyze_segments()`` and ``split_by_gti()`` no longer raise an ``IndexError`` when a GTI starts after the last time stamp.
