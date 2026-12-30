@@ -1396,8 +1396,6 @@ def bin_intervals_from_gtis(gtis, segment_size, time, dt=None, fraction_step=1, 
         if stopbin > time.size:
             stopbin = time.size
 
-        if time[startbin] < g0:
-            startbin += 1
         # Would be g[1] - dt/2, but stopbin is the end of an interval
         # so one has to add one bin
         if time[stopbin - 1] > g1:
@@ -1494,8 +1492,6 @@ def gti_border_bins(gtis, time, dt=None, epsilon=0.001):
         if stopbin > time.size:
             stopbin = time.size
 
-        if time[startbin] < g0:
-            startbin += 1
         # Would be g[1] - dt/2, but stopbin is the end of an interval
         # so one has to add one bin
         if time[stopbin - 1] > g1:
