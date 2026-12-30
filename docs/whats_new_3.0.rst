@@ -480,6 +480,9 @@ Other corrections
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
   old one, use ``ephem="DE405"``.
+* The orbital correction from :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` was not
+  precise in observations longer than a few days. With an orbit of 60 hours and 22 light-seconds, the
+  error was 2 ms in 12 days, and 0.2 s in 116 days. Now it is about 0.1 microseconds.
 
 Error bars and upper limits on pulsations
 -----------------------------------------

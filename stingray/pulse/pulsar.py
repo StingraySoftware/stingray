@@ -33,6 +33,9 @@ __all__ = [
     "load_and_prepare_TOAs",
 ]
 
+#: Largest number of points where PINT calculates the orbital delay by default (about 20 s)
+MAX_ORBIT_POINTS = 200_000
+
 
 def __getattr__(name):
     """Give access to the PINT names of ``stingray.pulse``, without importing PINT before."""
@@ -1207,10 +1210,101 @@ def _load_and_prepare_TOAs(mjds, ephem="DE421"):
     return load_and_prepare_TOAs(mjds, ephem=ephem)
 
 
+def _orbit_size(model):
+    """Orbital period (s), projected semi-major axis (light-seconds) and eccentricity.
+
+    ``model`` is a PINT timing model. Returns None if it has no orbit.
+    """
+
+    def value(name):
+        return float(getattr(getattr(model, name, None), "value", None) or 0)
+
+    if value("PB"):
+        period = value("PB") * 86400
+    elif value("FB0"):
+        period = 1 / value("FB0")
+    else:
+        return None
+
+    ecc = max(value("ECC"), np.hypot(value("EPS1"), value("EPS2")))
+    return abs(period), abs(value("A1")), min(ecc, 0.99)
+
+
+def _interpolate_delay(model, mjdstart, mjdstop, ntimes=None, ephem="DE421", precision=1e-7):
+    """Smooth curve through the delays that PINT calculates at regular intervals.
+
+    The interval is chosen from the size of the orbit. Then, the curve is compared with PINT
+    halfway between the points and, if it is not precise enough, the points are doubled.
+
+    Parameters
+    ----------
+    model : ``pint.models.TimingModel``
+        Timing model
+    mjdstart, mjdstop : float
+        Start and end of the time interval
+
+    Other Parameters
+    ----------------
+    ntimes : int
+        Number of points. If None, it is chosen automatically
+    ephem : str
+        Name of the JPL planetary ephemeris
+    precision : float
+        Desired error on the delay, in seconds. If it is 10 times larger, there is a warning
+
+    Returns
+    -------
+    delay_fun : :class:`scipy.interpolate.CubicSpline`
+        The delay in seconds, at a given time in seconds from ``mjdstart``
+    """
+    from scipy.interpolate import CubicSpline
+
+    def pint_delay(times):
+        toas = load_and_prepare_TOAs(times / 86400 + mjdstart, ephem=ephem)
+        return np.asarray(model.delay(toas).to_value("s"), dtype=float)
+
+    length = float(mjdstop - mjdstart) * 86400
+    n_attempts = 1
+    if ntimes is None:
+        n_attempts = 4
+        ntimes = 100
+        orbit = _orbit_size(model)
+        if orbit is not None and orbit[1] > 0:
+            period, asini, ecc = orbit
+            # The error of a cubic spline through a sinusoid of amplitude A is
+            # A (2 pi step / period)^4 * 5 / 384. Eccentric orbits are faster at periastron.
+            step = (0.3 * precision * 384 / 5 / asini) ** 0.25 * period / (2 * np.pi)
+            step *= (1 - ecc) ** 1.5
+            ntimes = int(np.clip(length / step + 2, ntimes, MAX_ORBIT_POINTS))
+
+    for _ in range(n_attempts):
+        times = np.linspace(0, length, ntimes)
+        delay_fun = CubicSpline(times, pint_delay(times))
+        halfway = (times[1:] + times[:-1]) / 2
+        halfway = halfway[:: max(1, halfway.size // 1000)]
+        error = np.max(np.abs(delay_fun(halfway) - pint_delay(halfway)))
+        if error <= precision or 2 * ntimes > MAX_ORBIT_POINTS:
+            break
+        ntimes *= 2
+
+    # Small excesses do not matter: MJDs in double precision only resolve 0.6 microseconds
+    if error > 10 * precision:
+        warnings.warn(
+            f"The orbital delays are only precise to {error:.1g} s. "
+            "Use a shorter time interval, or more points (``ntimes``)."
+        )
+    return delay_fun
+
+
 def get_orbital_correction_from_ephemeris_file(
-    mjdstart, mjdstop, parfile, ntimes=1000, ephem="DE421", return_pint_model=False
+    mjdstart, mjdstop, parfile, ntimes=None, ephem="DE421", return_pint_model=False
 ):
     """Get a correction for orbital motion from pulsar parameter file.
+
+    PINT is slow for many photons. So, we use it to calculate the orbital delay at regular
+    intervals, and draw a smooth curve through these points. By default, the number of points
+    is chosen so that the error on the delay is about 0.1 microseconds or less. If the error is
+    larger than 1 microsecond, there is a warning.
 
     Parameters
     ----------
@@ -1222,9 +1316,13 @@ def get_orbital_correction_from_ephemeris_file(
     Other parameters
     ----------------
     ntimes : int
-        Number of time intervals to use for interpolation. Default 1000
+        Number of points where the delay is calculated with PINT. By default, it is chosen
+        from the length of the time interval and the size of the orbit (at most 200000, which
+        take about 20 seconds).
     ephem : str
         Name of the JPL planetary ephemeris used by PINT. Default ``"DE421"``.
+    return_pint_model : bool
+        If True, also return the PINT timing model.
 
     Returns
     -------
@@ -1233,9 +1331,11 @@ def get_orbital_correction_from_ephemeris_file(
         floating-point MJDref value, and returns the deorbited times
     correction_mjd : function
         Function that accepts times in MJDs and returns the deorbited times.
+        MJDs in double precision only resolve about 0.6 microseconds: use
+        ``correction_sec`` for the best precision.
+    model : ``pint.models.TimingModel``
+        The timing model. Only if ``return_pint_model`` is True.
     """
-    from scipy.interpolate import interp1d
-    from astropy import units
     from . import HAS_PINT, get_model
 
     if not HAS_PINT:
@@ -1246,16 +1346,20 @@ def get_orbital_correction_from_ephemeris_file(
 
     simon("Assuming events are already referred to the solar system barycenter (timescale is TDB)")
 
-    mjds = np.linspace(mjdstart, mjdstop, ntimes)
-    toalist = load_and_prepare_TOAs(mjds, ephem=ephem)
     m = get_model(parfile)
-    delays = m.delay(toalist)
+    delay_fun = _interpolate_delay(m, mjdstart, mjdstop, ntimes=ntimes, ephem=ephem)
+    last = delay_fun.x[-1]
 
-    correction_mjd_rough = interp1d(
-        mjds,
-        (toalist.table["tdbld"] * units.d - delays).to(units.d).value,
-        fill_value="extrapolate",
-    )
+    def delay(times, mjds):
+        """Delay in seconds. ``times`` are in seconds from ``mjdstart``."""
+        times = np.asarray(times, dtype=float)
+        inside = np.clip(times, 0, last)
+        # Allow for the rounding of the MJDs
+        bad = np.abs(times - inside) > 2e-6
+        if np.any(bad):
+            warnings.warn(f"Some points are outside the interpolation range: {mjds[bad]}")
+        # Outside the range, a straight line: the smooth curve would diverge.
+        return delay_fun(inside) + delay_fun(inside, 1) * (times - inside)
 
     def correction_mjd(mjds):
         """Get the orbital correction.
@@ -1269,12 +1373,8 @@ def get_orbital_correction_from_ephemeris_file(
         -------
         mjds: Corrected times in MJD
         """
-        xvals = correction_mjd_rough.x
-        # Maybe this will be fixed if scipy/scipy#9602 is accepted
-        bad = (mjds < xvals[0]) | (np.any(mjds > xvals[-1]))
-        if np.any(bad):
-            warnings.warn("Some points are outside the interpolation range: {}".format(mjds[bad]))
-        return correction_mjd_rough(mjds)
+        mjds = np.asarray(mjds)
+        return mjds - delay((mjds - mjdstart) * 86400, mjds) / 86400
 
     def correction_sec(times, mjdref):
         """Get the orbital correction.
@@ -1291,8 +1391,9 @@ def get_orbital_correction_from_ephemeris_file(
         mets: array-like
             Corrected times in MET seconds
         """
-        deorb_mjds = correction_mjd(times / 86400 + mjdref)
-        return np.array((deorb_mjds - mjdref) * 86400)
+        times = np.asarray(times)
+        # Subtract the delay in seconds, and not in MJD, to avoid rounding errors
+        return times - delay(times - (mjdstart - mjdref) * 86400, times / 86400 + mjdref)
 
     retvals = [correction_sec, correction_mjd]
     if return_pint_model:
