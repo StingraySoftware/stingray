@@ -1,0 +1,1 @@
+Fix ``StingrayTimeseries.apply_gti_lists`` and ``FITSTimeseriesReader.apply_gti_lists`` so subsequent GTI lists are not dropped when the first matches ``self.gti``, multi-interval GTIs filter out intermediate bad-time gaps, and empty time arrays or empty GTI lists are handled without ``IndexError`` or ``TypeError``.
