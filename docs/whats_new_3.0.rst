@@ -495,8 +495,9 @@ Other corrections
 * :class:`~stingray.CrossCorrelation` **from a cross spectrum** gave about half of the true delay,
   unless you created the cross spectrum with ``fullspec=True``. Also, anticorrelated signals looked
   correlated. Rebinned cross spectra now raise an error, because they cannot give the right delay.
-  Beware: the delay from a cross spectrum has the opposite sign of the delay from two light curves. This
-  has not changed.
+  **The sign of the delay is now the opposite**, to agree with the delay from two light curves and with all the
+  other lags in Stingray: it is positive if the first light curve comes after the second. If your script
+  changes this sign by itself, remove that step.
 * :meth:`analyze_segments <stingray.StingrayTimeseries.analyze_segments>` returned the times of all
   segments, also those skipped because they had too few data. Times and results could have different lengths.
 
