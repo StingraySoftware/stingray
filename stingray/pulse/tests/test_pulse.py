@@ -802,3 +802,94 @@ def test_load_and_prepare_TOAs_old_name_warns():
     else:
         with pytest.warns(DeprecationWarning), pytest.raises(ImportError):
             _load_and_prepare_TOAs(mjds)
+
+
+def _orbit_parfile(path, pb, a1, ecc=0.0):
+    """Write a parameter file with an orbit. ``pb`` is in days, ``a1`` in light-seconds."""
+    path.write_text(
+        "PSR X\nRAJ 0:0:0\nDECJ 0:0:0\nF0 1\nPEPOCH 55000\nEPHEM DE421\nUNITS TDB\n"
+        f"BINARY DD\nPB {pb}\nA1 {a1}\nT0 55000.1\nECC {ecc}\nOM 40\n"
+    )
+    return str(path)
+
+
+@pytest.mark.skipif("not HAS_PINT")
+@pytest.mark.filterwarnings("ignore:.*Assuming events are already referred:UserWarning")
+class TestOrbitalCorrection:
+    """The orbital correction, compared with the delay that PINT calculates for each time."""
+
+    mjdref = 54000
+
+    @pytest.mark.parametrize(
+        "length, pb, a1, ecc",
+        [(1000, 1.0, 22, 0), (1e6, 1 / 12, 0.06, 0), (3e6, 2.5, 22, 0), (3e5, 1.0, 22, 0.7)],
+    )
+    def test_precision(self, tmp_path, length, pb, a1, ecc):
+        """The times in seconds are right within 0.2 us, and those in MJD within their rounding.
+
+        With the old straight lines between 1000 points, the errors reached 20 ms."""
+        parfile = _orbit_parfile(tmp_path / "orbit.par", pb, a1, ecc)
+        times = np.sort(np.random.default_rng(3).uniform(0, length, 300)) + 1000 * 86400
+        mjds = times / 86400 + self.mjdref
+        correct_sec, correct_mjd, model = get_orbital_correction_from_ephemeris_file(
+            55000, 55000 + length / 86400, parfile, ephem="builtin", return_pint_model=True
+        )
+
+        delay = model.delay(load_and_prepare_TOAs(mjds, ephem="builtin")).to_value("s")
+        expected = times - np.asarray(delay, dtype=float)
+        assert np.allclose(correct_sec(times, self.mjdref), expected, rtol=0, atol=2e-7)
+        assert np.allclose((correct_mjd(mjds) - self.mjdref) * 86400, expected, rtol=0, atol=2e-6)
+
+    @pytest.mark.parametrize(
+        "old, new", [("PB 0.5", f"FB0 {1 / 43200}"), ("OM 40", "OM 40\nM2 1.4\nSINI 0.99999")]
+    )
+    def test_precision_special_orbits(self, tmp_path, old, new):
+        """The correction is right also with the orbital frequency instead of the period, and with
+        a sharp delay when the pulsar passes behind its companion, that needs more points."""
+        parfile = tmp_path / "orbit.par"
+        _orbit_parfile(parfile, 0.5, 2)
+        parfile.write_text(parfile.read_text().replace(old, new))
+        correct_sec, _, model = get_orbital_correction_from_ephemeris_file(
+            55000, 55001, str(parfile), ephem="builtin", return_pint_model=True
+        )
+        times = np.linspace(0, 86400, 500)
+        toas = load_and_prepare_TOAs(times / 86400 + 55000, ephem="builtin")
+        delay = np.asarray(model.delay(toas).to_value("s"), dtype=float)
+        assert np.allclose(correct_sec(times, 55000), times - delay, rtol=0, atol=1e-6)
+
+    def test_too_few_points_warns(self, tmp_path):
+        """If the user asks for too few points, a warning gives the size of the error."""
+        parfile = _orbit_parfile(tmp_path / "orbit.par", 1.0, 22)
+        with pytest.warns(UserWarning, match="orbital delays are only precise to"):
+            get_orbital_correction_from_ephemeris_file(
+                55000, 55010, parfile, ntimes=50, ephem="builtin"
+            )
+
+    def test_times_outside_the_range(self, tmp_path):
+        """The warning only lists the times outside the range. Close to it, the error is small."""
+        parfile = _orbit_parfile(tmp_path / "orbit.par", 1.0, 22)
+        _, correct = get_orbital_correction_from_ephemeris_file(
+            55000, 55001, parfile, ephem="builtin"
+        )
+        _, correct_wide = get_orbital_correction_from_ephemeris_file(
+            54999, 55002, parfile, ephem="builtin"
+        )
+        mjds = np.array([54999.999, 55000.5, 55001.001])
+        with pytest.warns(UserWarning, match="outside the interpolation range") as record:
+            corrected = correct(mjds)
+        message = [str(r.message) for r in record if "outside" in str(r.message)][0]
+        assert "54999.999" in message and "55001.001" in message
+        assert "55000.5" not in message
+        assert np.allclose(corrected, correct_wide(mjds), rtol=0, atol=1e-3 / 86400)
+        with pytest.warns(UserWarning, match="outside the interpolation range"):
+            assert np.isclose(correct(mjds[0]), corrected[0], rtol=0, atol=1e-11)
+
+    def test_no_orbit(self, tmp_path):
+        """Without an orbit, the times do not change."""
+        parfile = tmp_path / "single.par"
+        parfile.write_text("PSR X\nRAJ 0:0:0\nDECJ 0:0:0\nF0 1\nPEPOCH 55000\nUNITS TDB\n")
+        correct_sec, _ = get_orbital_correction_from_ephemeris_file(
+            55000, 55001, str(parfile), ephem="builtin"
+        )
+        times = np.arange(0.0, 86400, 1000)
+        assert np.allclose(correct_sec(times, 55000), times, rtol=0, atol=1e-9)

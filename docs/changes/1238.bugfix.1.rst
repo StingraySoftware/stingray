@@ -1,0 +1,1 @@
+The orbital correction from ``get_orbital_correction_from_ephemeris_file`` now only warns about the times that are really outside the interval. In the past, if one time was after the end, the warning listed all of them.
