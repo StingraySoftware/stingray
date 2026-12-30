@@ -44,6 +44,30 @@ def test_fad_only_one_good_interval():
     assert results_out_ev.meta["M"] == 1
 
 
+def test_fad_noise_gives_no_signal():
+    """Pure noise gives a cospectrum compatible with zero, also when smoothing over a few bins."""
+    rng = np.random.default_rng(1)
+    dt, segment_size, n_segments = 0.01, 4.0, 512
+    times = np.arange(0, segment_size * n_segments, dt) + dt / 2
+    lc1, lc2 = (
+        Lightcurve(times, rng.poisson(3, times.size), dt=dt, skip_checks=True) for _ in range(2)
+    )
+
+    results = FAD(lc1, lc2, segment_size, norm="leahy", smoothing_length=12)
+    cospectrum = np.real(results["cs"])
+    expected_std = np.sqrt(2 / n_segments)
+
+    assert np.isclose(np.std(cospectrum), expected_std, rtol=0.2)
+    assert np.abs(np.mean(cospectrum)) < 4 * expected_std / np.sqrt(cospectrum.size)
+
+
+def test_fad_needs_neighbouring_bins():
+    """If the smoothing is too short to use the neighbouring bins, the noise is unknown."""
+    lc = Lightcurve(np.arange(100), np.arange(100) % 7, dt=1, skip_checks=True)
+    with pytest.raises(ValueError, match="smoothing_length"):
+        FAD(lc, lc, 20, smoothing_length=0.1)
+
+
 @pytest.mark.parametrize("ctrate", [0.5, 5, 50, 200])
 def test_fad_power_spectrum_compliant(ctrate):
     dt = 0.1
