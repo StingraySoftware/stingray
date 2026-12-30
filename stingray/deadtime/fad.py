@@ -455,7 +455,13 @@ def get_periodograms_from_FAD_results(FAD_results, kind="ptot"):
     powersp.m = FAD_results.meta["M"]
     powersp.df = FAD_results.meta["df"]
     powersp.dt = FAD_results.meta["dt"]
-    powersp.n = len(powersp.freq) * 2
+    # The first frequency is 1 / (n * dt)
+    powersp.n = int(np.rint(1 / (powersp.freq[0] * powersp.dt)))
     powersp.norm = FAD_results.meta["norm"]
+    if kind == "cs":
+        # Used for the errors on the lags
+        powersp.nph = powersp.nphots = np.sqrt(powersp.nphots1 * powersp.nphots2)
+        powersp.mean = powersp.nphots / powersp.n
+        powersp.variance = None
 
     return powersp

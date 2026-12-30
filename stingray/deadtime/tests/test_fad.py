@@ -367,3 +367,33 @@ def test_fad_power_spectrum_non_compliant_raise(ctrate):
                 verbose=False,
                 tolerance=0.0001,
             )
+
+
+def test_fad_cross_spectrum_gives_lags_and_errors():
+    """The cross spectrum from FAD gives the time lag put in the data, with the correct errors.
+
+    The two light curves have dead time, and the first one is late by 5 ms."""
+    rng = np.random.default_rng(1)
+    dt, length, segment_size, delay = 0.01, 2048, 4.0, 0.005
+    fine_dt = 0.001
+    times = np.arange(0, length, fine_dt)
+    noise = np.fft.rfft(rng.normal(size=times.size))
+    noise[np.fft.rfftfreq(times.size, fine_dt) > 10] = 0
+    signal = np.fft.irfft(noise, n=times.size)
+    rate = np.clip(300 * (1 + 0.3 * signal / signal.std()), 0, None)
+    events = []
+    for shift in [int(np.rint(delay / fine_dt)), 0]:
+        ev = np.repeat(times, rng.poisson(np.roll(rate, shift) * fine_dt))
+        ev = np.sort(ev + rng.uniform(0, fine_dt, ev.size))
+        events.append(EventList(filter_for_deadtime(ev, 2.5e-3), gti=[[0, length]]))
+
+    cs = FAD(events[0], events[1], segment_size, dt=dt, return_objects=True)["cs"]
+
+    assert cs.n == segment_size / dt
+    for spec in [cs, cs.rebin(1.0)]:
+        lag, lag_err = spec.time_lag()
+        good = spec.freq < 9
+        residuals = (lag[good] - delay) / lag_err[good]
+        assert np.all(np.isfinite(residuals))
+        assert np.abs(np.mean(residuals)) < 4 / np.sqrt(residuals.size)
+        assert np.isclose(np.std(residuals), 1, atol=4 / np.sqrt(2 * residuals.size))
