@@ -33,7 +33,7 @@ __all__ = [
     "load_and_prepare_TOAs",
 ]
 
-#: Largest number of points where PINT calculates the orbital delay by default (about 20 s)
+#: Largest number of points where PINT calculates the orbital delay by default
 MAX_ORBIT_POINTS = 200_000
 
 
@@ -1317,8 +1317,8 @@ def get_orbital_correction_from_ephemeris_file(
     ----------------
     ntimes : int
         Number of points where the delay is calculated with PINT. By default, it is chosen
-        from the length of the time interval and the size of the orbit (at most 200000, which
-        take about 20 seconds).
+        from the length of the time interval and the size of the orbit (at most 200000). This
+        can take up to about a minute, for long intervals and short orbits.
     ephem : str
         Name of the JPL planetary ephemeris used by PINT. Default ``"DE421"``.
     return_pint_model : bool
