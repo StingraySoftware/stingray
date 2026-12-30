@@ -78,7 +78,8 @@ the angle of :math:`C`, and the time lag is :math:`\tau = \phi / (2\pi f)`. To c
 
 **A positive lag means that the first light curve is delayed** with respect to the second one, that is the
 reference. Here, a positive lag is a delay of the hard band, or *hard lag*. Some papers use the opposite
-sign.
+sign. All the lags in Stingray follow this convention, also those from
+:class:`~stingray.CrossCorrelation`.
 
 The length of :math:`C` tells how strong the variability is in common between the two bands, and is used to
 calculate the :doc:`coherence`. For the lags as a function of energy, see :doc:`lag_energy`. The

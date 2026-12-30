@@ -4,10 +4,10 @@ import pytest
 import warnings
 import os
 
-from stingray import Lightcurve
-from stingray import Crossspectrum
+from stingray import AveragedCrossspectrum, Crossspectrum, EventList, LagSpectrum, Lightcurve
 from stingray.crosscorrelation import CrossCorrelation, AutoCorrelation
 from stingray.exceptions import StingrayError
+from stingray.lombscargle import LombScargleCrossspectrum
 from stingray.utils import ifft, fftfreq
 
 import matplotlib.pyplot as plt
@@ -52,6 +52,65 @@ class TestCrossCorrelationBase(object):
                 cr = CrossCorrelation(lc1, lc2, norm="variance")
             assert cr.corr.shape == cr.time_lags.shape
             assert np.all(np.isnan(cr.corr))
+
+
+class TestLagSign:
+    """All lags are positive if the first light curve comes after the second."""
+
+    delay = 0.3
+
+    @classmethod
+    def setup_class(cls):
+        cls.dt, n_bins = 0.1, 1024
+        rng = np.random.default_rng(1)
+        times = np.arange(n_bins) * cls.dt
+        noise = np.fft.rfft(rng.normal(size=n_bins))
+        noise[np.fft.rfftfreq(n_bins, cls.dt) > 1] = 0
+        signal = np.fft.irfft(noise)
+        counts = 200 * (1 + 0.2 * signal / signal.std())
+        late_counts = np.roll(counts, int(np.rint(cls.delay / cls.dt)))
+        kwargs = dict(err=np.ones(n_bins), err_dist="gauss", dt=cls.dt, skip_checks=True)
+        cls.late = Lightcurve(times, late_counts, **kwargs)
+        cls.early = Lightcurve(times, counts, **kwargs)
+
+    @pytest.mark.parametrize("fullspec", [True, False])
+    @pytest.mark.parametrize("segment_size", [None, 25.6])
+    def test_cross_correlation(self, fullspec, segment_size):
+        """CrossCorrelation gives the same lag from light curves and from their cross spectrum."""
+        assert np.isclose(CrossCorrelation(self.late, self.early).time_shift, self.delay)
+
+        kwargs = dict(norm="none", fullspec=fullspec)
+        if segment_size is None:
+            cross = Crossspectrum(self.late, self.early, **kwargs)
+        else:
+            cross = AveragedCrossspectrum(self.late, self.early, segment_size, **kwargs)
+        assert np.isclose(CrossCorrelation(cross=cross).time_shift, self.delay)
+
+    @pytest.mark.parametrize("cross_class", [Crossspectrum, LombScargleCrossspectrum])
+    def test_cross_spectrum(self, cross_class):
+        """The time lags of cross spectra have the same sign as those of CrossCorrelation."""
+        cross = cross_class(self.late, self.early, norm="none")
+        lag = cross.time_lag()
+        lag = lag[0] if isinstance(lag, tuple) else lag
+        good = (cross.freq > 0) & (cross.freq < 0.5)
+        assert np.isclose(np.median(np.real(lag[good])), self.delay, rtol=0.1)
+
+    def test_lag_spectrum(self):
+        """In a lag spectrum, the energy band is the first light curve, the reference the second."""
+        rng = np.random.default_rng(2)
+        times, energies = [], []
+        for lc, energy in [(self.late, 6), (self.early, 1)]:
+            events = np.repeat(lc.time, rng.poisson(lc.counts))
+            times.append(events + rng.uniform(-self.dt / 2, self.dt / 2, events.size))
+            energies.append(np.full(events.size, energy))
+        times, energies = np.concatenate(times), np.concatenate(energies)
+        order = np.argsort(times)
+        gti = [[-self.dt / 2, self.late.time[-1] + self.dt / 2]]
+        events = EventList(times[order], energy=energies[order], gti=gti)
+        spec = LagSpectrum(
+            events, [0.05, 0.5], [4, 8], [0.5, 2], bin_time=self.dt, segment_size=25.6
+        )
+        assert np.isclose(spec.spectrum[0], self.delay, rtol=0.1)
 
 
 class TestCrossCorrelation(object):
@@ -125,7 +184,7 @@ class TestCrossCorrelation(object):
     def test_crossparam_input(self):
         # need to create new results to check against
         spec = Crossspectrum(self.lc1, self.lc2, fullspec=True)
-        iff = abs(ifft(spec.power).real)
+        iff = ifft(np.conj(spec.power)).real
         time = fftfreq(len(iff), spec.df)
         time, resultifft = (list(t) for t in zip(*sorted(zip(time, iff))))
         cr2 = CrossCorrelation(cross=spec)
@@ -145,7 +204,7 @@ class TestCrossCorrelation(object):
     def test_cross_with_positive_freqs_gives_the_true_delay(self, n_bins, sign):
         """A cross spectrum with only the positive frequencies gives the delay put in the data.
 
-        The delay is 6 bins of 0.5 s. With ``sign=-1``, the light curves are anticorrelated."""
+        The first light curve is early by 6 bins of 0.5 s: the lag is negative. With ``sign=-1``, the light curves are anticorrelated."""
         dt = 0.5
         times = np.arange(n_bins) * dt
         signal = np.random.default_rng(1).normal(size=n_bins)
@@ -155,7 +214,7 @@ class TestCrossCorrelation(object):
         cr = CrossCorrelation(cross=Crossspectrum(lc1, lc2, norm="none"))
 
         assert cr.n == n_bins
-        assert np.isclose(cr.time_lags[np.argmax(sign * cr.corr)], 3.0)
+        assert np.isclose(cr.time_lags[np.argmax(sign * cr.corr)], -3.0)
 
     @pytest.mark.parametrize("rebin", ["rebin", "rebin_log"])
     def test_rebinned_cross_raises(self, rebin):

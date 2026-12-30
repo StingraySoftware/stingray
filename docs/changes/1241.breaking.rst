@@ -1,0 +1,1 @@
+The delay that ``CrossCorrelation`` gives from a cross spectrum now has the opposite sign, to agree with the delay from two light curves and with the other time lags: it is positive if the first light curve comes after the second.

@@ -16,6 +16,10 @@ class CrossCorrelation(object):
     You can also make an empty :class:`~stingray.CrossCorrelation` object to populate
     with your own cross-correlation data.
 
+    The lags are positive if the first light curve comes after the second. The sign is the
+    same with light curves or with their cross spectrum, and the same as in
+    :meth:`stingray.Crossspectrum.time_lag`.
+
     Parameters
     ----------
     lc1: :class:`stingray.Lightcurve` object, optional, default ``None``
@@ -63,7 +67,8 @@ class CrossCorrelation(object):
     time_shift: float
          Time lag that gives maximum value of correlation between two light curves.
          There will be maximum correlation between light curves if one of the light curve
-         is shifted by ``time_shift``.
+         is shifted by ``time_shift``. It is positive if the first light curve comes after the
+         second.
          For anticorrelated signals, the delay is ``cr.time_lags[np.argmin(cr.corr)]`` instead,
          where ``cr`` is the :class:`~stingray.CrossCorrelation` object.
 
@@ -153,7 +158,9 @@ class CrossCorrelation(object):
                 "it cannot be rebinned or filtered in frequency."
             )
 
-        prelim_corr = ifft(power).real
+        # The complex conjugate gives the lags the same sign as with two light curves:
+        # they are positive if the first one comes after the second.
+        prelim_corr = ifft(np.conj(power)).real
         self.n = len(prelim_corr)
 
         # ifft spits out an array that looks like [0,1,...n,-n,...-1]
