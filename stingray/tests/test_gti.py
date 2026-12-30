@@ -704,6 +704,7 @@ class TestGTIsWithoutData(object):
         ],
     )
     def test_some_gtis_contain_no_data(self, func, gti, good_gti):
+        """GTIs without data give a warning and do not change the results."""
         with pytest.warns(UserWarning, match=f"1 of {len(gti)} GTIs contain no data"):
             result = func(self, gti)
         assert np.array_equal(result, func(self, good_gti))
@@ -728,5 +729,6 @@ class TestGTIsWithoutData(object):
     )
     @pytest.mark.filterwarnings("ignore:.*one data point or less:UserWarning")
     def test_no_gti_contains_data(self, func, gti):
+        """If no GTI contains data, the error says so."""
         with pytest.raises(ValueError, match="no data inside the GTIs"):
             func(self, gti)
