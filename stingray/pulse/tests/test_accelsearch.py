@@ -89,6 +89,21 @@ def test_accelsearch_time_is_the_reference_of_the_frequency(gti):
     assert np.isclose(best["frequency"], freq + fdot * best["time"], atol=0.6 / length)
 
 
+@pytest.mark.filterwarnings("ignore:Data contain multiple GTIs")
+@pytest.mark.parametrize("gti", [[[0, 256]], [[0, 100], [110, 256]]])
+def test_accelsearch_photons_outside_gtis_do_not_change_the_power(gti):
+    """Only the photons inside the GTIs count for the power, also if there are others outside."""
+    dt, amplitude = 1 / 16, 0.2
+    times = np.arange(0, 1024, dt) + dt / 2
+    in_gti = np.any([(times > start) & (times < stop) for start, stop in gti], axis=0)
+    signal = 10 * (1 + amplitude * np.cos(2 * np.pi * times))
+
+    table = accelsearch(times, signal, gti=gti, fmin=0.9, fmax=1.1, zmax=0, nproc=1)
+    # Leahy power of a sinusoid without noise
+    expected_power = np.sum(signal[in_gti]) * amplitude**2 / 2
+    assert np.isclose(np.max(table["power"]), expected_power, rtol=0.03)
+
+
 def test_accelsearch_no_data_in_gti_fails():
     """GTIs that do not overlap the data give a clear error, not a search on invalid numbers."""
     times = np.arange(0, 16, 1 / 16)

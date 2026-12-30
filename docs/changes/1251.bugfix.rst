@@ -1,0 +1,1 @@
+``accelsearch`` now gives the right power also if the light curve has photons outside the good time intervals. Before, they were counted in the normalization, and the power was too low: by a factor 4, for example, if only a quarter of the photons were inside the intervals.

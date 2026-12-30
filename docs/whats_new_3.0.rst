@@ -491,7 +491,8 @@ Other corrections
 * **Accelerated pulsars.** :func:`~stingray.pulse.accelsearch.accelsearch` lost up to about 40% of the power of
   signals whose frequency *increases* during the observation. Weak signals could be missed: if you
   looked for pulsars that spin up, or in a binary system, it is worth repeating the search.
-  Also, there are fewer false candidates at low frequencies.
+  Also, there are fewer false candidates at low frequencies, and photons outside the good time intervals no
+  longer make the power of all signals too low.
 * :class:`~stingray.CrossCorrelation` **from a cross spectrum** gave about half of the true delay,
   unless you created the cross spectrum with ``fullspec=True``. Also, anticorrelated signals looked
   correlated. Rebinned cross spectra now raise an error, because they cannot give the right delay.
