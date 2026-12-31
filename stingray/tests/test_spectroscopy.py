@@ -563,6 +563,49 @@ def test_circular_mean_invalid(psis):
         spec._circular_mean(psis)
 
 
+def test_phase_lag_with_given_phase_difference():
+    """A phase difference measured elsewhere, e.g. in the full energy band, replaces the one of
+    the reference band, and does not change the lags. Light curves are then not needed."""
+    lc = _segmented_qpo(4, [[0, 4]])
+    cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="none", silent=True)
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+    phi_1, phi_2, psi = spec.get_phase_lag(cs, model)
+    cs.lc1 = cs.lc2 = None
+
+    new_phi_1, new_phi_2, new_psi = spec.get_phase_lag(cs, model, mean_phase_difference=0.5)
+
+    assert new_psi == 0.5
+    np.testing.assert_allclose(new_phi_1, phi_1)
+    np.testing.assert_allclose(new_phi_2 - phi_2, 2 * (0.5 - psi))
+
+
+@pytest.mark.parametrize("shift", [-7, 7])
+def test_delay_does_not_change_waveform(shift):
+    """A pure delay moves the reconstructed waveform and does not change its shape. This is true
+    for equation 3 of Ingram et al. (2016), but not for equation 8 of Ingram & van der Klis (2015)."""
+    dt = 1 / 16
+    time = (np.arange(512) + 0.5) * dt
+    phase = 2 * np.pi * 0.25 * np.arange(512) * dt
+    counts = spec.waveform(phase, 100, 0.12, 0.06, np.pi / 2, np.pi + 2 * 1.04)
+    delayed = np.roll(counts, shift)
+    cs = Crossspectrum(
+        Lightcurve(time, delayed, dt=dt), Lightcurve(time, counts, dt=dt), norm="none"
+    )
+    model = models.Lorentz1D(x_0=0.25) + models.Lorentz1D(x_0=0.5)
+
+    phi_1, phi_2, _ = spec.get_phase_lag(cs, model)
+
+    np.testing.assert_allclose(spec.waveform(phase, 100, 0.12, 0.06, phi_1, phi_2), delayed)
+
+
+def test_waveform_rms():
+    """The standard deviation of the waveform, divided by its mean, is the fractional rms: the
+    sum in quadrature of those of the two harmonics."""
+    phase = 2 * np.pi * np.arange(128) / 128
+    wave = spec.waveform(phase, 50, 0.12, 0.05, 0.3, 1.4)
+    np.testing.assert_allclose(np.std(wave) / np.mean(wave), 0.13)
+
+
 def test_psi_distance():
     """Phase differences repeat every pi, so the distance is never above pi / 2."""
     dist = spec.psi_distance(0.1, np.array([0.1, 1.1, 3.1, 0.1 + np.pi, -0.4]))

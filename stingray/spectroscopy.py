@@ -214,8 +214,7 @@ def get_parameters(counts, dt, model):
     Parameters
     ----------
     counts : np.array of ints or floats
-        1-D array of numbers to search through. Should already be sorted
-        from low values to high values.
+        Counts in each time bin (not count rates), uniformly sampled and in time order.
 
     dt : float
         Time resolution of the light curve.
@@ -229,19 +228,23 @@ def get_parameters(counts, dt, model):
     Returns
     -------
     mu : float
-        Mean count rate of light curve.
+        Mean count rate of light curve, in counts per second.
 
     cap_phi_1 : float
-        Phase offset of the first harmonic.
+        Phase offset of the first harmonic, in radians.
 
     cap_phi_2 : float
-        Phase offset of the second harmonic.
+        Phase offset of the second harmonic, in radians.
 
     small_psi : float
-        Phase difference between the first and second harmonics.
+        Phase difference between the first and second harmonics,
+        ``cap_phi_2 / 2 - cap_phi_1``, in radians. It is only known modulo pi.
 
     Notes
     -----
+    The counts are divided by ``dt`` before the calculation. This only changes ``mu``: the phases
+    do not depend on the normalization of the light curve.
+
     The phase offsets are those of :func:`waveform`, where the harmonic ``j`` is
     ``cos(j * x - cap_phi_j)``, as in Ingram & van der Klis (2015).
 
@@ -276,27 +279,33 @@ def waveform(x, mu, avg_sigma_1, avg_sigma_2, cap_phi_1, cap_phi_2):
     Parameters
     ----------
     x : np.array of ints or floats
-        QPO phase
+        QPO phase, in radians.
 
     mu : float
         Mean count rate of light curve.
 
     avg_sigma_1 : float
-        Average RMS in the first harmonic.
+        Average fractional rms of the first harmonic (e.g. 0.1 for 10%).
 
     avg_sigma_2 : float
-        Average RMS in the second harmonic.
+        Average fractional rms of the second harmonic.
 
     cap_phi_1 : float
-        Phase offset of the first harmonic.
+        Phase offset of the first harmonic, in radians.
 
     cap_phi_2 : float
-        Phase offset of the second harmonic.
+        Phase offset of the second harmonic, in radians.
 
     Returns
     -------
     y : np.array
-        QPO waveform.
+        QPO waveform, in the same units as ``mu``.
+
+    Notes
+    -----
+    A sine wave with fractional rms ``sigma`` has a peak amplitude of ``sqrt(2) * sigma * mu``. The
+    standard deviation of the waveform over a cycle, divided by ``mu``, is
+    ``sqrt(avg_sigma_1**2 + avg_sigma_2**2)``.
 
     """
     y = mu * (
@@ -467,14 +476,17 @@ def get_mean_phase_difference(cs, model):
     return avg_psi, stddev
 
 
-def get_phase_lag(cs, model):
+def get_phase_lag(cs, model, *, mean_phase_difference=None):
     """
-    Return the phase offset of the waveform.
+    Return the phase offsets of the QPO harmonics in the subject band of a cross spectrum.
+
+    They can be passed to :func:`waveform` to reconstruct the QPO waveform in this band.
 
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance with the reference band in ``lc2``.
+        A Crossspectrum instance with the band of interest as first input, and the reference band
+        as second input. The reference band should not contain the photons of the band of interest.
 
     model: astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -482,22 +494,73 @@ def get_phase_lag(cs, model):
         is Lorentzian model fit at QPO component (fundamental) and the
         next Lorentzian model fit at the second harmonic.
 
+    Other Parameters
+    ----------------
+    mean_phase_difference : float, default None
+        Mean phase difference between the harmonics, in radians, from
+        :func:`get_mean_phase_difference`. By default, it is measured in the reference band of
+        ``cs``. To compare the waveforms in different energy bands, measure it once
+        in the full energy band, and use the same value for all bands. This is also faster.
+
     Returns
     -------
     cap_phi_1 : float
-        Phase offset of the first harmonic.
+        Phase offset of the first harmonic, in radians.
 
     cap_phi_2 : float
-        Phase offset of the second harmonic.
+        Phase offset of the second harmonic, in radians.
 
     small_psi : float
-        Phase difference between the first and second harmonics.
+        Phase difference between the first and second harmonics, in radians.
 
     Notes
     -----
     The second harmonic uses the reference phase ``pi/2``, not the
     energy-dependent first-harmonic phase, following equation (3) of
-    Ingram et al. (2016).
+    Ingram et al. (2016), which corrects equation (8) of Ingram & van der Klis (2015).
+    With the corrected equation, a delay moves the waveform in time and does not change its shape.
+
+    The lags are measured in the frequency bins nearest to the centroids of the two Lorentzians. They
+    are positive if the band of interest comes after the reference band.
+
+    References
+    ----------
+    Ingram & van der Klis 2015, MNRAS, 446, 3516
+
+    Ingram et al. 2016, MNRAS, 461, 1967
+
+    Examples
+    --------
+    We simulate a QPO at 2 Hz. In the hard band it comes 0.05 s later than in the soft band.
+
+    >>> from stingray import Lightcurve, AveragedCrossspectrum
+    >>> from astropy.modeling.models import Lorentz1D
+    >>> dt = 1 / 64
+    >>> time = (np.arange(64 * 64) + 0.5) * dt
+    >>> phi_1, phi_2 = np.pi / 2, np.pi + 2 * 0.3  # The phase difference is 0.3
+    >>> def qpo(t):
+    ...     return waveform(2 * np.pi * 2 * t, 100, 0.1, 0.05, phi_1, phi_2)
+    >>> soft = Lightcurve(time, qpo(time), dt=dt, gti=[[0, 64]])
+    >>> hard = Lightcurve(time, qpo(time - 0.05), dt=dt, gti=[[0, 64]])
+    >>> full = Lightcurve(time, soft.counts + hard.counts, dt=dt, gti=[[0, 64]])
+    >>> model = Lorentz1D(x_0=2) + Lorentz1D(x_0=4)
+
+    First, we measure the phase difference between harmonics in the full energy band:
+
+    >>> cs_full = AveragedCrossspectrum(full, full, segment_size=8, silent=True)
+    >>> psi, psi_err = get_mean_phase_difference(cs_full, model)
+
+    Then, the phase offsets in the hard band, with the soft band as reference:
+
+    >>> cs = AveragedCrossspectrum(hard, soft, segment_size=8, silent=True)
+    >>> hard_phi_1, hard_phi_2, _ = get_phase_lag(cs, model, mean_phase_difference=psi)
+    >>> assert np.isclose(hard_phi_1 - np.pi / 2, 2 * np.pi * 2 * 0.05)
+
+    The waveform is the simulated one, delayed by 0.05 s:
+
+    >>> t = np.arange(0, 0.5, 0.01)
+    >>> measured = waveform(2 * np.pi * 2 * t, 100, 0.1, 0.05, hard_phi_1, hard_phi_2)
+    >>> assert np.allclose(measured, qpo(t - 0.05))
 
     """
     x_0_0 = model[0].x_0.value
@@ -512,36 +575,54 @@ def get_phase_lag(cs, model):
     delta_E_1 = np.angle(C_E_1)
     delta_E_2 = np.angle(C_E_2)
 
-    avg_psi, _ = get_mean_phase_difference(cs, model)
+    if mean_phase_difference is None:
+        mean_phase_difference, _ = get_mean_phase_difference(cs, model)
 
     reference_phase = np.pi / 2
     cap_phi_1 = reference_phase + delta_E_1
-    cap_phi_2 = 2 * (reference_phase + avg_psi) + delta_E_2
+    cap_phi_2 = 2 * (reference_phase + mean_phase_difference) + delta_E_2
 
-    return cap_phi_1, cap_phi_2, avg_psi
+    return cap_phi_1, cap_phi_2, mean_phase_difference
 
 
 def compute_rms(spectrum, model, criteria="all"):
     """
-    Return the average RMS based of the fitting model used and frequency
-    selection criteria.
+    Return the rms of a model of the power spectrum, in a given frequency range.
+
+    The rms is the square root of the area below the model: the sum of the model at the frequencies of
+    the spectrum, multiplied by the frequency resolution ``spectrum.df``.
 
     Parameters
     ----------
     spectrum : Powerspectrum or Crossspectrum class instance
+        Only its frequencies are used, not its powers.
 
     model: astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
-        see the astropy.modeling documentation
+        see the astropy.modeling documentation. All its components are added up, so leave out
+        the noise level and the components that are not part of the signal.
 
-    criteria : string, optional, default "all The parameter to decide
-    which part of the output to be used to calculate rms. Allowed values
-    are `all`, `posfreq`, `window` and `optimal`.
+    criteria : str, optional, default "all"
+        The frequencies to use:
+
+        - ``"all"``: all the frequencies of the spectrum;
+        - ``"posfreq"`` or ``"optimal"``: only the positive frequencies;
+        - ``"window"``: only the frequencies closer than half of the full width at half maximum
+          (FWHM) to the centroid of the first component, which must be a Lorentzian.
 
     Returns
     -------
     rms : float
-        Average RMS.
+        The rms, in the units of the model. It is the fractional rms, as needed by
+        :func:`waveform`, if the model was fitted to a spectrum with ``norm="frac"`` that only has
+        positive frequencies.
+
+    Notes
+    -----
+    The ``amplitude`` of a Lorentzian is the power at its peak, not its rms. The area of the full
+    Lorentzian is ``pi / 2 * amplitude * fwhm``, and half of it is within the FWHM. Therefore,
+    the rms from ``"window"`` is lower than the total one, by a factor ``sqrt(2)`` if the peak is
+    narrow and well sampled. Published values can use either convention: check which one before comparing.
 
     """
 
