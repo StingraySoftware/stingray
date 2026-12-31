@@ -1900,6 +1900,23 @@ class TestLightcurveRebin(object):
         for dt in dt_all:
             self.rebin_several(dt)
 
+    @pytest.mark.parametrize("fracexp_limit", [1, 0.5])
+    @pytest.mark.parametrize("method, n_samples", [("sum", 1), ("mean", 20)])
+    def test_rebin_poisson_errors(self, method, n_samples, fracexp_limit):
+        """Rebinning gives the same Poisson errors as binning the photons directly."""
+        photons = np.sort(np.random.default_rng(1).uniform(0, 1000, 500))
+        lc = Lightcurve.make_lightcurve(photons, dt=1, tstart=0, tseg=1000)
+        expected = Lightcurve.make_lightcurve(photons, dt=20, tstart=0, tseg=1000)
+
+        rebinned = lc.rebin(20, method=method, fracexp_limit=fracexp_limit)
+        assert np.allclose(rebinned.counts, expected.counts / n_samples)
+        assert np.allclose(rebinned.counts_err, expected.counts_err / n_samples)
+
+    def test_rebin_keeps_input_errors(self):
+        """Error bars given by the user are still added in quadrature."""
+        lc = Lightcurve(np.arange(6) + 0.5, [1, 0, 2, 3, 1, 0], err=[2.0] * 6, dt=1)
+        assert np.allclose(lc.rebin(3).counts_err, np.sqrt(12))
+
     def test_rebin_with_gtis(self):
         times = np.arange(0, 100, 0.1)
 

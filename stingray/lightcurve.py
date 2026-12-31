@@ -660,6 +660,16 @@ class Lightcurve(StingrayTimeseries):
         err = self._gaussian_counts_err(silent=True)
         return None if err is None else err**2
 
+    def _has_default_poisson_errors(self):
+        """Whether the error bars are calculated from the counts, and not given by the user."""
+        if self.err_dist.lower() != "poisson" or not np.all(self.counts >= 0):
+            return False
+        # The default errors are always larger than this. Checking it first avoids creating
+        # a large lookup table when the user gives the errors of very bright light curves.
+        if np.any(self.counts_err <= np.sqrt(np.floor(self.counts))):
+            return False
+        return np.allclose(self.counts_err, poisson_symmetrical_errors(self.counts))
+
     def _operation_with_other_obj(
         self,
         other,
@@ -1114,8 +1124,10 @@ class Lightcurve(StingrayTimeseries):
         gti_new = []
         no_data = np.zeros(len(self.gti), dtype=bool)
 
-        # If it does not exist, we create it on the spot
-        self.counts_err
+        # The squares of the symmetrical Poisson errors are larger than the variance, and adding
+        # them would overestimate the errors. The variance of Poisson counts is the counts.
+        default_errors = self._has_default_poisson_errors()
+        counts_err = np.sqrt(self.counts) if default_errors else self.counts_err
 
         for i, g in enumerate(self.gti):
             if g[1] - g[0] < dt_new:
@@ -1131,11 +1143,15 @@ class Lightcurve(StingrayTimeseries):
                 t_temp = self.time[start_ind:end_ind]
                 c_temp = self.counts[start_ind:end_ind]
 
-                e_temp = self.counts_err[start_ind:end_ind]
+                e_temp = counts_err[start_ind:end_ind]
 
-                bin_t, bin_c, bin_e, _ = utils.rebin_data(
+                bin_t, bin_c, bin_e, step_size = utils.rebin_data(
                     t_temp, c_temp, dt_new, yerr=e_temp, method=method
                 )
+                if default_errors:
+                    n_samples = 1 if method == "sum" else step_size
+                    variance = (bin_e * n_samples) ** 2
+                    bin_e = poisson_symmetrical_errors(np.rint(variance)) / n_samples
 
                 bin_time.extend(bin_t)
                 bin_counts.extend(bin_c)
@@ -1202,7 +1218,8 @@ class Lightcurve(StingrayTimeseries):
         bins, indices = np.unique(
             np.concatenate((bin_index, bin_index + 1))[has_exposure], return_inverse=True
         )
-        input_errors = self.counts_err
+        default_errors = self._has_default_poisson_errors()
+        input_errors = np.sqrt(self.counts) if default_errors else self.counts_err
         total_exposure = np.zeros(bins.size, dtype=exposure.dtype)
         counts = np.zeros(bins.size, dtype=np.result_type(self.counts, exposure))
         variance = np.zeros(bins.size, dtype=np.result_type(input_errors, exposure))
@@ -1216,7 +1233,10 @@ class Lightcurve(StingrayTimeseries):
             raise ValueError("No valid GTIs after rebin.")
 
         counts = counts[good]
-        errors = np.sqrt(variance[good])
+        if default_errors:
+            errors = poisson_symmetrical_errors(np.rint(variance[good]))
+        else:
+            errors = np.sqrt(variance[good])
         if method in ("mean", "avg", "average", "arithmetic mean"):
             samples = total_exposure[good] / self.dt
             counts /= samples
