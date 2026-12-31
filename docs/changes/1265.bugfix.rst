@@ -1,0 +1,1 @@
+``Lightcurve.rebin()`` no longer overestimates the error bars of Poisson light curves with few counts per bin.
