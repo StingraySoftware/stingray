@@ -1,0 +1,1 @@
+The functions in ``stingray.spectroscopy`` are now in the API documentation, with an example of how to reconstruct a QPO waveform and the definitions of phases and rms.

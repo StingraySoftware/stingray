@@ -1,0 +1,1 @@
+``stingray.spectroscopy.get_phase_lag()`` has a new option ``mean_phase_difference``, to use the same phase difference between QPO harmonics, measured once in the full energy band, for all energy bands.
