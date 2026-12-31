@@ -18,6 +18,8 @@ you use the bispectrum.
 * time lags of faint sources, or the error bars of lag and covariance spectra;
 * light curves with Gaussian error bars, or read from text files;
 * simulated light curves, or impulse responses;
+* power colors and hues: see `Power colors`_;
+* the phases of the harmonics of a QPO (quasi-periodic oscillation), or its waveform: see `QPO waveforms`_;
 * the dead-time model at very high count rates;
 * error bars on the power or the amplitude of a pulsation, if you calculated them with
   ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_;
@@ -405,6 +407,49 @@ the source has 50 counts per bin and the background 40, the noise level in Leahy
 
 See :doc:`error_bars` to choose the right ``err_dist``.
 
+Power colors
+------------
+
+**Who is affected:** everyone who used ``power_color``, or the ``power_colors`` method of the dynamical
+power spectra and cross spectra, with any version from 2.0 to 2.5, or with the release candidates of 3.0.
+
+Power colors describe the shape of a power spectrum with two ratios between the variability at different
+frequencies. The first one was upside down with respect to its definition in
+`Heil et al. 2015 <https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.3339H/abstract>`__. It is now the variance between
+0.25 and 2 Hz divided by that between 1/256 and 1/32 Hz. The second color was right.
+
+The hue (the angle that tells the state of the source) is calculated from both colors, so it was also
+wrong. For example, a black hole binary in the hard state could look close to the soft state.
+
+You do not need the data to correct old results: replace the first color with its inverse (or change the sign of
+its logarithm), and calculate the hue again. The *relative* error of the color does not change. If your script
+already inverts the color, remove that step.
+
+QPO waveforms
+-------------
+
+**Who is affected:** everyone who used ``get_mean_phase_difference``, ``get_phase_lag`` or ``get_parameters``
+from ``stingray.spectroscopy``, with any version up to 2.5, or with the release candidates of 3.0.
+
+These functions measure the phase difference ``psi`` between the first two harmonics of a QPO, which gives the
+shape of its waveform. Please repeat the analysis with the new version, because there were many problems:
+
+* The sign of the phases was the opposite of the one used by ``waveform``, so the waveform was mirrored in
+  time: a fast rise with a slow decay became a slow rise with a fast decay.
+* For about half of the QPO frequencies, ``psi`` was wrong by ``pi / 2``, which turns the peaks of the second
+  harmonic into troughs. The second harmonic was not always measured at exactly twice the frequency of the first.
+* If the light curve had gaps or empty segments, or its length was not a multiple of the segment length, the
+  phases were not measured in the same segments as the cross spectrum.
+* If the phases of the segments were widely spread, the mean could be slightly wrong.
+* The error on ``psi`` was the mean divided by the number of segments, which is not an error. Now it comes
+  from the scatter of the segments, by averaging many random samples of them (bootstrap).
+
+The new errors can be 2 or 3 times larger than those in the literature. The usual formula gives errors that are too
+small if the phases of the segments are widely spread, because phases are only known modulo ``pi``. To compare
+with published errors, use ``get_mean_phase_difference(cs, model, n_bootstrap=0)``.
+
+If your script already corrects the sign, remove that step.
+
 Simulated light curves
 ----------------------
 
@@ -488,13 +533,16 @@ Other corrections
   counts per bin. The peak, that should be about 1 for two light curves with the same signal, could be
   too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
   was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.
+* **Rebinning spectra where the number of averaged powers,** ``m``, **changes with frequency**, for example those
+  from ``shift_and_add``. ``rebin_log`` stopped with an error, and ``rebin`` returned the wrong ``m``, so the
+  significance of the powers was also wrong. Now ``m`` is right, and bins with a larger ``m`` count more in the
+  average. This also changes the powers from ``shift_and_add`` with the ``rebin`` option, and from
+  ``GtiCorrPowerspectrum.rebin``, if ``m`` is not the same in all bins.
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
 * :meth:`EventList.get_intensity_evolution <stingray.events.EventList.get_intensity_evolution>` now includes the
   segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
 * The error bars of :meth:`EventList.get_color_evolution <stingray.events.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
-* The error returned by ``stingray.spectroscopy.get_mean_phase_difference`` now comes from the scatter
-  of the segments. Before, it was the mean divided by the number of segments, which is not an error.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
