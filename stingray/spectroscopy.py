@@ -1,11 +1,11 @@
 import numpy as np
 from scipy.stats import binned_statistic
-from scipy.optimize import brent
 
 
 from astropy.table import Table
 from astropy.modeling.models import Lorentz1D
-from stingray import Lightcurve, Crossspectrum
+from stingray import Lightcurve, Crossspectrum, AveragedCrossspectrum
+from stingray.fourier import get_flux_iterable_from_segments
 from stingray.utils import standard_error, find_nearest, fft, ifft
 from stingray.filters import Optimal1D, Window1D
 
@@ -169,6 +169,43 @@ def ccf_error(
     return error, avg_seg_ccf
 
 
+def _harmonic_bins(n_bin, dt, model):
+    """
+    Return the Fourier bins used to compare the phases of the two QPO harmonics.
+
+    Parameters
+    ----------
+    n_bin : int
+        Number of time bins in the light curve, or in each segment.
+
+    dt : float
+        Time resolution of the light curve.
+
+    model : astropy.modeling.models class instance
+        The model of the QPO. The first component is the fundamental.
+
+    Returns
+    -------
+    idx_1, idx_2 : int
+        Indices of the first and second harmonic in the FFT.
+    """
+    # find_nearest needs sorted frequencies: leave out the negative ones, which come last
+    freq = np.fft.fftfreq(n_bin, d=dt)[: (n_bin + 1) // 2]
+    fundamental = model[0].x_0.value
+    _, idx = find_nearest(freq, fundamental)
+    # The second harmonic must be at exactly twice the first bin, not at the bin nearest to its
+    # centroid. In a segment of length T, a sine wave of frequency f has phase
+    # phi + pi * (f * T - k) in the bin k, so with the bins q and l the phase difference is wrong
+    # by pi * (l / 2 - q): this is pi / 2 if l = 2 * q + 1, and zero only if l = 2 * q.
+    if idx < 1 or 2 * idx >= freq.size:
+        raise ValueError(
+            f"The QPO harmonics ({fundamental} and {2 * fundamental} Hz) must fall between zero "
+            f"and the Nyquist frequency ({0.5 / dt} Hz), and the light curve or its segments "
+            f"({n_bin * dt} s) must contain at least one cycle."
+        )
+    return idx, 2 * idx
+
+
 def get_parameters(counts, dt, model):
     """
     Function to calculate mean count rate, phase offset and phase difference
@@ -208,20 +245,16 @@ def get_parameters(counts, dt, model):
     The phase offsets are those of :func:`waveform`, where the harmonic ``j`` is
     ``cos(j * x - cap_phi_j)``, as in Ingram & van der Klis (2015).
 
+    The first harmonic is measured in the Fourier bin nearest to the centroid of the first
+    Lorentzian, and the second harmonic at exactly twice that frequency. The centroid of the
+    second Lorentzian is not used: if the two frequencies are not one the double of the other,
+    the phase difference depends on where the light curve starts.
+
     """
     x = counts / dt
     X = fft(x)  # fourier transform of count rate
 
-    n = X.size
-    timestep = dt
-    # find_nearest needs sorted frequencies: leave out the negative ones, which come last
-    ffreq = np.fft.fftfreq(n, d=timestep)[: (n + 1) // 2]
-
-    x_0_0 = model[0].x_0.value
-    x_0_1 = model[1].x_0.value
-
-    _, idx_0 = find_nearest(ffreq, x_0_0)
-    _, idx_1 = find_nearest(ffreq, x_0_1)
+    idx_0, idx_1 = _harmonic_bins(X.size, dt, model)
 
     dft_X_1 = X[idx_0]  # 1st harmonic
     dft_X_2 = X[idx_1]  # 2nd harmonic
@@ -308,14 +341,96 @@ def x_2_function(x, *args):
     return X_2
 
 
+def _circular_mean(psi):
+    """
+    Return the mean of phase differences that repeat every pi.
+
+    The mean is the value with the lowest sum of squared distances (:func:`x_2_function`), as in
+    Ingram & van der Klis (2015). This sum can have many local minima, so a numerical search can
+    stop at the wrong one. Instead, we try all the possible solutions: cut the circle between two
+    phases, move the phases before the cut up by pi, and take the normal mean. The solution
+    is the mean for the cut that gives the smallest variance. After sorting the
+    phases, the sums for all cuts can be calculated in one go.
+
+    Parameters
+    ----------
+    psi : array-like of floats
+        Phase differences, in radians.
+
+    Returns
+    -------
+    mean : float
+        Mean phase difference, between 0 and pi. If more values are equally good, always the same
+        one is returned.
+    """
+    psi = np.asanyarray(psi, dtype=float)
+    if psi.size == 0 or not np.all(np.isfinite(psi)):
+        raise ValueError("The mean phase difference needs at least one, and only finite phases")
+
+    # Start from an approximate mean, to avoid rounding errors if all phases are very close
+    center = np.angle(np.mean(np.exp(2j * psi))) / 2
+    delta = np.sort((psi - center + np.pi / 2) % np.pi - np.pi / 2)
+
+    n_moved = np.arange(delta.size)
+    means = np.mean(delta) + n_moved * np.pi / delta.size
+    sum_moved = np.concatenate([[0], np.cumsum(delta)[:-1]])
+    sum_squares = np.sum(delta**2) + 2 * np.pi * sum_moved + n_moved * np.pi**2
+    best = np.argmin(sum_squares - delta.size * means**2)
+
+    return (center + means[best]) % np.pi
+
+
+def _reference_segments(cs):
+    """
+    Iterate over the reference-band segments that were averaged in a cross spectrum.
+
+    The segments are selected again with the function used to calculate the spectrum, and not
+    from their number ``cs.m``, which does not tell where they start and changes with rebinning.
+
+    Parameters
+    ----------
+    cs : Crossspectrum or AveragedCrossspectrum
+        A cross spectrum made from two light curves, with the reference band in ``lc2``.
+
+    Yields
+    ------
+    counts : np.array
+        Counts per bin in the reference band, in one segment.
+    """
+    subject, reference = getattr(cs, "lc1", None), getattr(cs, "lc2", None)
+    if not isinstance(subject, Lightcurve) or not isinstance(reference, Lightcurve):
+        raise ValueError(
+            "The phase difference between harmonics needs the light curves of the segments: "
+            "please create the cross spectrum from two light curves, not from events or lists."
+        )
+
+    if not isinstance(cs, AveragedCrossspectrum):
+        yield reference.counts
+        return
+
+    segments = [
+        get_flux_iterable_from_segments(
+            lc.time, np.asanyarray(cs.gti), cs.segment_size, dt=lc.dt, fluxes=lc.counts
+        )
+        for lc in (subject, reference)
+    ]
+    for subject_counts, counts in zip(*segments):
+        # The cross spectrum leaves out the segments that are empty in either band
+        if any(c is None or np.all(c == 0) for c in (subject_counts, counts)):
+            continue
+        yield counts
+
+
 def get_mean_phase_difference(cs, model):
     """
     Return the reference band's mean phase difference between harmonics.
 
+    The phase difference is measured in each of the segments averaged in the cross spectrum.
+
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance with the reference band in ``lc2``.
+        A Crossspectrum instance made from two light curves, with the reference band in ``lc2``.
 
     model : astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -326,28 +441,20 @@ def get_mean_phase_difference(cs, model):
     Returns
     -------
     avg_psi : float
-        Mean phase difference, between 0 and pi.
+        Mean phase difference, between 0 and pi. It is the value with the lowest sum of squared
+        distances from the phase differences of the segments (see :func:`x_2_function`).
 
     stddev : float
         Standard deviation on the mean, from the scatter of the segments. It is NaN if there is
         only one segment. If the phase differences of the single segments scatter by more than
         about 0.5 radians, this error is too small, because they are only known modulo pi.
     """
-    counts = cs.lc2.counts  # counts in the reference-band lightcurve
-    dt = cs.lc2.dt  # dt
-    n_seg = cs.m  # number of segments
+    small_psis = np.array(
+        [get_parameters(counts, cs.lc2.dt, model)[-1] for counts in _reference_segments(cs)]
+    )
+    n_seg = small_psis.size
 
-    counts_seg = np.array_split(counts, n_seg)
-
-    small_psis = np.array([])
-
-    for i in range(n_seg):
-        counts_seg_i = counts_seg[i]  # for each count segment
-        _, _, _, small_psi_m = get_parameters(counts_seg_i, dt, model)
-        small_psis = np.append(small_psis, small_psi_m)
-
-    avg_psi, _, _, _ = brent(x_2_function, args=tuple(small_psis), full_output=True)
-    avg_psi = avg_psi % np.pi
+    avg_psi = _circular_mean(small_psis)
 
     if n_seg > 1:
         # Standard error of the mean, with distances along the shortest way. Checked with simulated

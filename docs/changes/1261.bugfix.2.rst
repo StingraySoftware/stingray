@@ -1,0 +1,1 @@
+``stingray.spectroscopy.get_mean_phase_difference()`` always finds the best mean phase difference. Before, it could stop at a slightly worse value if the phases of the segments were widely spread.
