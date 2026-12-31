@@ -350,6 +350,38 @@ def x_2_function(x, *args):
     return X_2
 
 
+def _means_of_sorted_phases(delta, counts):
+    """
+    Return the means of phases that repeat every pi, for one or more samples.
+
+    See :func:`_circular_mean` for the method.
+
+    Parameters
+    ----------
+    delta : np.array
+        Phases between -pi/2 and pi/2, sorted.
+
+    counts : 2-d np.array of int
+        How many times each phase appears (columns) in each sample (rows).
+
+    Returns
+    -------
+    means : np.array
+        Mean of each sample. It can be above pi/2.
+    """
+    n = np.sum(counts, axis=1, keepdims=True)
+    weighted = counts * delta
+    total = np.sum(weighted, axis=1, keepdims=True)
+    # Number and sum of the phases before each cut, that are moved up by pi
+    n_moved = np.cumsum(counts, axis=1) - counts
+    sum_moved = np.cumsum(weighted, axis=1) - weighted
+
+    means = (total + np.pi * n_moved) / n
+    # Sum of the squared distances, without the sum of delta**2, which is the same for all cuts
+    loss = 2 * np.pi * sum_moved + np.pi**2 * n_moved - n * means**2
+    return means[np.arange(len(counts)), np.argmin(loss, axis=1)]
+
+
 def _circular_mean(psi):
     """
     Return the mean of phase differences that repeat every pi.
@@ -380,13 +412,60 @@ def _circular_mean(psi):
     center = np.angle(np.mean(np.exp(2j * psi))) / 2
     delta = np.sort((psi - center + np.pi / 2) % np.pi - np.pi / 2)
 
-    n_moved = np.arange(delta.size)
-    means = np.mean(delta) + n_moved * np.pi / delta.size
-    sum_moved = np.concatenate([[0], np.cumsum(delta)[:-1]])
-    sum_squares = np.sum(delta**2) + 2 * np.pi * sum_moved + n_moved * np.pi**2
-    best = np.argmin(sum_squares - delta.size * means**2)
+    mean = _means_of_sorted_phases(delta, np.ones((1, delta.size), dtype=int))[0]
+    return (center + mean) % np.pi
 
-    return (center + means[best]) % np.pi
+
+def _circular_mean_error(psi, mean, n_bootstrap=1000):
+    """
+    Return the error on the mean of phase differences that repeat every pi.
+
+    The usual error on the mean is too small if some phases are almost pi / 2 away from the mean:
+    a small change of the mean makes them jump to the other side, and this moves the mean further.
+    To include this effect, we calculate the mean of many random samples of the same phases
+    (bootstrap), and take the scatter of these means.
+
+    Parameters
+    ----------
+    psi : np.array of floats
+        Phase differences, in radians.
+
+    mean : float
+        Their mean, from :func:`_circular_mean`.
+
+    n_bootstrap : int, default 1000
+        Number of random samples. If 0, return the usual error on the mean.
+
+    Returns
+    -------
+    error : float
+        Error on the mean, or NaN if there is only one phase.
+    """
+    n = psi.size
+    if n < 2:
+        return np.nan
+
+    delta = np.sort((psi - mean + np.pi / 2) % np.pi - np.pi / 2)
+    # If all phases are within pi / 2 of each other none can jump, and the usual error is right
+    if n_bootstrap == 0 or delta[-1] - delta[0] < np.pi / 2:
+        return np.sqrt(np.sum(delta**2) / (n * (n - 1)))
+
+    # Always the same random numbers, so that the same data give the same error
+    rng = np.random.default_rng(1234)
+    sum_squares = 0
+    n_left = n_bootstrap
+    while n_left > 0:
+        # A few samples at a time, to limit the memory
+        n_samples = min(n_left, max(1, 200000 // n))
+        n_left -= n_samples
+        rows = np.arange(n_samples)[:, np.newaxis] * n
+        drawn = rows + rng.integers(0, n, (n_samples, n))
+        counts = np.bincount(drawn.ravel(), minlength=n_samples * n).reshape(n_samples, n)
+        means = _means_of_sorted_phases(delta, counts)
+        sum_squares += np.sum(psi_distance(0, means) ** 2)
+
+    # The factor n / (n - 1) is the same as in the usual error
+    return np.sqrt(sum_squares / n_bootstrap * n / (n - 1))
 
 
 def _reference_segments(cs):
@@ -430,7 +509,7 @@ def _reference_segments(cs):
         yield counts
 
 
-def get_mean_phase_difference(cs, model):
+def get_mean_phase_difference(cs, model, *, n_bootstrap=1000):
     """
     Return the reference band's mean phase difference between harmonics.
 
@@ -447,6 +526,12 @@ def get_mean_phase_difference(cs, model):
         is Lorentzian model fit at QPO component (fundamental) and the
         next Lorentzian model fit at the second harmonic.
 
+    Other Parameters
+    ----------------
+    n_bootstrap : int, default 1000
+        Number of random samples of the segments used to calculate the error (bootstrap). With 0, use
+        the formula of Ingram & van der Klis (2015) instead (see Notes).
+
     Returns
     -------
     avg_psi : float
@@ -454,24 +539,26 @@ def get_mean_phase_difference(cs, model):
         distances from the phase differences of the segments (see :func:`x_2_function`).
 
     stddev : float
-        Standard deviation on the mean, from the scatter of the segments. It is NaN if there is
-        only one segment. If the phase differences of the single segments scatter by more than
-        about 0.5 radians, this error is too small, because they are only known modulo pi.
+        Error on the mean, from the scatter of the segments. It is NaN if there is only one segment.
+
+    Notes
+    -----
+    Ingram & van der Klis (2015) calculate the error as ``sqrt(S) / M``, where ``S`` is the sum of
+    the squared distances of the ``M`` segments from the mean. With ``n_bootstrap=0`` we use
+    ``sqrt(S / (M * (M - 1)))``, the same for many segments. This is too small if the phase
+    differences scatter by more than about 0.5 radians, because they are only known modulo
+    pi. In simulations with 600 segments, it is 2 times too small for a scatter of 0.85 radians, and
+    almost 10 times for 1.2 radians, while the bootstrap error agrees with the real scatter within
+    about 5%. With less than about 20 segments and a large scatter, also the bootstrap error is
+    too small.
+
+    The bootstrap assumes that the segments are independent of each other.
     """
     small_psis = np.array(
         [get_parameters(counts, cs.lc2.dt, model)[-1] for counts in _reference_segments(cs)]
     )
-    n_seg = small_psis.size
-
     avg_psi = _circular_mean(small_psis)
-
-    if n_seg > 1:
-        # Standard error of the mean, with distances along the shortest way. Checked with simulated
-        # light curves with Poisson noise: it matches the real scatter of avg_psi within 10%.
-        distances = psi_distance(avg_psi, small_psis)
-        stddev = np.sqrt(np.sum(distances**2) / (n_seg * (n_seg - 1)))
-    else:
-        stddev = np.nan
+    stddev = _circular_mean_error(small_psis, avg_psi, n_bootstrap=n_bootstrap)
 
     return avg_psi, stddev
 
@@ -576,7 +663,8 @@ def get_phase_lag(cs, model, *, mean_phase_difference=None):
     delta_E_2 = np.angle(C_E_2)
 
     if mean_phase_difference is None:
-        mean_phase_difference, _ = get_mean_phase_difference(cs, model)
+        # The error is not used here, so skip the bootstrap
+        mean_phase_difference, _ = get_mean_phase_difference(cs, model, n_bootstrap=0)
 
     reference_phase = np.pi / 2
     cap_phi_1 = reference_phase + delta_E_1

@@ -606,6 +606,32 @@ def test_waveform_rms():
     np.testing.assert_allclose(np.std(wave) / np.mean(wave), 0.13)
 
 
+def test_mean_phase_difference_error_wide_scatter():
+    """If the phase differences are widely spread, the error agrees with the scatter of the mean in
+    many simulations. The formula used in the literature, still available, gives less than half."""
+    rng = np.random.default_rng(76)
+    n_seg = 100
+    means = [spec._circular_mean(rng.normal(1.5, 0.85, n_seg)) for _ in range(1000)]
+    real_scatter = np.sqrt(np.mean(spec.psi_distance(1.5, np.array(means)) ** 2))
+
+    time = (np.arange(n_seg * 64) + 0.5) / 64
+    phase = 2 * np.pi * 4 * time
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+    errors, formula = [], []
+    for _ in range(20):
+        psi = np.repeat(rng.normal(1.5, 0.85, n_seg), 64)
+        counts = 10 + np.cos(phase) + 0.5 * np.cos(2 * phase - 2 * psi)
+        lc = Lightcurve(time, counts, dt=1 / 64, gti=[[0, n_seg]])
+        cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="none", silent=True)
+        errors.append(spec.get_mean_phase_difference(cs, model, n_bootstrap=300)[1])
+        formula.append(spec.get_mean_phase_difference(cs, model, n_bootstrap=0)[1])
+
+    np.testing.assert_allclose(np.median(errors), real_scatter, rtol=0.25)
+    assert np.median(formula) < 0.5 * real_scatter
+    # The same data always give the same error
+    assert spec.get_mean_phase_difference(cs, model, n_bootstrap=300)[1] == errors[-1]
+
+
 def test_psi_distance():
     """Phase differences repeat every pi, so the distance is never above pi / 2."""
     dist = spec.psi_distance(0.1, np.array([0.1, 1.1, 3.1, 0.1 + np.pi, -0.4]))
