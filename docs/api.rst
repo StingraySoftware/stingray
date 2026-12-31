@@ -423,6 +423,19 @@ Variability-energy spectrum functions
 
 ----
 
+Phase-resolved spectroscopy of QPOs
+-----------------------------------
+
+These functions reconstruct the waveform of quasi-periodic oscillations (QPOs) in different energy
+bands, with the method of `Ingram & van der Klis (2015) <https://doi.org/10.1093/mnras/stu2373>`_ and
+`Ingram et al. (2016) <https://arxiv.org/abs/1607.02866>`_. See the example in
+:func:`~stingray.spectroscopy.get_phase_lag`.
+
+.. automodule:: stingray.spectroscopy
+   :members:
+
+----
+
 
 Utilities
 =========
