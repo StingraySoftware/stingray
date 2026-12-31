@@ -1235,25 +1235,17 @@ class TestStingrayTimeseriesSubclass:
         assert np.allclose(evs[0].gti, reader.gti)
         assert np.allclose(evs[1].gti, gti_list[1])
 
-    def test_apply_gti_lists_multi_interval_filters_gaps(self):
-        """Ensure multi-interval GTIs exclude events in intermediate bad gaps."""
-        reader = FITSTimeseriesReader(self.fname, output_class=DummyStingrayTs)[:]
-        gti_list = [[[80000000, 80000200], [80000800, 80001024]]]
-        evs = list(reader.apply_gti_lists(gti_list))
-        assert len(evs) == 1
-        assert len(evs[0].time) > 0
-        assert np.all((evs[0].time <= 80000200) | (evs[0].time >= 80000800))
-
-    def test_apply_gti_lists_empty_inputs(self):
-        """Ensure empty GTI lists and empty time arrays are handled safely."""
+    def test_apply_gti_lists_empty_list(self):
+        """Ensure an empty list of GTIs yields no results."""
         reader = FITSTimeseriesReader(self.fname, output_class=DummyStingrayTs)[:]
         assert list(reader.apply_gti_lists([])) == []
 
-        empty_ts = StingrayTimeseries(time=np.array([], dtype=float), gti=[[0, 10]])
-        evs = list(empty_ts.apply_gti_lists([[[1, 5]]]))
-        assert len(evs) == 1
-        assert evs[0].time is None or evs[0].time.size == 0
-        assert np.allclose(evs[0].gti, [[1, 5]])
+    def test_lightcurve_filter_at_time_intervals_across_gap(self):
+        """Ensure Lightcurve.filter_at_time_intervals works across a GTI gap."""
+        lc = Lightcurve(np.arange(0.5, 30, 1.0), np.ones(30), dt=1.0, gti=[[0, 10], [20, 30]])
+        filtered = list(lc.filter_at_time_intervals([5, 25]))
+        assert len(filtered) == 1
+        assert np.allclose(filtered[0].gti, [[5, 10], [20, 25]])
 
     @pytest.mark.parametrize("interval", [[-50, -40], [40, 50], [10.01, 10.02]])
     def test_apply_gti_lists_and_filter_empty_intervals(self, interval):

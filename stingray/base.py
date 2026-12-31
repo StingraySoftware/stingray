@@ -2959,29 +2959,23 @@ class StingrayTimeseries(StingrayObject):
             if len(gti) == 0:
                 continue
             gti = np.asarray(gti)
-            empty_time = self.time is None or self.time.size == 0
             if (
                 self._gti is not None
                 and len(gti) == len(self.gti)
                 and np.all(np.abs(gti.flatten() - self.gti.flatten()) < 1e-3)
             ):
-                yield copy.deepcopy(self) if empty_time else self[:]
+                yield self[:]
                 continue
 
-            if empty_time:
-                ev = copy.deepcopy(self)
-            else:
-                lower_edge = np.searchsorted(self.time, gti[0, 0])
-                upper_edge = np.searchsorted(self.time, gti[-1, 1])
-                if upper_edge == self.time.size:
-                    upper_edge -= 1
-                if self.time[upper_edge] > gti[-1, 1]:
-                    upper_edge -= 1
-                ev = self[lower_edge : upper_edge + 1]
+            lower_edge = np.searchsorted(self.time, gti[0, 0])
+            upper_edge = np.searchsorted(self.time, gti[-1, 1])
+            if upper_edge == self.time.size:
+                upper_edge -= 1
+            if self.time[upper_edge] > gti[-1, 1]:
+                upper_edge -= 1
+            ev = self[lower_edge : upper_edge + 1]
 
-            if len(gti) > 1 and ev.time is not None and ev.time.size > 0:
-                ev.apply_gtis(gti, inplace=True)
-            elif hasattr(ev, "gti"):
+            if hasattr(ev, "gti"):
                 ev.gti = gti
 
             yield ev

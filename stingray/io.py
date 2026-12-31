@@ -1426,9 +1426,7 @@ class FITSTimeseriesReader(object):
             else:
                 lower_edge, upper_edge = self._get_idx_from_time_range(gti[0, 0], gti[-1, 1])
                 ev = self[lower_edge : upper_edge + 1]
-                if len(gti) > 1 and hasattr(ev, "apply_gtis"):
-                    ev.apply_gtis(gti, inplace=True)
-                elif hasattr(ev, "gti"):
+                if hasattr(ev, "gti"):
                     ev.gti = gti
 
             if root_file_name is not None:
