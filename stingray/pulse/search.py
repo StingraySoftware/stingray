@@ -767,19 +767,13 @@ def phaseogram(
         the plot (the latter, only if ``return_plot`` is True)
     """
 
-    use_mjdref = False
-    if mjdref is not None:
-        use_mjdref = True
+    use_mjdref = mjdref is not None
+    plot_unit = "MJD" if use_mjdref else "s"
 
     if pepoch is None:
         pepoch = (times[-1] + times[0]) / 2
-        if use_mjdref:
-            pepoch /= 86400
-
-    plot_unit = "s"
-    if use_mjdref:
+    elif use_mjdref:
         pepoch = (pepoch - mjdref) * 86400
-        plot_unit = "MJD"
 
     phases = pulse_phase((times - pepoch), f, fdot, fddot, to_1=True, ph0=ph0)
 

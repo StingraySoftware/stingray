@@ -80,6 +80,25 @@ class TestAll(object):
         assert np.all((phases >= 0) & (phases <= 2))
         plt.close(plt.gcf())
 
+    def test_phaseogram_mjdref_default_pepoch_fdot(self):
+        """Ensure mjdref only changes the time axis units when pepoch is None."""
+        ph_sec, phases_sec, _, _ = phaseogram(
+            self.event_times,
+            self.pulse_frequency,
+            fdot=1e-4,
+            plot=False,
+        )
+        ph_mjd, phases_mjd, times_mjd, _ = phaseogram(
+            self.event_times,
+            self.pulse_frequency,
+            fdot=1e-4,
+            mjdref=57000,
+            plot=False,
+        )
+        assert np.all(times_mjd >= 57000)
+        assert np.allclose(phases_mjd, phases_sec)
+        assert np.allclose(ph_mjd, ph_sec)
+
     def test_phaseogram_mjdref_pepoch(self):
         phaseogr, phases, times, additional_info = phaseogram(
             self.event_times,
