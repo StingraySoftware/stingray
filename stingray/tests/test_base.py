@@ -1255,6 +1255,21 @@ class TestStingrayTimeseriesSubclass:
         assert evs[0].time is None or evs[0].time.size == 0
         assert np.allclose(evs[0].gti, [[1, 5]])
 
+    @pytest.mark.parametrize("interval", [[-50, -40], [40, 50], [10.01, 10.02]])
+    def test_apply_gti_lists_and_filter_empty_intervals(self, interval):
+        """Ensure intervals containing no data do not raise TypeError."""
+        ts = StingrayTimeseries(time=np.arange(0.05, 30, 0.1), gti=[[0, 30]])
+        evs = list(ts.filter_at_time_intervals(interval, check_gtis=False))
+        assert len(evs) == 1
+        assert evs[0].time is None
+        assert np.allclose(evs[0].gti, [interval])
+        evs_checked = list(ts.filter_at_time_intervals(interval, check_gtis=True))
+        if interval[1] <= 0 or interval[0] >= 30:
+            assert evs_checked == []
+        else:
+            assert len(evs_checked) == 1
+            assert evs_checked[0].time is None
+
 
 class TestJoinEvents:
     def test_join_without_times_simulated(self):

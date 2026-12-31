@@ -1807,6 +1807,10 @@ class StingrayTimeseries(StingrayObject):
         """
 
         new_ts = super().__getitem__(index)
+        if new_ts.time is None:
+            new_ts.gti = np.array([])
+            return new_ts
+
         step = 1
         if isinstance(index, slice):
             step = assign_value_if_none(index.step, 1)
