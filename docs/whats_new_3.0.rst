@@ -503,7 +503,9 @@ Other corrections
   * if the light curve had gaps, or its length was not a multiple of the segment length, the phases were
     measured in the wrong segments;
   * the error on the mean phase difference was the mean divided by the number of segments, which is not
-    an error. Now it comes from the scatter of the segments.
+    an error. Now it comes from the scatter of the segments, by averaging many random samples of them
+    (bootstrap). It can be 2 or 3 times larger than published errors, which are too small if the
+    phases of the segments are widely spread.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the

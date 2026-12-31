@@ -1,0 +1,1 @@
+The error from ``stingray.spectroscopy.get_mean_phase_difference()`` is no longer too small when the phases of the segments are widely spread: it is now calculated with a bootstrap (use ``n_bootstrap=0`` for the usual formula).
