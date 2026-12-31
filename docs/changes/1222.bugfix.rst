@@ -1,0 +1,2 @@
+FITS light-curve readers now apply the GTI extension's own ``TIMEZERO``, and
+FITS event readers preserve GTI boundaries when centering event timestamps.

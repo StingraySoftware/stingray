@@ -646,6 +646,22 @@ class TestFITSTimeseriesReader(object):
 
 
 @pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+def test_lcurve_from_fits_pipeline_gti_boundaries():
+    """Preserve the XRISM GTI boundaries when only the RATE table has TIMEZERO."""
+    path = os.path.join(datadir, "xrism_901001010_lc_excerpt.fits.gz")
+    with fits.open(path) as hdus:
+        gti = hdus["GTI"].data
+        expected = np.column_stack((gti["START"], gti["STOP"]))
+
+    result = lcurve_from_fits(path, gtistring="GTI", ratehdu="RATE")
+
+    assert len(result["time"]) == 16
+    assert len(result["gti"]) == 65
+    np.testing.assert_allclose(result["time"][0], 181392806.0, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result["gti"], expected)
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
 def test_lcurve_from_fits_creates_gtis_from_bin_time(tmp_path):
     """Without a GTI table, GTIs use the bin time in the file, also if the data start with a gap."""
     columns = [
@@ -669,3 +685,178 @@ def test_ephemeris_name_from_fits(tmp_path, value):
         hdulist.writeto(fname)
     assert load_events_and_gtis(fname).ephem == "de421"
     assert FITSTimeseriesReader(fname).ephem == "de421"
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize("gti_offset", [0.0, 3.4])
+def test_lcurve_from_fits_uses_gti_timezero(tmp_path, gti_offset):
+    """Apply the GTI extension's own time offset to its boundaries."""
+    rate = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("TIME", "D", array=[1000.5, 1001.5]),
+            fits.Column("RATE", "D", array=[1.0, 2.0]),
+        ],
+        name="RATE",
+    )
+    rate.header.update(
+        TIMEUNIT="s",
+        MJDREF=55000,
+        TSTART=1000.0,
+        TSTOP=1002.0,
+        TIMEDEL=1.0,
+        TIMEZERO=3.4,
+    )
+
+    gti = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("START", "D", array=[1000.0]),
+            fits.Column("STOP", "D", array=[1002.0]),
+        ],
+        name="GTI",
+    )
+    gti.header.update(TIMEUNIT="s", MJDREF=55000, TIMEZERO=gti_offset)
+
+    filename = tmp_path / "lightcurve.fits"
+    fits.HDUList([fits.PrimaryHDU(), rate, gti]).writeto(filename)
+
+    result = lcurve_from_fits(filename)
+
+    np.testing.assert_allclose(result["time"], [1003.9, 1004.9], rtol=0, atol=1e-9)
+    expected_gti = np.array([[1000.0, 1002.0]]) + gti_offset
+    np.testing.assert_allclose(result["gti"], expected_gti, rtol=0, atol=1e-9)
+
+
+def test_swift_pc_timepixr_preserves_gti_boundaries():
+    """Center Swift/XRT photon-counting events and preserve the original GTI."""
+    path = os.path.join(datadir, "swift_00031403035_pc_excerpt.evt.gz")
+    with fits.open(path) as hdus:
+        event_times = hdus["EVENTS"].data["TIME"].copy()
+        gti = hdus["GTI"].data
+        expected_gti = np.column_stack((gti["START"], gti["STOP"]))
+
+    expected_times = event_times + 1.25365
+    result = EventList.read(path, fmt="hea")
+    legacy = load_events_and_gtis(path)
+
+    np.testing.assert_allclose(result.time, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_allclose(legacy.ev_list, expected_times, rtol=0, atol=1e-7)
+    np.testing.assert_array_equal(result.gti, expected_gti)
+    np.testing.assert_array_equal(legacy.gti_list, expected_gti)
+
+
+def test_event_timepixr_preserves_gti_boundaries(tmp_path):
+    """Center event timestamps while applying only the clock correction to GTIs."""
+    events = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("TIME", "D", array=[1000.0, 1001.0]),
+            fits.Column("PI", "J", array=[100, 101]),
+        ],
+        name="EVENTS",
+    )
+    events.header.update(
+        TELESCOP="NuSTAR",
+        INSTRUME="FPMA",
+        MJDREF=55197.0,
+        TIMEUNIT="s",
+        TSTART=1000.0,
+        TSTOP=1002.0,
+        TIMEZERO=3.4,
+        TIMEPIXR=0.0,
+        TIMEDEL=1.0,
+    )
+    gti = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("START", "D", array=[1000.0]),
+            fits.Column("STOP", "D", array=[1002.0]),
+        ],
+        name="GTI",
+    )
+    filename = str(tmp_path / "events.evt")
+    fits.HDUList([fits.PrimaryHDU(), events, gti]).writeto(filename)
+
+    result = EventList.read(filename, fmt="hea")
+
+    np.testing.assert_allclose(result.time, [1003.9, 1004.9], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(result.gti, [[1003.4, 1005.4]], rtol=0, atol=1e-9)
+    np.testing.assert_allclose([result.t_start, result.t_stop], [1003.4, 1005.4], rtol=0, atol=1e-9)
+
+    legacy = load_events_and_gtis(filename, gtistring="GTI")
+    np.testing.assert_allclose(legacy.ev_list, [1003.9, 1004.9], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(legacy.gti_list, [[1003.4, 1005.4]], rtol=0, atol=1e-9)
+    np.testing.assert_allclose([legacy.t_start, legacy.t_stop], [1003.4, 1005.4], rtol=0, atol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize(
+    ("filename", "mjdref", "first_time", "dt"),
+    [
+        ("integral_jemx1_lc_excerpt.fits.gz", 51544, 2069.4733796342653 * 86400, 1000),
+        ("sax_pds_lc_excerpt.fits.gz", 49353, 95652928.795226, 2),
+    ],
+    ids=["times-in-days", "timezero-just-before-tstart"],
+)
+def test_lcurve_from_fits_archived_times(filename, mjdref, first_time, dt):
+    """Times are seconds from MJDREF, also if the file has days or TIMEZERO is before TSTART.
+
+    The files are the first rows of light curves from the INTEGRAL and BeppoSAX archives.
+    """
+    with fits.open(os.path.join(datadir, filename)) as hdus:
+        elapsed = hdus[1].data["TIME"] - hdus[1].data["TIME"][0]
+    if "integral" in filename:
+        elapsed = elapsed * 86400
+
+    result = lcurve_from_fits(os.path.join(datadir, filename))
+
+    assert np.isclose(float(result["mjdref"]), mjdref, rtol=0, atol=1e-9)
+    assert np.isclose(float(result["dt"]), dt, rtol=1e-5)
+    np.testing.assert_allclose(result["time"], first_time + elapsed, rtol=0, atol=1e-5)
+    assert np.all((result["gti"] > first_time - 1000) & (result["gti"] < first_time + 1e5))
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+@pytest.mark.parametrize("column", ["RATE", "COUNTS"])
+@pytest.mark.parametrize("with_gti", [True, False])
+def test_lcurve_from_fits_partial_exposure(tmp_path, column, with_gti):
+    """RATE is already corrected for exposure, COUNTS is not. Bad bins are never good time."""
+    fracexp = np.array([0.35, 1, 0.25, 1, 1, 1])
+    signal = np.array([10.0, 11, 12, np.nan, 14, 15])
+    columns = [
+        fits.Column(name="TIME", format="D", array=np.arange(6) * 2 + 101.0),
+        fits.Column(name=column, format="D", array=signal),
+        fits.Column(name="ERROR", format="D", array=np.ones(6)),
+        fits.Column(name="FRACEXP", format="D", array=fracexp),
+    ]
+    hdu = fits.BinTableHDU.from_columns(columns, name="RATE")
+    hdu.header.update(TIMEUNIT="s", MJDREF=55000, TSTART=100.0, TSTOP=112.0, TIMEDEL=2.0)
+    hdus = [fits.PrimaryHDU(), hdu]
+    if with_gti:
+        gti = [
+            fits.Column(name="START", format="D", array=[100.1]),
+            fits.Column(name="STOP", format="D", array=[112.0]),
+        ]
+        hdus.append(fits.BinTableHDU.from_columns(gti, name="GTI"))
+    fits.HDUList(hdus).writeto(tmp_path / "lc.fits")
+
+    data = lcurve_from_fits(tmp_path / "lc.fits")
+
+    # The light curve contains counts per bin: RATE is multiplied by the bin time
+    factor = 2 if column == "RATE" else 1 / fracexp
+    good = [0, 1, 2, 4, 5]
+    assert np.allclose((data["counts"].astype(float) / factor)[good], signal[good])
+    assert np.allclose((data["err"].astype(float) / factor)[good], 1)
+    assert data["counts"][3] == 0
+    assert np.allclose(data["gti"].astype(float), [[100.1 if with_gti else 100, 104], [108, 112]])
+
+
+@pytest.mark.filterwarnings("ignore:WARNING! FITS light curve handling")
+def test_lcurve_from_fits_all_bins_below_exposure_limit():
+    """If no bin has enough exposure, the warning explains how to read the light curve."""
+    fname = os.path.join(datadir, "integral_jemx1_lc_excerpt.fits.gz")
+    with pytest.warns(UserWarning, match="fracexp_limit"):
+        assert len(lcurve_from_fits(fname, fracexp_limit=0.9)["gti"]) == 0
+
+    data = lcurve_from_fits(fname)
+    with fits.open(fname) as hdus:
+        rate = hdus[1].data["RATE"]
+    assert np.allclose(data["counts"] / float(data["dt"]), rate)
+    assert len(data["gti"]) > 0

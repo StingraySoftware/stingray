@@ -438,6 +438,8 @@ def accelsearch(
         gti_mask = create_gti_mask(times, gti)
         if not np.any(gti_mask):
             raise ValueError("No data inside the good time intervals")
+        # The photons outside the GTIs are replaced below, so they must not enter the normalization
+        n_photons = np.sum(signal[gti_mask])
         expo_fraction = np.count_nonzero(gti_mask) / len(gti_mask)
         bti_mask = ~gti_mask
         mean_ops = np.mean

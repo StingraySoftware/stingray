@@ -309,6 +309,25 @@ Two other changes when reading event files:
 
 The page :doc:`instruments` explains the reasons for these choices, with the sources.
 
+Light curves read from FITS files
+---------------------------------
+
+**Who is affected:** those who used :func:`~stingray.io.lcurve_from_fits`, or
+:meth:`Lightcurve.read <stingray.Lightcurve.read>` with ``fmt="hea"`` or ``fmt="ogip"``.
+
+* **Rates were up to 11% too high** in the bins where the instrument was observing for only a part of the
+  time. If the file has a column ``RATE``, the rates are already corrected for this, but Stingray
+  corrected them again.
+* **Bins with low exposure** were set to zero, and they could stay inside the GTIs, as if the source had
+  disappeared. Now they keep their value and error bar, but they are left out of the GTIs.
+* **More bins are used.** A bin is now good if the instrument was observing for at least 30% of its
+  duration, instead of 90%. With the old limit, some light curves from XMM-Newton/EPIC-pn and RXTE/HEXTE
+  had no good bins at all. To keep the old limit, use ``fracexp_limit=0.9``.
+* **Times were wrong** in files with times in days, such as those of INTEGRAL and Ginga, and in some files of
+  BeppoSAX. Also, if the table of the GTIs has its own clock correction ``TIMEZERO``, it is now used.
+
+The rules are in :doc:`instruments`.
+
 Intrinsic coherence
 -------------------
 
@@ -488,10 +507,13 @@ Other corrections
   large. The phases and the times themselves were right. If your profile is not made of photon counts, for
   example because you normalized it or corrected it for the exposure, give its errors with the option
   ``sigma``. The option ``use_bootstrap`` never had any effect, and is deprecated.
+  If there is no significant pulse (amplitude below 3 times its error), the phase, the time and their
+  errors are now NaN, with a warning. Before, they were random, with small errors.
 * **Accelerated pulsars.** :func:`~stingray.pulse.accelsearch.accelsearch` lost up to about 40% of the power of
   signals whose frequency *increases* during the observation. Weak signals could be missed: if you
   looked for pulsars that spin up, or in a binary system, it is worth repeating the search.
-  Also, there are fewer false candidates at low frequencies.
+  Also, there are fewer false candidates at low frequencies, and photons outside the good time intervals no
+  longer make the power of all signals too low.
 * :class:`~stingray.CrossCorrelation` **from a cross spectrum** gave about half of the true delay,
   unless you created the cross spectrum with ``fullspec=True``. Also, anticorrelated signals looked
   correlated. Rebinned cross spectra now raise an error, because they cannot give the right delay.

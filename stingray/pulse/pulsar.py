@@ -1117,7 +1117,7 @@ def get_TOA(
     Returns
     -------
     toa, toastd : floats
-        Mean and standard deviation of the TOA
+        Mean and standard deviation of the TOA. NaN if there is no clear pulse
     """
     nbin = len(prof)
 

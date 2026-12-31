@@ -1,0 +1,1 @@
+``fftfit`` and ``get_TOA`` now return NaN for the phase, the time and their errors, with a warning, if the profile has no significant pulse (amplitude below 3 times its error). Before, they gave a random phase with a small error, stopped with a ``ValueError``, or never finished if the profile was flat.

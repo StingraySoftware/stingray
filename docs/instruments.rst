@@ -262,6 +262,61 @@ given by the reader are corrected, including ``reader.gti``, and the time interv
 have to be corrected times as well. If you use a separate file for the GTIs, Stingray adds to them
 the ``TIMEZERO`` of the event file.
 
+When an event file specifies ``TIMEPIXR``, Stingray uses it with ``TIMEDEL`` to
+center the event timestamps in their time bins. GTI boundaries and the observation
+start and stop times receive only the ``TIMEZERO`` clock correction.
+
+For FITS light curves, :func:`stingray.io.lcurve_from_fits` applies the GTI
+extension's own ``TIMEZERO``, when present, to the GTI start and stop times.
+
+Light curves: finding the start time
+------------------------------------
+
+Missions write the times of their light curves in different ways, and
+:func:`stingray.io.lcurve_from_fits` has to understand which one was used. The result is always in
+seconds from ``MJDREF``.
+
+* **Times from zero, or absolute times.** In many files (e.g. NICER, Suzaku, XRISM and BeppoSAX) the
+  ``TIME`` column starts from zero, and ``TIMEZERO`` is the time of the first bin. In others (e.g.
+  XMM-Newton, RXTE and INTEGRAL) the column already contains the full time. If the last time in the
+  column is smaller than ``TSTART``, Stingray concludes that the times start from zero.
+* **Two meanings of** ``TIMEZERO``. It can be the start time, or a clock correction of a few seconds.
+  Stingray takes it as a start time if it is larger than half of ``TSTART``. It cannot just check that
+  it is larger than ``TSTART``: in the PDS light curve of the BeppoSAX observation 00000000,
+  ``TIMEZERO`` is 0.015 s *smaller*. Before version 3.0, the start time of this file was added twice.
+* **Seconds or days.** INTEGRAL and Ginga use days, both in the header and in the ``TIME`` column.
+  The light curves made by the FTOOL ``lcurve`` have days in the header but seconds in the column. So,
+  Stingray looks at the unit of the column first, and uses the keyword ``TIMEUNIT`` if there is none.
+  Before version 3.0, days in the column were used as if they were seconds.
+
+We checked these rules in December 2026 with about 100 light curves from the `HEASARC
+<https://heasarc.gsfc.nasa.gov/>`__, `XMM-Newton <https://nxsa.esac.esa.int/>`__ and `INTEGRAL
+<https://isla.esac.esa.int/>`__ archives.
+
+Light curves: bins with low exposure
+------------------------------------
+
+The column ``FRACEXP`` contains the fraction of each time bin in which the instrument was observing. If
+it is 0.5 in a bin of 10 s, the photons were collected in 5 s.
+
+* **Rates are already corrected.** The ``RATE`` column is the number of photons divided by the time in
+  which they were collected (5 s in the example). We verified it in December 2026 with files from NICER,
+  Suzaku, XRISM, XMM-Newton and INTEGRAL/JEM-X. In the first four, the error bars agree with the number
+  of photons only if the rate is already corrected. In the last, the rate of a bright source does not
+  depend on ``FRACEXP``. So, :func:`stingray.io.lcurve_from_fits` uses the rate as it is. Before version
+  3.0 it was divided by ``FRACEXP`` again, and it was up to 11% too high.
+* **Counts are not.** If the file has a ``COUNTS`` column instead, Stingray divides it by ``FRACEXP``.
+* **Bins with low exposure are not good time.** With few photons, the rate is very uncertain. The bins
+  that were exposed for less than 30% of their duration keep their rate and error bar, but Stingray
+  leaves them out of the good time intervals (GTIs), also when the GTIs come from the file. Before
+  version 3.0 they were set to zero, and with the GTIs from the file they could be used as if the
+  source had disappeared.
+
+You can change the limit with ``fracexp_limit``. If all bins are below it, there is a warning. Before
+version 3.0 the limit was 90%, which is too strict for some instruments: in some light curves from
+XMM-Newton/EPIC-pn, INTEGRAL/JEM-X and RXTE/HEXTE, no bin was exposed for that long. With 30% exposure,
+a bin has fewer photons, and its error bar is about 1.8 times larger (:math:`1/\sqrt{0.3}`).
+
 Chandra energies: ACIS and HRC
 ------------------------------
 

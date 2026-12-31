@@ -511,7 +511,7 @@ def lcurve_from_fits(
     timecolumn="TIME",
     ratecolumn=None,
     ratehdu=1,
-    fracexp_limit=0.9,
+    fracexp_limit=0.3,
     outfile=None,
     noclobber=False,
     outdir=None,
@@ -544,7 +544,8 @@ def lcurve_from_fits(
     ratehdu : str or int
         Name or index of the FITS extension containing the light curve
     fracexp_limit : float
-        Minimum exposure fraction allowed
+        Minimum fraction of the duration of a bin that has to be exposed. The bins below this
+        limit keep their value and error bar, but they are excluded from the GTIs.
     noclobber : bool
         If True, do not overwrite existing files
     """
@@ -558,7 +559,7 @@ def lcurve_from_fits(
     from astropy.io import fits as pf
     from astropy.time import Time
     import numpy as np
-    from stingray.gti import create_gti_from_condition
+    from stingray.gti import create_gti_from_condition, cross_gtis, get_btis
 
     lchdulist = pf.open(fits_file)
     lctable = lchdulist[ratehdu].data
@@ -594,8 +595,19 @@ def lcurve_from_fits(
     # referred to tstart
     timezero = assign_value_if_none(timezero, 0)
 
-    # for lcurve light curves this should instead work
-    if tunit == "d":
+    time = np.array(lctable.field(timecolumn), dtype=np.longdouble)
+
+    # The unit of the time column can be different from the one of the header keywords. If it is
+    # missing, it is TIMEUNIT. See "Light curves: finding the start time" in docs/instruments.rst.
+    column_unit = lctable.columns[timecolumn].unit or tunit
+    if column_unit == "d":
+        time *= 86400
+
+    if tunit == "d" and column_unit == "d":
+        # Standard FITS: days from MJDREF (e.g. INTEGRAL, Ginga)
+        timezero, tstart, tstop = timezero * 86400, tstart * 86400, tstop * 86400
+    elif tunit == "d":
+        # Light curves from the FTOOL lcurve: keywords in days, time column in seconds.
         # TODO:
         # Check this. For now, I assume TD (JD - 2440000.5).
         # This is likely wrong
@@ -612,10 +624,11 @@ def lcurve_from_fits(
         tstart = (tstart - mjdref).to("s").value
         tstop = (tstop - mjdref).to("s").value
 
-    if timezero > tstart:
+    # A clock correction is a few seconds. A start time is close to TSTART, but it can also be
+    # slightly smaller (e.g. in some BeppoSAX light curves).
+    if timezero > tstart / 2:
         timezero -= tstart
 
-    time = np.array(lctable.field(timecolumn), dtype=np.longdouble)
     if time[-1] < tstart:
         time += timezero + tstart
     else:
@@ -664,22 +677,42 @@ def lcurve_from_fits(
     except Exception:
         fracexp = np.ones_like(rate)
 
-    good_intervals = (rate == rate) * (fracexp >= fracexp_limit)
+    # RATE is already corrected for the exposure of the bin, COUNTS is not.
+    # See "Light curves: bins with low exposure" in docs/instruments.rst.
+    if "RATE" not in ratecolumn:
+        exposed = fracexp > 0
+        rate[exposed] /= fracexp[exposed]
+        if rate_e is not None:
+            rate_e[exposed] /= fracexp[exposed]
 
-    rate[good_intervals] /= fracexp[good_intervals]
-    if rate_e is not None:
-        rate_e[good_intervals] /= fracexp[good_intervals]
+    good_intervals = np.isfinite(rate) & (fracexp >= fracexp_limit)
+    rate[~np.isfinite(rate)] = 0
 
-    rate[~good_intervals] = 0
+    if not np.any(good_intervals):
+        warnings.warn(
+            f"No bin of the light curve is valid and exposed for at least {fracexp_limit:.0%} of its "
+            "duration, so there are no good time intervals. Try a lower fracexp_limit."
+        )
 
     try:
-        gtitable = lchdulist[gtistring].data
+        gti_hdu = lchdulist[gtistring]
+        gtitable = gti_hdu.data
         gti_list = np.array(
             [[a, b] for a, b in zip(gtitable.field("START"), gtitable.field("STOP"))],
             dtype=np.longdouble,
         )
+        gti_timezero = high_precision_keyword_read(gti_hdu.header, "TIMEZERO")
+        if gti_timezero is not None:
+            gti_list += gti_timezero
     except Exception:
         gti_list = create_gti_from_condition(time, good_intervals, dt=dt)
+    else:
+        if len(gti_list) > 0 and not np.all(good_intervals):
+            # Remove the bad bins from the GTIs in the file
+            bad_bins = create_gti_from_condition(time, ~good_intervals, dt=dt)
+            start = min(gti_list[0, 0], bad_bins[0, 0]) - dt
+            stop = max(gti_list[-1, 1], bad_bins[-1, 1]) + dt
+            gti_list = np.asanyarray(cross_gtis([gti_list, get_btis(bad_bins, start, stop)]))
 
     lchdulist.close()
 
@@ -871,10 +904,11 @@ def load_events_and_gtis(
     if "TIMEZERO" in header:
         timezero = np.longdouble(header["TIMEZERO"])
 
+    event_offset = timezero
     if "TIMEPIXR" in header:
-        timezero += (0.5 - np.longdouble(header["TIMEPIXR"])) * timedel
+        event_offset += (0.5 - np.longdouble(header["TIMEPIXR"])) * timedel
 
-    ev_list += timezero
+    ev_list += event_offset
 
     t_start = t_stop = np.longdouble(0.0)
     if len(ev_list) > 0:
@@ -1253,21 +1287,25 @@ class FITSTimeseriesReader(object):
         self._add_meta_attr("timeref", timeref)
         self._add_meta_attr("timesys", timesys)
 
-        timezero = np.longdouble(0.0)
+        # TIMEZERO corrects event times, GTI boundaries, and observation start and stop times.
+        # TIMEPIXR centers only event timestamps. See "The TIMEZERO clock correction"
+        # in docs/instruments.rst.
+        clock_offset = np.longdouble(0.0)
         if "TIMEZERO" in header:
-            timezero = np.longdouble(header["TIMEZERO"])
+            clock_offset = np.longdouble(header["TIMEZERO"])
 
+        event_offset = clock_offset
         if "TIMEPIXR" in header:
-            timezero += (0.5 - np.longdouble(header["TIMEPIXR"])) * timedel
+            event_offset += (0.5 - np.longdouble(header["TIMEPIXR"])) * timedel
 
         t_start = t_stop = None
         if "TSTART" in header:
-            t_start = np.longdouble(header["TSTART"]) + timezero
+            t_start = np.longdouble(header["TSTART"]) + clock_offset
         if "TSTOP" in header:
-            t_stop = np.longdouble(header["TSTOP"]) + timezero
-        # This clock correction is added to all times when they are read: events, start and stop
-        # times, and GTIs. See "Where the numbers come from" in docs/instruments.rst.
-        self._add_meta_attr("timezero", timezero)
+            t_stop = np.longdouble(header["TSTOP"]) + clock_offset
+
+        self._clock_offset = clock_offset
+        self._add_meta_attr("timezero", event_offset)
 
         self._add_meta_attr("t_start", t_start)
         self._add_meta_attr("t_stop", t_stop)
@@ -1313,7 +1351,7 @@ class FITSTimeseriesReader(object):
         gti_list = None
 
         if gti_file is not None:
-            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring) + self.timezero)
+            self._add_meta_attr("gti", load_gtis(gti_file, self.gtistring) + self._clock_offset)
             return
 
         # Select first GTI with accepted name
@@ -1323,7 +1361,7 @@ class FITSTimeseriesReader(object):
                 accepted_gtistrings=accepted_gtistrings,
                 det_numbers=det_numbers,
             )
-            gti_list = gti_list + self.timezero
+            gti_list = gti_list + self._clock_offset
         except Exception as e:  # pragma: no cover
             warnings.warn(
                 (
