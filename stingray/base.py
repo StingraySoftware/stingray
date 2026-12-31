@@ -29,6 +29,7 @@ from .utils import (
     show_progress,
 )
 from .gti import (
+    _check_gtis_without_data,
     _gti_from_bins,
     create_gti_mask,
     check_gtis,
@@ -2209,16 +2210,20 @@ class StingrayTimeseries(StingrayObject):
 
         for attr in self.array_attrs() + self.internal_array_attrs():
             bin_time, bin_counts, bin_err, gti_new = [], [], [], []
+            no_data = np.zeros(len(self.gti), dtype=bool)
             if attr.endswith("_err"):
                 continue
             e_temp = None
-            for g in self.gti:
+            for i, g in enumerate(self.gti):
                 if g[1] - g[0] < dt_new:
                     continue
                 else:
                     # find start and end of GTI segment in data
                     start_ind = self.time.searchsorted(g[0])
                     end_ind = self.time.searchsorted(g[1])
+                    if start_ind == end_ind:
+                        no_data[i] = True
+                        continue
 
                     t_temp = self.time[start_ind:end_ind]
                     c_temp = getattr(self, attr)[start_ind:end_ind]
@@ -2241,6 +2246,7 @@ class StingrayTimeseries(StingrayObject):
             if e_temp is not None:
                 setattr(new_ts, attr + "_err", bin_err)
 
+        _check_gtis_without_data(self.gti, no_data)
         if len(gti_new) == 0:
             raise ValueError("No valid GTIs after rebin.")
         new_ts.gti = np.asanyarray(gti_new)

@@ -19,6 +19,7 @@ from stingray.base import StingrayTimeseries, reduce_precision_if_extended
 import stingray.utils as utils
 from stingray.exceptions import StingrayError
 from stingray.gti import (
+    _check_gtis_without_data,
     _gti_from_bins,
     check_gtis,
     create_gti_mask,
@@ -942,8 +943,12 @@ class Lightcurve(StingrayTimeseries):
             An array with the baseline of the light curve
         """
         baseline = np.zeros_like(self.time)
-        for g in self.gti:
+        no_data = np.zeros(len(self.gti), dtype=bool)
+        for i, g in enumerate(self.gti):
             good = create_gti_mask(self.time, [g], dt=self.dt)
+            if not np.any(good):
+                no_data[i] = True
+                continue
             _, baseline[good] = baseline_als(
                 self.time[good],
                 self.counts[good],
@@ -954,6 +959,7 @@ class Lightcurve(StingrayTimeseries):
                 return_baseline=True,
             )
 
+        _check_gtis_without_data(self.gti, no_data)
         return baseline
 
     @staticmethod
@@ -1106,17 +1112,21 @@ class Lightcurve(StingrayTimeseries):
 
         bin_time, bin_counts, bin_err = [], [], []
         gti_new = []
+        no_data = np.zeros(len(self.gti), dtype=bool)
 
         # If it does not exist, we create it on the spot
         self.counts_err
 
-        for g in self.gti:
+        for i, g in enumerate(self.gti):
             if g[1] - g[0] < dt_new:
                 continue
             else:
                 # find start and end of GTI segment in data
                 start_ind = self.time.searchsorted(g[0])
                 end_ind = self.time.searchsorted(g[1])
+                if start_ind == end_ind:
+                    no_data[i] = True
+                    continue
 
                 t_temp = self.time[start_ind:end_ind]
                 c_temp = self.counts[start_ind:end_ind]
@@ -1133,6 +1143,7 @@ class Lightcurve(StingrayTimeseries):
                 if len(bin_t) > 0:
                     gti_new.extend(cross_two_gtis([g], _gti_from_bins(bin_t, dt_new)))
 
+        _check_gtis_without_data(self.gti, no_data)
         if len(gti_new) == 0:
             raise ValueError("No valid GTIs after rebin.")
 

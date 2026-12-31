@@ -523,6 +523,16 @@ class VarEnergySpectrum(StingrayObject, metaclass=ABCMeta):
             fluxes=band.counts,
         )
 
+    def _average_reference_pds(self, ref_band, norm):
+        """Averaged periodogram in the reference band. Raise an error if it has no data."""
+        results = self._average_pds(ref_band, norm=norm)
+        if results is None:
+            raise ValueError(
+                "No usable segments were found in the reference band: there are no data "
+                "inside the GTIs, or all segments have zero counts."
+            )
+        return results
+
     def _average_cs(self, band1, band2, norm):
         """Averaged cross spectrum between two energy bands."""
         return avg_cs_from_timeseries(
@@ -1213,7 +1223,7 @@ class LagSpectrum(VarEnergySpectrum):
         ref_band = self._get_band_data(self.events2, self.ref_band)
 
         # Calculate the PDS in the reference band. Needed to calculate errors.
-        results = self._average_pds(ref_band, norm="none")
+        results = self._average_reference_pds(ref_band, norm="none")
 
         # Nph per interval, only from the data in the intervals that are analyzed
         ref_power_noise = poisson_level(
@@ -1392,7 +1402,7 @@ class ComplexCovarianceSpectrum(VarEnergySpectrum):
         countrate_ref = self._get_noise_rate(ref_band)
         ref_power_noise = poisson_level(norm="abs", meanrate=countrate_ref)
 
-        results = self._average_pds(ref_band, norm="abs")
+        results = self._average_reference_pds(ref_band, norm="abs")
         freq = results["freq"]
         ref_power = results["power"]
         m_ave = results.meta["m"]

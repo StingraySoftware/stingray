@@ -995,6 +995,19 @@ class TestAveragedPowerspectrum(object):
         ps = AveragedPowerspectrum(self.lc, segment_size)
         assert ps.m == nseg
 
+    def test_gti_after_the_end_of_the_light_curve(self):
+        lc = copy.deepcopy(self.lc)
+        lc.gti = np.array([[0, 10], [12, 20]])
+
+        with pytest.warns(UserWarning, match="1 of 2 GTIs start after the last time stamp"):
+            ps = AveragedPowerspectrum(lc, 1)
+        ps_ref = AveragedPowerspectrum(self.lc, 1)
+        assert ps.m == 10
+        assert np.array_equal(ps.power, ps_ref.power)
+        with pytest.warns(UserWarning, match="1 of 2 GTIs start after the last time stamp"):
+            split = lc.split_by_gti()
+        assert len(split) == 1
+
     def test_segments_with_leftover(self):
         segment_size = self.lc.tseg / 2.0 - 1.0
         ps = AveragedPowerspectrum(self.lc, segment_size)

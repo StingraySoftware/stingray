@@ -260,6 +260,12 @@ def FAD(
         nph_tot += nphtot
         M += 1
 
+    if M == 0:
+        raise ValueError(
+            "No usable segments were found: there are no data inside the GTIs, "
+            "or all segments have zero counts."
+        )
+
     std = (average_diff / M).std()
     stdtheor = 2 / np.sqrt(M)
     stduncorr = (average_diff_uncorr / M).std()

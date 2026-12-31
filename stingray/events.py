@@ -858,7 +858,12 @@ class EventList(StingrayTimeseries):
             color_err = color * np.sqrt(1 / en1_ct + 1 / en2_ct)
             return color, color_err
 
-        starts, stops, (colors, color_errs) = self.analyze_segments(color, segment_size)
+        starts, stops, results = self.analyze_segments(color, segment_size)
+        if len(starts) == 0:
+            raise ValueError(
+                "There are no data inside the GTIs, or no segment has more than one photon."
+            )
+        colors, color_errs = results
 
         return starts, stops, colors, color_errs
 

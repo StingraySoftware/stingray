@@ -1,0 +1,1 @@
+Rebinning, ``Lightcurve.baseline()``, power spectra, Lomb-Scargle spectra, lag and covariance spectra, ``FAD``, ``EventList.get_color_evolution()``, ``analyze_segments()`` and ``split_by_gti()`` now give a clear warning or error, instead of an unrelated one, when GTIs contain no data.
