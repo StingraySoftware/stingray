@@ -18,6 +18,7 @@ you use the bispectrum.
 * time lags of faint sources, or the error bars of lag and covariance spectra;
 * light curves with Gaussian error bars, or read from text files;
 * simulated light curves, or impulse responses;
+* power colors and hues: see `Power colors`_;
 * the dead-time model at very high count rates;
 * error bars on the power or the amplitude of a pulsation, if you calculated them with
   ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_;
@@ -404,6 +405,24 @@ the source has 50 counts per bin and the background 40, the noise level in Leahy
 5.2 instead of 2.
 
 See :doc:`error_bars` to choose the right ``err_dist``.
+
+Power colors
+------------
+
+**Who is affected:** everyone who used ``power_color``, or the ``power_colors`` method of the dynamical
+power spectra and cross spectra, with any version from 2.0 to 2.5, or with the release candidates of 3.0.
+
+Power colors describe the shape of a power spectrum with two ratios between the variability at different
+frequencies. The first one was upside down with respect to its definition in
+`Heil et al. 2015 <https://ui.adsabs.harvard.edu/abs/2015MNRAS.448.3339H/abstract>`__. It is now the variance between
+0.25 and 2 Hz divided by that between 1/256 and 1/32 Hz. The second color was right.
+
+The hue (the angle that tells the state of the source) is calculated from both colors, so it was also
+wrong. For example, a black hole binary in the hard state could look close to the soft state.
+
+You do not need the data to correct old results: replace the first color with its inverse (or change the sign of
+its logarithm), and calculate the hue again. The *relative* error of the color does not change. If your script
+already inverts the color, remove that step.
 
 Simulated light curves
 ----------------------
