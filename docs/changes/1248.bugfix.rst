@@ -1,0 +1,1 @@
+Fix ``apply_gti_lists()`` and ``filter_at_time_intervals()`` dropping subsequent GTI lists when the first matches ``self.gti`` and crashing on intervals that contain no data.

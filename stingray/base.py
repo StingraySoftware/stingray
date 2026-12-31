@@ -1807,6 +1807,10 @@ class StingrayTimeseries(StingrayObject):
         """
 
         new_ts = super().__getitem__(index)
+        if new_ts.time is None:
+            new_ts.gti = np.array([])
+            return new_ts
+
         step = 1
         if isinstance(index, slice):
             step = assign_value_if_none(index.step, 1)
@@ -2951,29 +2955,30 @@ class StingrayTimeseries(StingrayObject):
 
         """
 
-        if len(new_gti_lists[0]) == len(self.gti) and np.all(
-            np.abs(np.asanyarray(new_gti_lists[0]).flatten() - self.gti.flatten()) < 1e-3
-        ):
-            ev = self[:]
+        for gti in new_gti_lists:
+            if len(gti) == 0:
+                continue
+            gti = np.asarray(gti)
+            if (
+                self._gti is not None
+                and len(gti) == len(self.gti)
+                and np.all(np.abs(gti.flatten() - self.gti.flatten()) < 1e-3)
+            ):
+                yield self[:]
+                continue
+
+            lower_edge = np.searchsorted(self.time, gti[0, 0])
+            upper_edge = np.searchsorted(self.time, gti[-1, 1])
+            if upper_edge == self.time.size:
+                upper_edge -= 1
+            if self.time[upper_edge] > gti[-1, 1]:
+                upper_edge -= 1
+            ev = self[lower_edge : upper_edge + 1]
+
+            if hasattr(ev, "gti"):
+                ev.gti = gti
+
             yield ev
-
-        else:
-            for gti in new_gti_lists:
-                if len(gti) == 0:
-                    continue
-                gti = np.asarray(gti)
-                lower_edge = np.searchsorted(self.time, gti[0, 0])
-                upper_edge = np.searchsorted(self.time, gti[-1, 1])
-                if upper_edge == self.time.size:
-                    upper_edge -= 1
-                if self.time[upper_edge] > gti[-1, 1]:
-                    upper_edge -= 1
-                ev = self[lower_edge : upper_edge + 1]
-
-                if hasattr(ev, "gti"):
-                    ev.gti = gti
-
-                yield ev
 
     def filter_at_time_intervals(self, time_intervals, check_gtis=True):
         """Filter the event list at the given time intervals.
