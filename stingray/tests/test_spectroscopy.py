@@ -8,6 +8,7 @@ from stingray import (
     AveragedCrossspectrum,
     Powerspectrum,
     Crossspectrum,
+    EventList,
 )
 from stingray.utils import fft
 from stingray.modeling import fit_lorentzians, fit_crossspectrum, fit_powerspectrum
@@ -445,6 +446,74 @@ def test_get_parameters_harmonics_out_of_range(freq):
     model = models.Lorentz1D(x_0=freq) + models.Lorentz1D(x_0=2 * freq)
     with pytest.raises(ValueError, match="between zero and the Nyquist frequency"):
         spec.get_parameters(np.arange(64.0), 1 / 64, model)
+
+
+def _segmented_qpo(length, gti, bad=None, bad_value=None):
+    """Light curve with a phase difference of 0.3 between harmonics in each second of good data.
+    The bins between the two times in ``bad`` are replaced with ``bad_value``, or with a signal
+    with other phases."""
+    dt = 1 / 64
+    time = (np.arange(length / dt) + 0.5) * dt
+    phase = 2 * np.pi * 4 * time
+    counts = 30 + np.cos(phase - 0.2) + 0.6 * np.cos(2 * phase - 1.0)
+    if bad is not None:
+        mask = (time > bad[0]) & (time < bad[1])
+        other = 30 + 8 * np.cos(phase + 1.3) + 6 * np.cos(2 * phase + 1.2)
+        counts[mask] = other[mask] if bad_value is None else bad_value
+    return Lightcurve(time, counts, dt=dt, gti=gti, skip_checks=True)
+
+
+@pytest.mark.parametrize(
+    "lc",
+    [
+        _segmented_qpo(4, [[0, 4]]),
+        _segmented_qpo(2.5, [[0, 1], [1.5, 2.5]], bad=(1, 1.5)),
+        _segmented_qpo(3.4, [[0, 3.4]], bad=(3, 3.4)),
+        _segmented_qpo(5, [[0, 2.25], [3, 5]], bad=(2, 3)),
+        _segmented_qpo(4, [[0, 4]], bad=(1, 2), bad_value=0),
+    ],
+    ids=["contiguous", "gap", "trailing", "partial_and_gap", "empty_segment"],
+)
+@pytest.mark.parametrize("rebin", [None, "rebin", "rebin_log"])
+def test_phase_difference_uses_segments_of_spectrum(lc, rebin):
+    """The phases come from the same segments as the cross spectrum: no data outside good time
+    intervals, in incomplete segments, or in empty segments. Rebinning changes nothing."""
+    cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="none", silent=True)
+    if rebin == "rebin":
+        cs = cs.rebin(2)
+    elif rebin == "rebin_log":
+        cs = cs.rebin_log(0.1)
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+
+    psi, error = spec.get_mean_phase_difference(cs, model)
+
+    np.testing.assert_allclose(psi, 0.3, atol=1e-6)
+    np.testing.assert_allclose(error, 0, atol=1e-6)
+
+
+def test_phase_difference_uses_gtis_of_spectrum():
+    """The good time intervals given to the cross spectrum, and the segments that are empty only
+    in the other band, also count when selecting the segments."""
+    reference = _segmented_qpo(5, [[0, 5]], bad=(1, 2.5))
+    subject = _segmented_qpo(5, [[0, 5]], bad=(1, 2), bad_value=0)
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+
+    for gti in ([[0, 1], [2.5, 5]], [[0, 2], [2.5, 5]]):
+        cs = AveragedCrossspectrum(
+            subject, reference, segment_size=1, gti=gti, norm="none", silent=True
+        )
+        psi, error = spec.get_mean_phase_difference(cs, model)
+        np.testing.assert_allclose(psi, 0.3, atol=1e-6)
+        np.testing.assert_allclose(error, 0, atol=1e-6)
+
+
+def test_phase_difference_without_light_curves():
+    """Spectra that do not keep their light curves, such as those from events, raise an error."""
+    events = EventList(np.arange(0.005, 4, 0.01), gti=[[0, 4]])
+    cs = AveragedCrossspectrum(events, events, dt=1 / 64, segment_size=1, silent=True)
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+    with pytest.raises(ValueError, match="two light curves"):
+        spec.get_mean_phase_difference(cs, model)
 
 
 def test_psi_distance():

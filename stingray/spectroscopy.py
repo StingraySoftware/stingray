@@ -5,7 +5,8 @@ from scipy.optimize import brent
 
 from astropy.table import Table
 from astropy.modeling.models import Lorentz1D
-from stingray import Lightcurve, Crossspectrum
+from stingray import Lightcurve, Crossspectrum, AveragedCrossspectrum
+from stingray.fourier import get_flux_iterable_from_segments
 from stingray.utils import standard_error, find_nearest, fft, ifft
 from stingray.filters import Optimal1D, Window1D
 
@@ -341,14 +342,57 @@ def x_2_function(x, *args):
     return X_2
 
 
+def _reference_segments(cs):
+    """
+    Iterate over the reference-band segments that were averaged in a cross spectrum.
+
+    The segments are selected again with the function used to calculate the spectrum, and not
+    from their number ``cs.m``, which does not tell where they start and changes with rebinning.
+
+    Parameters
+    ----------
+    cs : Crossspectrum or AveragedCrossspectrum
+        A cross spectrum made from two light curves, with the reference band in ``lc2``.
+
+    Yields
+    ------
+    counts : np.array
+        Counts per bin in the reference band, in one segment.
+    """
+    subject, reference = getattr(cs, "lc1", None), getattr(cs, "lc2", None)
+    if not isinstance(subject, Lightcurve) or not isinstance(reference, Lightcurve):
+        raise ValueError(
+            "The phase difference between harmonics needs the light curves of the segments: "
+            "please create the cross spectrum from two light curves, not from events or lists."
+        )
+
+    if not isinstance(cs, AveragedCrossspectrum):
+        yield reference.counts
+        return
+
+    segments = [
+        get_flux_iterable_from_segments(
+            lc.time, np.asanyarray(cs.gti), cs.segment_size, dt=lc.dt, fluxes=lc.counts
+        )
+        for lc in (subject, reference)
+    ]
+    for subject_counts, counts in zip(*segments):
+        # The cross spectrum leaves out the segments that are empty in either band
+        if any(c is None or np.all(c == 0) for c in (subject_counts, counts)):
+            continue
+        yield counts
+
+
 def get_mean_phase_difference(cs, model):
     """
     Return the reference band's mean phase difference between harmonics.
 
+    The phase difference is measured in each of the segments averaged in the cross spectrum.
+
     Parameters
     ----------
     cs : Crossspectrum
-        A Crossspectrum instance with the reference band in ``lc2``.
+        A Crossspectrum instance made from two light curves, with the reference band in ``lc2``.
 
     model : astropy.modeling.models class instance
         The parametric model supposed to represent the data. For details
@@ -366,18 +410,10 @@ def get_mean_phase_difference(cs, model):
         only one segment. If the phase differences of the single segments scatter by more than
         about 0.5 radians, this error is too small, because they are only known modulo pi.
     """
-    counts = cs.lc2.counts  # counts in the reference-band lightcurve
-    dt = cs.lc2.dt  # dt
-    n_seg = cs.m  # number of segments
-
-    counts_seg = np.array_split(counts, n_seg)
-
-    small_psis = np.array([])
-
-    for i in range(n_seg):
-        counts_seg_i = counts_seg[i]  # for each count segment
-        _, _, _, small_psi_m = get_parameters(counts_seg_i, dt, model)
-        small_psis = np.append(small_psis, small_psi_m)
+    small_psis = np.array(
+        [get_parameters(counts, cs.lc2.dt, model)[-1] for counts in _reference_segments(cs)]
+    )
+    n_seg = small_psis.size
 
     avg_psi, _, _, _ = brent(x_2_function, args=tuple(small_psis), full_output=True)
     avg_psi = avg_psi % np.pi
