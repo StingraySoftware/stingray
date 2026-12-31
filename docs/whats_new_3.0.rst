@@ -432,19 +432,21 @@ QPO waveforms
 from ``stingray.spectroscopy``, with any version up to 2.5, or with the release candidates of 3.0.
 
 These functions measure the phase difference ``psi`` between the first two harmonics of a QPO, which gives the
-shape of its waveform. The sign of the phases was the opposite of the one used by ``waveform``, so the
-waveform was mirrored in time: a fast rise with a slow decay became a slow rise with a fast decay.
+shape of its waveform. Please repeat the analysis with the new version, because there were many problems:
 
-You do not need the data to correct old results. The error on ``psi`` does not change.
+* The sign of the phases was the opposite of the one used by ``waveform``, so the waveform was mirrored in
+  time: a fast rise with a slow decay became a slow rise with a fast decay.
+* For about half of the QPO frequencies, ``psi`` was wrong by ``pi / 2``, which turns the peaks of the second
+  harmonic into troughs. The second harmonic was not always measured at exactly twice the frequency of the first.
+* If the light curve had gaps or empty segments, or its length was not a multiple of the segment length, the
+  phases were not measured in the same segments as the cross spectrum.
+* If the phases of the segments were widely spread, the mean could be slightly wrong.
+* The error on ``psi`` was the mean divided by the number of segments, which is not an error. Now it comes
+  from the scatter of the segments, by averaging many random samples of them (bootstrap).
 
-.. code-block:: python
-
-    psi = np.pi - old_psi
-
-    # Phases from get_phase_lag. The first one does not change
-    phi_2 = old_phi_2 - 4 * old_psi
-
-For the phases from ``get_parameters``, change the sign of both.
+The new errors can be 2 or 3 times larger than those in the literature. The usual formula gives errors that are too
+small if the phases of the segments are widely spread, because phases are only known modulo ``pi``. To compare
+with published errors, use ``get_mean_phase_difference(cs, model, n_bootstrap=0)``.
 
 If your script already corrects the sign, remove that step.
 
@@ -541,8 +543,6 @@ Other corrections
   segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
 * The error bars of :meth:`EventList.get_color_evolution <stingray.events.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
-* The error returned by ``stingray.spectroscopy.get_mean_phase_difference`` now comes from the scatter
-  of the segments. Before, it was the mean divided by the number of segments, which is not an error.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
