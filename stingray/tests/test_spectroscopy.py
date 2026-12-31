@@ -516,6 +516,53 @@ def test_phase_difference_without_light_curves():
         spec.get_mean_phase_difference(cs, model)
 
 
+def test_mean_phase_difference_is_global_minimum():
+    """If the phase differences are widely spread, the sum of squared distances has many local
+    minima. The mean must be the lowest one, for which the search of a single minimum failed."""
+    psis = np.array([2.2, 1.4, 1.6, 3.1, 1.3, 3.1])
+    time = (np.arange(psis.size * 64) + 0.5) / 64
+    phase = 2 * np.pi * 4 * time
+    counts = 10 + np.cos(phase) + 0.5 * np.cos(2 * phase - 2 * np.repeat(psis, 64))
+    lc = Lightcurve(time, counts, dt=1 / 64, gti=[[0, psis.size]])
+    cs = AveragedCrossspectrum(lc, lc, segment_size=1, norm="none", silent=True)
+    model = models.Lorentz1D(x_0=4) + models.Lorentz1D(x_0=8)
+
+    psi, _ = spec.get_mean_phase_difference(cs, model)
+
+    grid = np.linspace(0, np.pi, 1001)
+    lowest = min(spec.x_2_function(x, psis) for x in grid)
+    assert spec.x_2_function(psi, psis) <= lowest + 1e-9
+
+
+@pytest.mark.parametrize("n", [1, 2, 7, 300])
+@pytest.mark.parametrize("width", [1e-7, 0.3, 10])
+def test_circular_mean_against_grid(n, width):
+    """The mean is never worse than the best point of a fine grid, for narrow and wide
+    distributions. If all phases are rotated, also across the boundary at pi, so is the mean."""
+    psis = np.random.default_rng(n).normal(3.1, width, n)
+    mean = spec._circular_mean(psis)
+
+    assert 0 <= mean <= np.pi
+    lowest = min(spec.x_2_function(x, psis) for x in np.linspace(0, np.pi, 2001))
+    assert spec.x_2_function(mean, psis) <= lowest + 1e-9
+    rotated = spec._circular_mean(psis + 0.7)
+    np.testing.assert_allclose(spec.psi_distance(rotated, mean + 0.7), 0, atol=1e-9)
+
+
+def test_circular_mean_equal_minima():
+    """With two equally good means, the same one is always returned, in any order of the input."""
+    first = spec._circular_mean([0, np.pi / 2])
+    assert np.isclose(spec.x_2_function(first, [0, np.pi / 2]), np.pi**2 / 8)
+    assert spec._circular_mean([np.pi / 2, 0]) == first
+
+
+@pytest.mark.parametrize("psis", [[], [0.1, np.nan], [np.inf]])
+def test_circular_mean_invalid(psis):
+    """Without phases, or with phases that are not finite, the mean raises an error."""
+    with pytest.raises(ValueError, match="finite phase"):
+        spec._circular_mean(psis)
+
+
 def test_psi_distance():
     """Phase differences repeat every pi, so the distance is never above pi / 2."""
     dist = spec.psi_distance(0.1, np.array([0.1, 1.1, 3.1, 0.1 + np.pi, -0.4]))

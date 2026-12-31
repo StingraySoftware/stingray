@@ -1,6 +1,5 @@
 import numpy as np
 from scipy.stats import binned_statistic
-from scipy.optimize import brent
 
 
 from astropy.table import Table
@@ -342,6 +341,45 @@ def x_2_function(x, *args):
     return X_2
 
 
+def _circular_mean(psi):
+    """
+    Return the mean of phase differences that repeat every pi.
+
+    The mean is the value with the lowest sum of squared distances (:func:`x_2_function`), as in
+    Ingram & van der Klis (2015). This sum can have many local minima, so a numerical search can
+    stop at the wrong one. Instead, we try all the possible solutions: cut the circle between two
+    phases, move the phases before the cut up by pi, and take the normal mean. The solution
+    is the mean for the cut that gives the smallest variance. After sorting the
+    phases, the sums for all cuts can be calculated in one go.
+
+    Parameters
+    ----------
+    psi : array-like of floats
+        Phase differences, in radians.
+
+    Returns
+    -------
+    mean : float
+        Mean phase difference, between 0 and pi. If more values are equally good, always the same
+        one is returned.
+    """
+    psi = np.asanyarray(psi, dtype=float)
+    if psi.size == 0 or not np.all(np.isfinite(psi)):
+        raise ValueError("The mean phase difference needs at least one, and only finite phases")
+
+    # Start from an approximate mean, to avoid rounding errors if all phases are very close
+    center = np.angle(np.mean(np.exp(2j * psi))) / 2
+    delta = np.sort((psi - center + np.pi / 2) % np.pi - np.pi / 2)
+
+    n_moved = np.arange(delta.size)
+    means = np.mean(delta) + n_moved * np.pi / delta.size
+    sum_moved = np.concatenate([[0], np.cumsum(delta)[:-1]])
+    sum_squares = np.sum(delta**2) + 2 * np.pi * sum_moved + n_moved * np.pi**2
+    best = np.argmin(sum_squares - delta.size * means**2)
+
+    return (center + means[best]) % np.pi
+
+
 def _reference_segments(cs):
     """
     Iterate over the reference-band segments that were averaged in a cross spectrum.
@@ -403,7 +441,8 @@ def get_mean_phase_difference(cs, model):
     Returns
     -------
     avg_psi : float
-        Mean phase difference, between 0 and pi.
+        Mean phase difference, between 0 and pi. It is the value with the lowest sum of squared
+        distances from the phase differences of the segments (see :func:`x_2_function`).
 
     stddev : float
         Standard deviation on the mean, from the scatter of the segments. It is NaN if there is
@@ -415,8 +454,7 @@ def get_mean_phase_difference(cs, model):
     )
     n_seg = small_psis.size
 
-    avg_psi, _, _, _ = brent(x_2_function, args=tuple(small_psis), full_output=True)
-    avg_psi = avg_psi % np.pi
+    avg_psi = _circular_mean(small_psis)
 
     if n_seg > 1:
         # Standard error of the mean, with distances along the shortest way. Checked with simulated
