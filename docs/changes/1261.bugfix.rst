@@ -1,0 +1,1 @@
+``stingray.spectroscopy.get_mean_phase_difference()`` and ``get_parameters()`` measure the second QPO harmonic at exactly twice the frequency of the first. Before, the phase difference was wrong by ``pi / 2`` for about half of the QPO frequencies.

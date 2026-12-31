@@ -1,0 +1,1 @@
+``stingray.spectroscopy.get_mean_phase_difference()`` measures the phases in the same segments as the cross spectrum. Before, gaps, incomplete or empty segments gave wrong phases, and rebinned spectra raised an error.

@@ -493,8 +493,17 @@ Other corrections
   segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
 * The error bars of :meth:`EventList.get_color_evolution <stingray.events.EventList.get_color_evolution>` were
   too large, by a factor of 1.4 if the two energy bands have the same number of photons.
-* The error returned by ``stingray.spectroscopy.get_mean_phase_difference`` now comes from the scatter
-  of the segments. Before, it was the mean divided by the number of segments, which is not an error.
+* **Phases of QPO harmonics.** If you used ``get_mean_phase_difference``, ``get_phase_lag`` or
+  ``get_parameters`` from ``stingray.spectroscopy`` to reconstruct the waveform of a quasi-periodic
+  oscillation (QPO), please repeat the analysis:
+
+  * for about half of the QPO frequencies, the phase difference between the harmonics was wrong by
+    ``pi / 2``, which turns the peaks of the second harmonic into troughs;
+  * the waveform was mirrored in time;
+  * if the light curve had gaps, or its length was not a multiple of the segment length, the phases were
+    measured in the wrong segments;
+  * the error on the mean phase difference was the mean divided by the number of segments, which is not
+    an error. Now it comes from the scatter of the segments.
 * ``lc.to_lightkurve()`` now writes counts per second, not counts per bin.
 * The default planetary ephemeris (the table with the positions of the planets) in
   :func:`~stingray.pulse.get_orbital_correction_from_ephemeris_file` is now ``DE421``. For the
