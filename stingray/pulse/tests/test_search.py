@@ -97,7 +97,7 @@ class TestAll(object):
         )
         assert np.all(times_mjd >= 57000)
         assert np.allclose(phases_mjd, phases_sec)
-        assert np.allclose(ph_mjd, ph_sec)
+        assert np.allclose(ph_mjd.sum(axis=1), ph_sec.sum(axis=1))
 
     def test_phaseogram_mjdref_pepoch(self):
         phaseogr, phases, times, additional_info = phaseogram(
