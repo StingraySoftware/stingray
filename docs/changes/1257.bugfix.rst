@@ -1,0 +1,1 @@
+``TransferFunction.time_response()`` averages the requested energies, instead of taking their number from the time axis and shifting them by ``estart`` in the wrong direction.
