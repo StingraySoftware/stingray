@@ -19,6 +19,7 @@ you use the bispectrum.
 * light curves with Gaussian error bars, or read from text files;
 * simulated light curves, or impulse responses;
 * power colors and hues: see `Power colors`_;
+* the phases of the harmonics of a QPO (quasi-periodic oscillation), or its waveform: see `QPO waveforms`_;
 * the dead-time model at very high count rates;
 * error bars on the power or the amplitude of a pulsation, if you calculated them with
   ``power_confidence_limits``: see `Error bars and upper limits on pulsations`_;
@@ -424,6 +425,29 @@ You do not need the data to correct old results: replace the first color with it
 its logarithm), and calculate the hue again. The *relative* error of the color does not change. If your script
 already inverts the color, remove that step.
 
+QPO waveforms
+-------------
+
+**Who is affected:** everyone who used ``get_mean_phase_difference``, ``get_phase_lag`` or ``get_parameters``
+from ``stingray.spectroscopy``, with any version up to 2.5, or with the release candidates of 3.0.
+
+These functions measure the phase difference ``psi`` between the first two harmonics of a QPO, which gives the
+shape of its waveform. The sign of the phases was the opposite of the one used by ``waveform``, so the
+waveform was mirrored in time: a fast rise with a slow decay became a slow rise with a fast decay.
+
+You do not need the data to correct old results. The error on ``psi`` does not change.
+
+.. code-block:: python
+
+    psi = np.pi - old_psi
+
+    # Phases from get_phase_lag. The first one does not change
+    phi_2 = old_phi_2 - 4 * old_psi
+
+For the phases from ``get_parameters``, change the sign of both.
+
+If your script already corrects the sign, remove that step.
+
 Simulated light curves
 ----------------------
 
@@ -507,6 +531,11 @@ Other corrections
   counts per bin. The peak, that should be about 1 for two light curves with the same signal, could be
   too low or too high, depending on the signal. For a sine wave with 5 counts per bin on average, it
   was 0.3 if the amplitude was 20% of the mean, and 3.2 if it was 50%. Now it is between 1 and 1.2.
+* **Rebinning spectra where the number of averaged powers,** ``m``, **changes with frequency**, for example those
+  from ``shift_and_add``. ``rebin_log`` stopped with an error, and ``rebin`` returned the wrong ``m``, so the
+  significance of the powers was also wrong. Now ``m`` is right, and bins with a larger ``m`` count more in the
+  average. This also changes the powers from ``shift_and_add`` with the ``rebin`` option, and from
+  ``GtiCorrPowerspectrum.rebin``, if ``m`` is not the same in all bins.
 * ``ExcessVarianceSpectrum`` always gave NaN. Now it gives the results.
 * :meth:`EventList.get_intensity_evolution <stingray.events.EventList.get_intensity_evolution>` now includes the
   segments with 0 or 1 photons. Before, it skipped them, so faint sources looked too bright.
