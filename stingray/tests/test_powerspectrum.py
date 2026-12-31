@@ -2279,9 +2279,7 @@ def test_gti_corr_rebin_weighted_by_array_m():
     m0 = gps.m[:4]
     assert reb.m[0] == np.sum(m0)
     assert np.isclose(reb.power[0], np.sum(m0 * gps.power[:4]) / np.sum(m0))
-    assert np.isclose(
-        reb.power_err[0], np.sqrt(np.sum((m0 * gps.power_err[:4]) ** 2)) / np.sum(m0)
-    )
+    assert np.isclose(reb.power_err[0], np.sqrt(np.sum((m0 * gps.power_err[:4]) ** 2)) / np.sum(m0))
     assert np.isclose(reb.unnorm_power[0], np.sum(m0 * gps.unnorm_power[:4]) / np.sum(m0))
     assert np.isclose(
         reb.unnorm_power_err[0],

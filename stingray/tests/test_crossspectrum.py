@@ -2688,12 +2688,8 @@ def test_rebin_and_rebin_log_weighted_by_array_m():
     # Linear rebin (mean): weighted by m
     reb = cs.rebin(f=2, method="mean")
     expected_m = np.array([5, 5])
-    expected_p = np.array(
-        [(1 * (10 + 2j) + 4 * (2 + 6j)) / 5, (2 * (6 - 1j) + 3 * (4 + 4j)) / 5]
-    )
-    expected_err = np.array(
-        [np.hypot(1 * 1.0, 4 * 0.5) / 5, np.hypot(2 * 2.0, 3 * 1.0) / 5]
-    )
+    expected_p = np.array([(1 * (10 + 2j) + 4 * (2 + 6j)) / 5, (2 * (6 - 1j) + 3 * (4 + 4j)) / 5])
+    expected_err = np.array([np.hypot(1 * 1.0, 4 * 0.5) / 5, np.hypot(2 * 2.0, 3 * 1.0) / 5])
     assert np.array_equal(reb.m, expected_m)
     assert np.allclose(reb.power, expected_p)
     assert np.allclose(reb.power_err, expected_err)
