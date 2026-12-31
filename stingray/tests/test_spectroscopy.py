@@ -414,6 +414,39 @@ def test_mean_phase_difference_of_simulated_qpo():
     assert np.isclose(measured, 0.4 * np.pi, atol=0.1)
 
 
+@pytest.mark.parametrize("cycles", [7, 7.3, 7.7])
+def test_phase_difference_when_segments_have_fractional_cycles(cycles):
+    """The phase difference is the simulated one also if the segments do not contain an integer
+    number of cycles. The bin nearest to the second harmonic is then not always at twice the
+    frequency of the first, and using it would shift the result by pi / 2."""
+    dt = 1 / 64
+    seg = 16
+    time = (np.arange(40 * seg / dt) + 0.5) * dt
+    freq = cycles / seg
+    phase = 2 * np.pi * freq * time
+    lc = Lightcurve(
+        time,
+        100 + np.cos(phase - 0.2) + 0.5 * np.cos(2 * phase - 1.0),
+        dt=dt,
+        gti=[[0, 40 * seg]],
+    )
+    cs = AveragedCrossspectrum(lc, lc, segment_size=seg, norm="none", silent=True)
+    model = models.Lorentz1D(x_0=freq) + models.Lorentz1D(x_0=2 * freq)
+
+    psi, _ = spec.get_mean_phase_difference(cs, model)
+
+    np.testing.assert_allclose(psi, 0.3, atol=0.01)
+
+
+@pytest.mark.parametrize("freq", [0.1, 16, 20])
+def test_get_parameters_harmonics_out_of_range(freq):
+    """Harmonics at zero frequency, or at the Nyquist frequency (32 Hz here) and above, have no
+    usable phase, so they raise an error."""
+    model = models.Lorentz1D(x_0=freq) + models.Lorentz1D(x_0=2 * freq)
+    with pytest.raises(ValueError, match="between zero and the Nyquist frequency"):
+        spec.get_parameters(np.arange(64.0), 1 / 64, model)
+
+
 def test_psi_distance():
     """Phase differences repeat every pi, so the distance is never above pi / 2."""
     dist = spec.psi_distance(0.1, np.array([0.1, 1.1, 3.1, 0.1 + np.pi, -0.4]))

@@ -169,6 +169,43 @@ def ccf_error(
     return error, avg_seg_ccf
 
 
+def _harmonic_bins(n_bin, dt, model):
+    """
+    Return the Fourier bins used to compare the phases of the two QPO harmonics.
+
+    Parameters
+    ----------
+    n_bin : int
+        Number of time bins in the light curve, or in each segment.
+
+    dt : float
+        Time resolution of the light curve.
+
+    model : astropy.modeling.models class instance
+        The model of the QPO. The first component is the fundamental.
+
+    Returns
+    -------
+    idx_1, idx_2 : int
+        Indices of the first and second harmonic in the FFT.
+    """
+    # find_nearest needs sorted frequencies: leave out the negative ones, which come last
+    freq = np.fft.fftfreq(n_bin, d=dt)[: (n_bin + 1) // 2]
+    fundamental = model[0].x_0.value
+    _, idx = find_nearest(freq, fundamental)
+    # The second harmonic must be at exactly twice the first bin, not at the bin nearest to its
+    # centroid. In a segment of length T, a sine wave of frequency f has phase
+    # phi + pi * (f * T - k) in the bin k, so with the bins q and l the phase difference is wrong
+    # by pi * (l / 2 - q): this is pi / 2 if l = 2 * q + 1, and zero only if l = 2 * q.
+    if idx < 1 or 2 * idx >= freq.size:
+        raise ValueError(
+            f"The QPO harmonics ({fundamental} and {2 * fundamental} Hz) must fall between zero "
+            f"and the Nyquist frequency ({0.5 / dt} Hz), and the light curve or its segments "
+            f"({n_bin * dt} s) must contain at least one cycle."
+        )
+    return idx, 2 * idx
+
+
 def get_parameters(counts, dt, model):
     """
     Function to calculate mean count rate, phase offset and phase difference
@@ -208,20 +245,16 @@ def get_parameters(counts, dt, model):
     The phase offsets are those of :func:`waveform`, where the harmonic ``j`` is
     ``cos(j * x - cap_phi_j)``, as in Ingram & van der Klis (2015).
 
+    The first harmonic is measured in the Fourier bin nearest to the centroid of the first
+    Lorentzian, and the second harmonic at exactly twice that frequency. The centroid of the
+    second Lorentzian is not used: if the two frequencies are not one the double of the other,
+    the phase difference depends on where the light curve starts.
+
     """
     x = counts / dt
     X = fft(x)  # fourier transform of count rate
 
-    n = X.size
-    timestep = dt
-    # find_nearest needs sorted frequencies: leave out the negative ones, which come last
-    ffreq = np.fft.fftfreq(n, d=timestep)[: (n + 1) // 2]
-
-    x_0_0 = model[0].x_0.value
-    x_0_1 = model[1].x_0.value
-
-    _, idx_0 = find_nearest(ffreq, x_0_0)
-    _, idx_1 = find_nearest(ffreq, x_0_1)
+    idx_0, idx_1 = _harmonic_bins(X.size, dt, model)
 
     dft_X_1 = X[idx_0]  # 1st harmonic
     dft_X_2 = X[idx_1]  # 2nd harmonic
