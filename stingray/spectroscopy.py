@@ -203,6 +203,11 @@ def get_parameters(counts, dt, model):
     small_psi : float
         Phase difference between the first and second harmonics.
 
+    Notes
+    -----
+    The phase offsets are those of :func:`waveform`, where the harmonic ``j`` is
+    ``cos(j * x - cap_phi_j)``, as in Ingram & van der Klis (2015).
+
     """
     x = counts / dt
     X = fft(x)  # fourier transform of count rate
@@ -221,11 +226,9 @@ def get_parameters(counts, dt, model):
     dft_X_1 = X[idx_0]  # 1st harmonic
     dft_X_2 = X[idx_1]  # 2nd harmonic
 
-    small_psi_1 = np.angle(dft_X_1)
-    small_psi_2 = np.angle(dft_X_2)
-
-    cap_phi_1 = small_psi_1
-    cap_phi_2 = small_psi_2
+    # The FFT gives cos(j * x + phase), but the harmonics in ``waveform`` are cos(j * x - Phi_j)
+    cap_phi_1 = -np.angle(dft_X_1)
+    cap_phi_2 = -np.angle(dft_X_2)
 
     mu = np.mean(x)
     small_psi = (cap_phi_2 / 2 - cap_phi_1) % np.pi

@@ -47,11 +47,11 @@ def normalize_angle(angle):
 def waveform_simple(phases, dph=np.pi / 5, dampl=2.0, initial_phase=np.pi / 3):
     """Phases are in radians!"""
     fine_phases = np.arange(0, 2 * np.pi, 0.002)
-    fine_shape = np.cos(fine_phases) + 1 / dampl * np.cos(2 * (fine_phases + dph))
+    fine_shape = np.cos(fine_phases) + 1 / dampl * np.cos(2 * (fine_phases - dph))
     mean = np.mean(fine_shape)
     ampl = (np.max(fine_shape) - np.min(fine_shape)) / 2
 
-    shape = np.cos(phases + initial_phase) + 1 / dampl * np.cos(2 * (initial_phase + phases + dph))
+    shape = np.cos(phases - initial_phase) + 1 / dampl * np.cos(2 * (phases - initial_phase - dph))
     shape -= mean
     shape /= ampl
 
@@ -267,10 +267,10 @@ def test_phase_lag_second_harmonic_uses_reference_phase(fundamental_lag):
     dt = 1 / 64
     time = np.arange(128) * dt
     phase = 2 * np.pi * 2 * time
-    counts = 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 0.8)
-    other_counts = 10 + np.cos(phase + 0.2 - fundamental_lag) + 0.5 * np.cos(2 * phase + 0.8)
+    counts = 10 + np.cos(phase - 0.2) + 0.5 * np.cos(2 * phase - 0.8)
+    other_counts = 10 + np.cos(phase - 0.2 - fundamental_lag) + 0.5 * np.cos(2 * phase - 0.8)
     first = Lightcurve(time, counts, dt=dt)
-    reference = Lightcurve(time, 10 + np.cos(phase + 0.2) + 0.5 * np.cos(2 * phase + 1.1), dt=dt)
+    reference = Lightcurve(time, 10 + np.cos(phase - 0.2) + 0.5 * np.cos(2 * phase - 1.1), dt=dt)
     second = Lightcurve(time, other_counts, dt=dt)
     cross = Crossspectrum(second, reference, norm="none")
     model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
@@ -287,7 +287,7 @@ def test_phase_lag_second_harmonic_uses_reference_phase(fundamental_lag):
     # The reference band has phases 0.2 and 1.1, the other band has 0.8 in the second harmonic
     expected_psi = 1.1 / 2 - 0.2
     np.testing.assert_allclose(psi, expected_psi, atol=1e-6)
-    np.testing.assert_allclose(phi_2, 2 * (np.pi / 2 + expected_psi) + (1.1 - 0.8), atol=1e-6)
+    np.testing.assert_allclose(phi_2, 2 * (np.pi / 2 + expected_psi) + (0.8 - 1.1), atol=1e-6)
 
 
 def test_phase_lag_uses_reference_band_phase_difference():
@@ -352,7 +352,7 @@ def test_mean_phase_difference_recovers_input(psi):
     dt = 1 / 64
     time = np.arange(128) * dt
     phase = 2 * np.pi * 2 * time
-    counts = 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 2 * (psi + 0.3))
+    counts = 10 + np.cos(phase - 0.3) + 0.5 * np.cos(2 * phase - 2 * (psi + 0.3))
     lc = Lightcurve(time, counts, dt=dt)
     model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
 
@@ -371,7 +371,7 @@ def test_mean_phase_difference_error(mean_psi, scatter):
     time = (np.arange(n_seg * 128) + 0.5) * dt
     phase = 2 * np.pi * 2 * time
     psi = np.repeat(mean_psi + scatter * np.array([-1, 1, -1, 1]), 128)
-    counts = 10 + np.cos(phase + 0.3) + 0.5 * np.cos(2 * phase + 2 * (psi + 0.3))
+    counts = 10 + np.cos(phase - 0.3) + 0.5 * np.cos(2 * phase - 2 * (psi + 0.3))
     lc = Lightcurve(time, counts, dt=dt, gti=[[0, n_seg * 2]])
     cs = AveragedCrossspectrum(lc, lc, segment_size=2, norm="none", silent=True)
     model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
@@ -475,6 +475,23 @@ def test_waveform():
     )
 
     assert np.allclose(y1, y2)
+
+
+@pytest.mark.parametrize("psi", [0.3, 0.8, 1.5, 2.5])
+def test_waveform_from_measured_phases(psi):
+    """The waveform built from the measured phases is the simulated one, and not its mirror
+    image in time."""
+    phi_1 = np.pi / 2
+    phi_2 = 2 * (phi_1 + psi)
+    phase = 2 * np.pi * np.arange(128) / 32
+    lc = Lightcurve(
+        np.arange(128) / 64, spec.waveform(phase, 100, 0.2, 0.1, phi_1, phi_2), dt=1 / 64
+    )
+    model = models.Lorentz1D(x_0=2) + models.Lorentz1D(x_0=4)
+
+    phases = spec.get_phase_lag(Crossspectrum(lc, lc, norm="none"), model)[:2]
+
+    np.testing.assert_allclose(spec.waveform(phase, 100, 0.2, 0.1, *phases), lc.counts, rtol=1e-6)
 
 
 def test_x_2_function():

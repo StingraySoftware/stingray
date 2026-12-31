@@ -1,0 +1,1 @@
+The phases of the QPO harmonics in ``stingray.spectroscopy`` have the same sign convention as ``waveform()``. Before, the phase difference was ``pi - psi`` and the waveform was mirrored in time.
