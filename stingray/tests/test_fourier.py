@@ -2224,3 +2224,23 @@ def test_drift_from_peaks_when_most_peaks_are_noise(step):
     power[peaks, np.arange(ntime)] = 1
     drift = _drift_from_peaks(power, np.ones(ntime - 1, dtype=bool))
     assert step / 2 < drift < 2 * step
+
+
+def test_shift_and_add_rebin_weights_by_count():
+    """shift_and_add(..., rebin=...) averages powers weighted by per-bin count."""
+    from stingray.fourier import shift_and_add
+
+    freqs = np.arange(5) * 0.1
+    power_list = [[10.0, 2.0, 2.0, 2.0, 2.0], [1.0, 4.0, 6.0, 8.0, 10.0]]
+    f0_list = [0.1, 0.2]
+
+    f_raw, p_raw, n_raw = shift_and_add(freqs, power_list, f0_list, nbins=4)
+    f_reb, p_reb, n_reb = shift_and_add(freqs, power_list, f0_list, nbins=4, rebin=2)
+
+    assert np.array_equal(n_reb, [n_raw[0] + n_raw[1], n_raw[2] + n_raw[3]])
+    expected_p = [
+        (n_raw[0] * p_raw[0] + n_raw[1] * p_raw[1]) / (n_raw[0] + n_raw[1]),
+        (n_raw[2] * p_raw[2] + n_raw[3] * p_raw[3]) / (n_raw[2] + n_raw[3]),
+    ]
+    assert np.allclose(p_reb, expected_p)
+    assert not np.allclose(p_reb, [0.5 * (p_raw[0] + p_raw[1]), 0.5 * (p_raw[2] + p_raw[3])])

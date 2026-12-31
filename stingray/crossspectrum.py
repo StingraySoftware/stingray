@@ -657,10 +657,35 @@ class Crossspectrum(StingrayObject):
         elif f is not None:
             df = f * self.df
 
+        if method not in ["sum", "mean", "avg", "average", "arithmetic mean"]:
+            raise ValueError(
+                "Method for summing or averaging not recognized. Please enter either 'sum' or 'mean'."
+            )
+
+        has_array_m = np.size(self.m) > 1
+        if has_array_m:
+            m = np.asanyarray(self.m)
+            _, bin_m, _, _ = rebin_data(self.freq, m, df, method="sum", dx=self.df)
+
+        if has_array_m and method != "sum":
+
+            def _rebin_attr(values, err=None):
+                weighted_err = None if err is None else m * err
+                bf, bv, berr, step = rebin_data(
+                    self.freq, m * values, df, yerr=weighted_err, method="sum", dx=self.df
+                )
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    bv = bv / bin_m
+                    berr = berr / bin_m
+                return bf, bv, berr, step
+
+        else:
+
+            def _rebin_attr(values, err=None):
+                return rebin_data(self.freq, values, df, yerr=err, method=method, dx=self.df)
+
         # rebin cross spectrum to new resolution
-        binfreq, bincs, binerr, step_size = rebin_data(
-            self.freq, self.power, df, self.power_err, method=method, dx=self.df
-        )
+        binfreq, bincs, binerr, step_size = _rebin_attr(self.power, self.power_err)
         # make an empty cross spectrum object
         # note: syntax deliberate to work with subclass Powerspectrum
         bin_cs = copy.copy(self)
@@ -676,8 +701,8 @@ class Crossspectrum(StingrayObject):
             if hasattr(self, "unnorm_power_err") and self.unnorm_power_err is not None:
                 unnorm_power_err = self.unnorm_power_err
 
-            _, binpower_unnorm, binpower_err_unnorm, _ = rebin_data(
-                self.freq, self.unnorm_power, df, dx=self.df, yerr=unnorm_power_err, method=method
+            _, binpower_unnorm, binpower_err_unnorm, _ = _rebin_attr(
+                self.unnorm_power, unnorm_power_err
             )
 
             if hasattr(self, "unnorm_power_err") and self.unnorm_power_err is not None:
@@ -686,18 +711,19 @@ class Crossspectrum(StingrayObject):
             bin_cs.unnorm_power = binpower_unnorm
 
         if hasattr(self, "cs_all"):
-            cs_all = []
-            for c in self.cs_all:
-                cs_all.append(
-                    rebin_data(self.freq, c, dx_new=df, yerr=None, method=method, dx=self.df)[1]
-                )
-            bin_cs.cs_all = cs_all
+            bin_cs.cs_all = [_rebin_attr(c)[1] for c in self.cs_all]
         if hasattr(self, "pds1"):
             bin_cs.pds1 = self.pds1.rebin(df=df, f=f, method=method)
         if hasattr(self, "pds2"):
             bin_cs.pds2 = self.pds2.rebin(df=df, f=f, method=method)
 
-        bin_cs.m = np.rint(step_size * self.m)
+        if has_array_m:
+            bin_m_rounded = np.rint(bin_m)
+            if np.issubdtype(m.dtype, np.integer):
+                bin_m_rounded = bin_m_rounded.astype(int)
+            bin_cs.m = bin_m_rounded
+        else:
+            bin_cs.m = np.rint(step_size * self.m)
 
         return bin_cs
 
@@ -849,15 +875,41 @@ class Crossspectrum(StingrayObject):
             from :class:`~stingray.AveragedPowerspectrum`, it will return an object of class
         """
 
-        binfreq, binpower, binpower_err, nsamples = rebin_data_log(
-            self.freq, self.power, f, yerr=self.power_err, dx=self.df
-        )
+        has_array_m = np.size(self.m) > 1
+        if has_array_m:
+            m = np.asanyarray(self.m)
+            _, mean_m, _, _ = rebin_data_log(self.freq, m, f, dx=self.df)
+
+            def _rebin_log_attr(values, err=None):
+                weighted_err = None if err is None else m * err
+                bf, bv, berr, ns = rebin_data_log(
+                    self.freq, m * values, f, yerr=weighted_err, dx=self.df
+                )
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    bv = bv / mean_m
+                    berr = berr / mean_m
+                return bf, bv, berr, ns
+
+        else:
+
+            def _rebin_log_attr(values, err=None):
+                return rebin_data_log(self.freq, values, f, yerr=err, dx=self.df)
+
+        binfreq, binpower, binpower_err, nsamples = _rebin_log_attr(self.power, self.power_err)
 
         new_spec = copy.copy(self)
         new_spec.freq = binfreq
         new_spec.power = binpower
         new_spec.power_err = binpower_err
-        new_spec.m = nsamples * self.m
+        if has_array_m:
+            valid = nsamples > 0
+            bin_m = np.zeros(nsamples.shape, dtype=float)
+            bin_m[valid] = np.rint(mean_m[valid] * nsamples[valid])
+            if np.issubdtype(m.dtype, np.integer):
+                bin_m = bin_m.astype(int)
+            new_spec.m = bin_m
+        else:
+            new_spec.m = nsamples * self.m
         new_spec.dt = self.dt
         new_spec.k = nsamples
 
@@ -865,8 +917,8 @@ class Crossspectrum(StingrayObject):
             unnorm_power_err = None
             if hasattr(self, "unnorm_power_err") and self.unnorm_power_err is not None:
                 unnorm_power_err = self.unnorm_power_err
-            _, binpower_unnorm, binpower_err_unnorm, _ = rebin_data_log(
-                self.freq, self.unnorm_power, f, dx=self.df, yerr=unnorm_power_err
+            _, binpower_unnorm, binpower_err_unnorm, _ = _rebin_log_attr(
+                self.unnorm_power, unnorm_power_err
             )
 
             new_spec.unnorm_power = binpower_unnorm
@@ -879,11 +931,7 @@ class Crossspectrum(StingrayObject):
             new_spec.pds2 = self.pds2.rebin_log(f)
 
         if hasattr(self, "cs_all"):
-            cs_all = []
-
-            for c in self.cs_all:
-                cs_all.append(rebin_data_log(self.freq, c, f, dx=self.df)[1])
-            new_spec.cs_all = cs_all
+            new_spec.cs_all = [_rebin_log_attr(c)[1] for c in self.cs_all]
 
         return new_spec
 
