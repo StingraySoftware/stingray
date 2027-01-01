@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Fourier analysis &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Power spectra" href="notebooks/Powerspectrum/Powerspectrum_tutorial.html" />
+    <link rel="prev" title="Working with very large data files" href="notebooks/Performance/Dealing%20with%20large%20data%20files.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="notebooks/Powerspectrum/Powerspectrum_tutorial.html" title="Power spectra">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Performance/Dealing%20with%20large%20data%20files.html" title="Working with very large data files">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Fourier analysis</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="fourier-analysis">
+<h1>Fourier analysis<a class="headerlink" href="#fourier-analysis" title="Link to this heading">¶</a></h1>
+<p>The Fourier transform separates the fast variability of a source from the slow one. These tutorials show
+how to calculate the power spectrum of a light curve or an event list, how to compare the variability in
+two energy bands with the cross spectrum, and how to follow the variability when it changes with time.
+The last ones cover methods that are often used together with Fourier analysis, or instead of it.</p>
+<p class="rubric">What does a Fourier transform do?</p>
+<p>It winds the light curve around a circle, at a given number of turns per second (the <em>frequency</em>). If the
+signal repeats at that frequency, its high points always fall on the same side of the circle, and the
+centre of the wound curve moves away from the middle. If not, they fall on all sides and cancel out. The
+power spectrum shows, for each frequency, the square of the distance of the centre from the middle.</p>
+<p id="animation-fourier">Press “Wind the light curve” to see how the curve is made, and “Try all frequencies” to build the power
+spectrum: the grey line is the whole power spectrum, and the frequencies that you have tried are in orange.
+Then move the frequency yourself, and try the other signals.</p>
+<link rel="stylesheet" href="_static/animations/animations.css">
+<div class="stingray-animation" data-animation="fourier_transform">
+  <img src="_static/animations/fourier_transform.png"
+       alt="A light curve, the same light curve wound around a circle at the frequency of the signal,
+            and its power spectrum, with a peak at that frequency">
+</div>
+<script defer src="_static/animations/common.js"></script>
+<script defer src="_static/animations/fourier_transform.js"></script><p>Things to notice:</p>
+<ul class="simple">
+<li><p>a wave gives a single peak at its frequency, and two waves give two peaks;</p></li>
+<li><p>pulses that repeat once per second give peaks at 1 Hz, but also at 2, 3… Hz: these are the <em>harmonics</em>,
+that appear whenever a periodic signal is not a simple wave;</p></li>
+<li><p>in the last signal, the wave is hard to see in the light curve because of the photon noise, but its peak
+is clear in the power spectrum.</p></li>
+</ul>
+<p>The dots are the frequencies at which Stingray calculates the power spectrum: multiples of <span class="math notranslate nohighlight">\(1/T\)</span>,
+where <span class="math notranslate nohighlight">\(T\)</span> = 4 s is the length of the light curve. The peaks are about <span class="math notranslate nohighlight">\(1/T\)</span> wide: with a longer
+observation, they become narrower.</p>
+<p>Next animation: <a class="reference internal" href="pulsar.html#animation-pulsar"><span class="std std-ref">what is a pulsar?</span></a> (<a class="reference internal" href="basics.html"><span class="doc">see them all</span></a>).</p>
+<p class="rubric">Tutorials</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Powerspectrum/Powerspectrum_tutorial.html">Power spectra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Crossspectrum/Crossspectrum_tutorial.html">Cross spectra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/DynamicalPowerspectrum/DynamicalPowerspectrum_tutorial_%5Bfake_data%5D.html">Dynamical power spectra: simulated data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/DynamicalPowerspectrum/DynamicalPowerspectrum_tutorial_%5Breal_data%5D.html">Dynamical power spectra: following a QPO in RXTE data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Bispectrum/bispectrum_tutorial.html">Bispectra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Multitaper/multitaper_example.html">Multitaper periodograms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Window%20Functions/window_functions.html">Window functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/CrossCorrelation/cross_correlation_notebook.html">Cross-correlation and autocorrelation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Bexvar/Bexvar%20tutorial.html">Bayesian excess variance (bexvar)</a></li>
+</ul>
+</div>
+<p><strong>Related pages:</strong></p>
+<ul class="simple">
+<li><p><a class="reference internal" href="ft_method.html"><span class="doc">Choosing the Fourier transform method for event data</span></a>: for event data, you can choose between two ways to calculate the Fourier transform;</p></li>
+<li><p><a class="reference internal" href="error_bars.html"><span class="doc">Poisson noise, Gaussian noise and error bars</span></a>: how the noise level of the power spectrum is calculated;</p></li>
+<li><p><a class="reference internal" href="cross_spectrum.html"><span class="doc">Cross spectrum and lags</span></a>: what phase lags and time lags are, and how to calculate them;</p></li>
+<li><p><a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a> and <a class="reference internal" href="lag_energy.html"><span class="doc">Time lags as a function of energy</span></a>: how these quantities and their error bars are calculated from the
+cross spectrum;</p></li>
+<li><p><a class="reference internal" href="bispectrum.html"><span class="doc">Bispectrum and bicoherence</span></a>: how to find links between the variability at different frequencies;</p></li>
+<li><p><a class="reference internal" href="deadtime.html"><span class="doc">Dealing with dead time</span></a>: what happens to the power spectrum of bright sources, and how to correct it;</p></li>
+<li><p><a class="reference internal" href="gaps.html"><span class="doc">Data with gaps</span></a>: what to do when the observation is interrupted too often.</p></li>
+</ul>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Fourier analysis</a></li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/core.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

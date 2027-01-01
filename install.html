@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Installation &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="The basics, with animations" href="basics.html" />
+    <link rel="prev" title="Stingray: Next-Generation Spectral Timing" href="index.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="basics.html" title="The basics, with animations">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="index.html" title="Stingray: Next-Generation Spectral Timing">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Installation</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="installation">
+<h1>Installation<a class="headerlink" href="#installation" title="Link to this heading">¶</a></h1>
+<p>There are three ways to install Stingray: with <code class="docutils literal notranslate"><span class="pre">pip</span></code>, with <code class="docutils literal notranslate"><span class="pre">conda</span></code>, or from the source code.</p>
+<section id="with-pip">
+<h2>With <code class="docutils literal notranslate"><span class="pre">pip</span></code><a class="headerlink" href="#with-pip" title="Link to this heading">¶</a></h2>
+<p>To install Stingray with only the packages that it cannot work without:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install stingray
+</pre></div>
+</div>
+<p>We also recommend installing the packages that make it faster, and that let it read and write more
+types of files:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install "stingray[recommended]"
+</pre></div>
+</div>
+<p>To have all features (but see below for Gaussian Processes):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install "stingray[all]"
+</pre></div>
+</div>
+</section>
+<section id="with-conda">
+<h2>With <code class="docutils literal notranslate"><span class="pre">conda</span></code><a class="headerlink" href="#with-conda" title="Link to this heading">¶</a></h2>
+<p>If you manage your Python packages with <code class="docutils literal notranslate"><span class="pre">conda</span></code> or <code class="docutils literal notranslate"><span class="pre">mamba</span></code>, install Stingray from the
+<code class="docutils literal notranslate"><span class="pre">conda-forge</span></code> channel:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ conda install -c conda-forge stingray
+</pre></div>
+</div>
+</section>
+<section id="from-the-source-code">
+<h2>From the source code<a class="headerlink" href="#from-the-source-code" title="Link to this heading">¶</a></h2>
+<p>To use the development version, with the latest features (and the latest bugs!), clone
+<a class="reference external" href="https://github.com/StingraySoftware/stingray">our repository</a> and install Stingray from there:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git clone --recursive https://github.com/StingraySoftware/stingray.git
+$ cd stingray
+$ pip install -e "."
+</pre></div>
+</div>
+<p>If you want to contribute to Stingray, follow the instructions in <a class="reference internal" href="development.html"><span class="doc">Setting up for development</span></a> instead.</p>
+</section>
+<section id="packages-used-by-stingray">
+<span id="dependencies"></span><h2>Packages used by Stingray<a class="headerlink" href="#packages-used-by-stingray" title="Link to this heading">¶</a></h2>
+<p>Stingray always needs these packages, that are installed automatically:</p>
+<ul class="simple">
+<li><p>python&gt;=3.12</p></li>
+<li><p>astropy&gt;=6.1</p></li>
+<li><p>numpy&gt;=2.0</p></li>
+<li><p>scipy&gt;=1.13</p></li>
+<li><p>matplotlib&gt;=3.8.4</p></li>
+</ul>
+<p>These are the <strong>recommended</strong> ones, installed by <code class="docutils literal notranslate"><span class="pre">stingray[recommended]</span></code>:</p>
+<ul class="simple">
+<li><p>numba (<strong>highly</strong> recommended: it makes many calculations much faster)</p></li>
+<li><p>pyfftw (for the fastest FFT in the West)</p></li>
+<li><p>finufft (for the Fourier transform of unbinned events, see <a class="reference internal" href="ft_method.html"><span class="doc">Choosing the Fourier transform method for event data</span></a>)</p></li>
+<li><p>h5py and pyyaml (for input/output)</p></li>
+<li><p>statsmodels (for some statistical analysis)</p></li>
+</ul>
+<p>Others are only needed for some features. <code class="docutils literal notranslate"><span class="pre">stingray[all]</span></code> installs them, together with the
+recommended ones:</p>
+<ul class="simple">
+<li><p>emcee and corner (to fit power spectra with Markov chains, and plot the results)</p></li>
+<li><p>pint-pulsar and jplephem (for pulsar timing)</p></li>
+<li><p><a class="reference external" href="https://johannesbuchner.github.io/UltraNest/index.html">UltraNest</a> (for the Bayesian excess variance, <code class="docutils literal notranslate"><span class="pre">stingray.bexvar</span></code>)</p></li>
+<li><p>lightkurve, pandas and xarray (to convert Stingray objects to and from those packages)</p></li>
+<li><p>fsspec, numcodecs and pyarrow (for input/output)</p></li>
+</ul>
+<p>If you also install <code class="docutils literal notranslate"><span class="pre">tqdm</span></code>, long calculations show a progress bar.</p>
+<section id="gaussian-processes">
+<h3>Gaussian Processes<a class="headerlink" href="#gaussian-processes" title="Link to this heading">¶</a></h3>
+<p>For the Gaussian Process modeling in <code class="docutils literal notranslate"><span class="pre">stingray.modeling.gpmodeling</span></code>, you will need
+jax, tinygp, jaxns (version 2.6 or later, but not 3) and tfp-nightly. Install them with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install "stingray[gp]"
+</pre></div>
+</div>
+<p>These are not part of <code class="docutils literal notranslate"><span class="pre">stingray[all]</span></code>: jaxns requires <code class="docutils literal notranslate"><span class="pre">tfp-nightly</span></code>, a daily development
+build of TensorFlow Probability, because the stable release does not work with current jax.</p>
+<p>If you have an Nvidia graphics card, follow the installation instructions of jax and
+tensorflow-probability to make use of it: the calculations will be much faster.</p>
+</section>
+</section>
+<section id="testing-your-installation">
+<span id="testsuite"></span><h2>Testing your installation<a class="headerlink" href="#testing-your-installation" title="Link to this heading">¶</a></h2>
+<p>It is a good idea to run the tests before you use Stingray. Install the packages needed by the tests
+with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install "stingray[test]"
+</pre></div>
+</div>
+<p>and then run them with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pytest --pyargs stingray
+</pre></div>
+</div>
+<p>If some tests fail, please tell us on the <a class="reference external" href="https://github.com/StingraySoftware/stingray/issues">Issues page</a>.</p>
+</section>
+<section id="notes-for-windows">
+<h2>Notes for Windows<a class="headerlink" href="#notes-for-windows" title="Link to this heading">¶</a></h2>
+<p>Before version 2.0, <code class="docutils literal notranslate"><span class="pre">numpy</span></code> on Windows represented <code class="docutils literal notranslate"><span class="pre">int</span></code> numbers with 32 bits, and the sum of a light
+curve made of integers could be wrong. For this reason, on Windows Stingray gives a warning and converts
+the <code class="docutils literal notranslate"><span class="pre">counts</span></code> of light curves to floating-point numbers. The rounding errors that this creates are
+negligible.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Installation</a><ul>
+<li><a class="reference internal" href="#with-pip">With <code class="docutils literal notranslate"><span class="pre">pip</span></code></a></li>
+<li><a class="reference internal" href="#with-conda">With <code class="docutils literal notranslate"><span class="pre">conda</span></code></a></li>
+<li><a class="reference internal" href="#from-the-source-code">From the source code</a></li>
+<li><a class="reference internal" href="#packages-used-by-stingray">Packages used by Stingray</a><ul>
+<li><a class="reference internal" href="#gaussian-processes">Gaussian Processes</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#testing-your-installation">Testing your installation</a></li>
+<li><a class="reference internal" href="#notes-for-windows">Notes for Windows</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/install.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

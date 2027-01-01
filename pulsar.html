@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Pulsars &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Pulsation searches: epoch folding and Z-squared" href="notebooks/Pulsar/Pulsar%20search%20with%20epoch%20folding%20and%20Z%20squared.html" />
+    <link rel="prev" title="Gaussian processes" href="notebooks/Modeling/GP_Modeling/GP_modeling_tutorial.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="notebooks/Pulsar/Pulsar%20search%20with%20epoch%20folding%20and%20Z%20squared.html" title="Pulsation searches: epoch folding and Z-squared">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Modeling/GP_Modeling/GP_modeling_tutorial.html" title="Gaussian processes">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Pulsars</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="pulsars">
+<h1>Pulsars<a class="headerlink" href="#pulsars" title="Link to this heading">¶</a></h1>
+<p>The subpackage <code class="docutils literal notranslate"><span class="pre">stingray.pulse</span></code> contains tools to analyze (X-ray) pulsar data, in particular to search for
+periodic signals. Many of these methods work with any strictly periodic signal (whose frequency can also
+change slowly with time) in the presence of noise from the instrument.</p>
+<p class="rubric">What is a pulsar?</p>
+<p>A pulsar is a rotating neutron star, the very dense remnant of a massive star. Its magnetic axis is usually
+tilted with respect to the rotation axis, and most of the radiation we detect comes from close to the
+magnetic poles, or in beams above them. So, the star does not really pulsate: it works like a lighthouse,
+and we see a pulse each time that a beam points close to the Earth. The fastest known pulsars make more
+than 700 turns per second; others need several minutes for a single turn.</p>
+<p>In X-rays, we often detect only a few photons in each turn, or less than one, and the single pulses are
+invisible. But if we know the rotation period, we can divide the observation into pieces as long as one
+turn, and sum them all: this is called <em>folding</em>, and the result is the <em>pulse profile</em>.</p>
+<p id="animation-pulsar">Press “Rotate” to start the star. Then add more photons, and change the tilt of the beams and the period
+used for folding. The star makes one turn in 2 s: “Use the real period” goes back to this value.</p>
+<link rel="stylesheet" href="_static/animations/animations.css">
+<div class="stingray-animation" data-animation="pulsar">
+  <img src="_static/animations/pulsar.png"
+       alt="A rotating star with two opposite beams, the arrival times of its photons, and the pulse
+            profile, with one strong pulse per turn">
+</div>
+<script defer src="_static/animations/common.js"></script>
+<script defer src="_static/animations/pulsar.js"></script><p>Things to notice:</p>
+<ul class="simple">
+<li><p>it is difficult to recognize the pulses from the arrival times of the photons, but the pulse profile shows
+them clearly;</p></li>
+<li><p>if the beams are aligned with the rotation axis (tilt of 0°), there are no pulses, even if the star rotates;</p></li>
+<li><p>with a tilt of 90°, we see both poles, and there are two equal pulses per turn. From these data alone, we
+could think that the period is half of the real one;</p></li>
+<li><p>a small error in the folding period makes the pulse wider, or cancels it. The longer the observation, the
+smaller the error needs to be: add some hundreds of seconds, and try again.</p></li>
+</ul>
+<p>When we do not know the period, we try many of them and look for the profile that is least flat: this is a
+<em>pulsation search</em>, and the first tutorial below shows how to do it.</p>
+<p>This is a simplified pulsar: the gravity of a real neutron star bends the light, and makes the two poles
+visible for a longer part of each turn.</p>
+<p>Next animation: <a class="reference internal" href="cross_spectrum.html#animation-cross-spectrum"><span class="std std-ref">what does a cross spectrum do?</span></a> (<a class="reference internal" href="basics.html"><span class="doc">see them all</span></a>).</p>
+<p class="rubric">Tutorials</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Pulsar/Pulsar%20search%20with%20epoch%20folding%20and%20Z%20squared.html">Pulsation searches: epoch folding and Z-squared</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Pulsar/Phase%20Dispersion%20Minimization.html">Phase dispersion minimization</a></li>
+</ul>
+</div>
+<p>For an example with real data, see the tutorial on the <a class="reference internal" href="notebooks/LAXPC%20analysis/laxpc_analysis.html"><span class="doc">Crab pulsar</span></a>.</p>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Pulsars</a></li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/pulsar.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

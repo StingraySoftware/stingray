@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Cross spectrum and lags &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Coherence and its uncertainty" href="coherence.html" />
+    <link rel="prev" title="Poisson noise, Gaussian noise and error bars" href="error_bars.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="coherence.html" title="Coherence and its uncertainty">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="error_bars.html" title="Poisson noise, Gaussian noise and error bars">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Cross spectrum and lags</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="cross-spectrum-and-lags">
+<h1>Cross spectrum and lags<a class="headerlink" href="#cross-spectrum-and-lags" title="Link to this heading">¶</a></h1>
+<section id="what-does-a-cross-spectrum-do">
+<h2>What does a cross spectrum do?<a class="headerlink" href="#what-does-a-cross-spectrum-do" title="Link to this heading">¶</a></h2>
+<p>Take the light curves of the same source in two energy bands, for example low-energy (“soft”) and
+high-energy (“hard”) X-rays. If the light in one band is produced later than in the other, or travels a
+longer way, the same variability appears in the two bands with a delay, called <em>lag</em>. The cross spectrum
+measures this delay, separately for slow and for fast variations.</p>
+<p>The Fourier transform divides each light curve into waves of different frequencies. At each frequency, the
+cross spectrum compares the waves of the two bands:</p>
+<ul class="simple">
+<li><p>the <strong>phase lag</strong> is the distance between their peaks, as a fraction of a cycle. We measure it as an
+angle: a full cycle is 360°, or <span class="math notranslate nohighlight">\(2\pi\)</span> radians;</p></li>
+<li><p>the <strong>time lag</strong> is the same distance in seconds: the phase lag (in cycles), divided by the frequency.</p></li>
+</ul>
+<p>The noise also has waves, with random phases: in a single segment, the distance between the peaks can be
+very different from the real lag. So, we divide the light curve into many segments. Each segment gives an
+arrow, whose angle is the phase lag. If we put the arrows one after the other, the noise cancels out, and
+their sum points in the direction of the real lag.</p>
+<p id="animation-cross-spectrum">Select a frequency, with the slider or with a click on the plots of the lags, and see how the two waves
+move. Then change the delay, and try the other signals.</p>
+<link rel="stylesheet" href="_static/animations/animations.css">
+<div class="stingray-animation" data-animation="cross_spectrum">
+  <img src="_static/animations/cross_spectrum.png"
+       alt="The light curves of a source in two energy bands, one of them delayed; the arrows of all the
+            segments, that point in about the same direction; and the phase and time lags as a function
+            of frequency. The phase lag grows with frequency, the time lag is constant">
+</div>
+<script defer src="_static/animations/common.js"></script>
+<script defer src="_static/animations/two_bands.js"></script>
+<script defer src="_static/animations/cross_spectrum.js"></script><p>Things to notice (the grey lines are the lags used in the simulation):</p>
+<ul class="simple">
+<li><p>if the delay is the same at all frequencies, the time lag is constant, and the phase lag grows with the
+frequency: the same delay is a larger fraction of a shorter cycle;</p></li>
+<li><p>if the phase lag is the same at all frequencies, the time lag decreases as <span class="math notranslate nohighlight">\(1/f\)</span>;</p></li>
+<li><p>slow and fast variations can have opposite lags. This is common in accreting black holes: different
+physical processes dominate at different frequencies, and the light curves alone do not show it;</p></li>
+<li><p>if the delay is longer than half a cycle, the phase lag jumps by 360° and the time lag is wrong: try a
+delay of 0.4 s. The arrow only knows the closest peak, not how many cycles have passed;</p></li>
+<li><p>if the two bands are independent, we still measure a lag at each frequency, but it is random, and
+sometimes its error bar is small by chance. Before trusting a lag, check that the two bands are related,
+with the <a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a>;</p></li>
+<li><p>the error bars become smaller as we add segments.</p></li>
+</ul>
+<p>Next animation: <a class="reference internal" href="coherence.html#animation-coherence"><span class="std std-ref">what does the coherence measure?</span></a> (<a class="reference internal" href="basics.html"><span class="doc">see them all</span></a>).</p>
+</section>
+<section id="in-stingray">
+<h2>In Stingray<a class="headerlink" href="#in-stingray" title="Link to this heading">¶</a></h2>
+<p>If <span class="math notranslate nohighlight">\(X_1\)</span> and <span class="math notranslate nohighlight">\(X_2\)</span> are the Fourier transforms of the two light curves, the cross spectrum is the
+average over the segments</p>
+<div class="math notranslate nohighlight">
+\[C(f) = \langle X_1^{*}(f)\, X_2(f) \rangle\]</div>
+<p>(the asterisk is the complex conjugate, that changes the sign of the phase). The phase lag <span class="math notranslate nohighlight">\(\phi\)</span> is
+the angle of <span class="math notranslate nohighlight">\(C\)</span>, and the time lag is <span class="math notranslate nohighlight">\(\tau = \phi / (2\pi f)\)</span>. To calculate them:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">AveragedCrossspectrum</span>
+
+<span class="n">cs</span> <span class="o">=</span> <span class="n">AveragedCrossspectrum</span><span class="p">(</span><span class="n">lc_hard</span><span class="p">,</span> <span class="n">lc_soft</span><span class="p">,</span> <span class="n">segment_size</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s2">"frac"</span><span class="p">)</span>
+<span class="n">phase_lag</span><span class="p">,</span> <span class="n">phase_lag_err</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">phase_lag</span><span class="p">()</span>  <span class="c1"># In radians</span>
+<span class="n">time_lag</span><span class="p">,</span> <span class="n">time_lag_err</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">time_lag</span><span class="p">()</span>  <span class="c1"># In seconds</span>
+</pre></div>
+</div>
+<p><strong>A positive lag means that the first light curve is delayed</strong> with respect to the second one, that is the
+reference. Here, a positive lag is a delay of the hard band, or <em>hard lag</em>. Some papers use the opposite
+sign. All the lags in Stingray follow this convention, also those from
+<a class="reference internal" href="api.html#stingray.CrossCorrelation" title="stingray.CrossCorrelation"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossCorrelation</span></code></a>.</p>
+<p>The length of <span class="math notranslate nohighlight">\(C\)</span> tells how strong the variability is in common between the two bands, and is used to
+calculate the <a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a>. For the lags as a function of energy, see <a class="reference internal" href="lag_energy.html"><span class="doc">Time lags as a function of energy</span></a>. The
+<a class="reference internal" href="notebooks/Crossspectrum/Crossspectrum_tutorial.html"><span class="doc">cross spectrum tutorial</span></a> shows all of this in
+practice.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Cross spectrum and lags</a><ul>
+<li><a class="reference internal" href="#what-does-a-cross-spectrum-do">What does a cross spectrum do?</a></li>
+<li><a class="reference internal" href="#in-stingray">In Stingray</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/cross_spectrum.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

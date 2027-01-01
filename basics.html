@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>The basics, with animations &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Spectral timing of a black hole binary with NICER" href="notebooks/Spectral%20Timing/Spectral%20Timing%20Exploration.html" />
+    <link rel="prev" title="Installation" href="install.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="notebooks/Spectral%20Timing/Spectral%20Timing%20Exploration.html" title="Spectral timing of a black hole binary with NICER">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="install.html" title="Installation">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>The basics, with animations</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="the-basics-with-animations">
+<h1>The basics, with animations<a class="headerlink" href="#the-basics-with-animations" title="Link to this heading">¶</a></h1>
+<p>These animations explain what the main methods of Stingray do. You need no installation and no code: press the
+buttons, move the sliders, and see what changes. If these methods are new to you, follow the order of the list:
+the last animations use ideas from the first ones.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 45.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><a class="reference external image-reference" href="core.html#animation-fourier"><img alt="Animation of the Fourier transform" src="_images/fourier_transform.png" />
+</a>
+</td>
+<td><p><a class="reference internal" href="core.html#animation-fourier"><span class="std std-ref">What does a Fourier transform do?</span></a></p>
+<p>It finds which frequencies are present in a light curve. Wind the light curve around a circle, and build
+its power spectrum one frequency at a time.</p>
+</td>
+</tr>
+<tr class="row-even"><td><a class="reference external image-reference" href="pulsar.html#animation-pulsar"><img alt="Animation of a pulsar" src="_images/pulsar.png" />
+</a>
+</td>
+<td><p><a class="reference internal" href="pulsar.html#animation-pulsar"><span class="std std-ref">What is a pulsar?</span></a></p>
+<p>It is a star that works like a lighthouse. Rotate it, collect its photons, and fold them to see the
+pulses.</p>
+</td>
+</tr>
+<tr class="row-odd"><td><a class="reference external image-reference" href="cross_spectrum.html#animation-cross-spectrum"><img alt="Animation of the cross spectrum" src="_images/cross_spectrum.png" />
+</a>
+</td>
+<td><p><a class="reference internal" href="cross_spectrum.html#animation-cross-spectrum"><span class="std std-ref">What does a cross spectrum do?</span></a></p>
+<p>It measures the delay between two light curves, for example in two energy bands, separately for slow
+and fast variations. Change the delay, and see the phase lag and the time lag.</p>
+</td>
+</tr>
+<tr class="row-even"><td><a class="reference external image-reference" href="coherence.html#animation-coherence"><img alt="Animation of the coherence" src="_images/coherence.png" />
+</a>
+</td>
+<td><p><a class="reference internal" href="coherence.html#animation-coherence"><span class="std std-ref">What does the coherence measure?</span></a></p>
+<p>It tells how much of the variability in one energy band can be predicted from the other. Add noise, or
+a second component, and see how the coherence changes.</p>
+</td>
+</tr>
+<tr class="row-odd"><td><a class="reference external image-reference" href="bispectrum.html#animation-bispectrum"><img alt="Animation of the bispectrum" src="_images/bispectrum.png" />
+</a>
+</td>
+<td><p><a class="reference internal" href="bispectrum.html#animation-bispectrum"><span class="std std-ref">What does a bispectrum do?</span></a></p>
+<p>It finds links between waves at different frequencies, that the power spectrum cannot see. Compare
+signals with the same power spectrum, and discover the patterns of quasi-periodic oscillations.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<p>All the data are simulated in your browser, and the calculations are the same as in Stingray. To do them with
+your own data, continue with the <a class="reference internal" href="index.html#tutorials"><span class="std std-ref">Tutorials</span></a>.</p>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">The basics, with animations</a></li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/basics.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

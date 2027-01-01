@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Setting up for development &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Using AI tools to contribute (policy)" href="ai_policy.html" />
+    <link rel="prev" title="Get Help, Report Bugs or Contribute" href="contributing.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="ai_policy.html" title="Using AI tools to contribute (policy)">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="contributing.html" title="Get Help, Report Bugs or Contribute">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Setting up for development</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="setting-up-for-development">
+<h1>Setting up for development<a class="headerlink" href="#setting-up-for-development" title="Link to this heading">¶</a></h1>
+<p>This page explains how to install Stingray to work on its code or its documentation, how to run the
+tests, and how to build the documentation. For everything else (what to work on, code style, pull
+requests), see <a class="reference internal" href="contributing.html"><span class="doc">Get Help, Report Bugs or Contribute</span></a>.</p>
+<section id="installing-the-development-version">
+<h2>Installing the development version<a class="headerlink" href="#installing-the-development-version" title="Link to this heading">¶</a></h2>
+<p>First, fork <a class="reference external" href="https://github.com/StingraySoftware/stingray">our repository</a> on GitHub, and clone the
+fork:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git clone --recursive https://github.com/&lt;your github username&gt;/stingray.git
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">--recursive</span></code> option also downloads the tutorials, that are in a <a class="reference external" href="https://github.com/StingraySoftware/notebooks">separate repository</a>.</p>
+<p>Then, add a link to the main repository, that you will need to stay up to date with it:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ cd stingray
+$ git remote add upstream https://github.com/StingraySoftware/stingray.git
+</pre></div>
+</div>
+<p>Finally, install Stingray with everything that is needed for the tests and the documentation. With the
+<code class="docutils literal notranslate"><span class="pre">-e</span></code> option, the changes that you make to the code have effect without installing it again:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install -e ".[all,test,docs]"
+$ pip install tox pre-commit
+</pre></div>
+</div>
+</section>
+<section id="running-the-tests">
+<h2>Running the tests<a class="headerlink" href="#running-the-tests" title="Link to this heading">¶</a></h2>
+<p>Stingray uses <a class="reference external" href="https://pytest.org">pytest</a> and <a class="reference external" href="https://tox.readthedocs.io">tox</a> for testing. <code class="docutils literal notranslate"><span class="pre">tox</span></code>
+creates a clean environment, installs Stingray there, and runs all the tests:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ tox -e test
+</pre></div>
+</div>
+<p>While you work, it is faster to run a single test file in your own environment, for example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pytest stingray/tests/test_io.py
+</pre></div>
+</div>
+</section>
+<section id="building-the-documentation">
+<span id="building-docs"></span><h2>Building the documentation<a class="headerlink" href="#building-the-documentation" title="Link to this heading">¶</a></h2>
+<p>The documentation is hosted <a class="reference external" href="https://docs.stingray.science/">here</a>. It is built with <a class="reference external" href="https://www.sphinx-doc.org/en/stable/">sphinx</a> and the extensions <a class="reference external" href="https://pypi.org/project/sphinx-astropy/">sphinx-astropy</a> and <a class="reference external" href="https://pypi.org/project/nbsphinx/">nbsphinx</a>,
+that transforms the notebooks into web pages.</p>
+<p>Building the notebook tutorials also requires the standalone
+<a class="reference external" href="https://pandoc.org/installing.html">Pandoc executable</a>. The <code class="docutils literal notranslate"><span class="pre">docs</span></code> extra
+installs the <code class="docutils literal notranslate"><span class="pre">pandoc</span></code> Python wrapper. If you use Conda, install the executable
+in the environment you use to build the docs.</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>conda<span class="w"> </span>install<span class="w"> </span>-c<span class="w"> </span>conda-forge<span class="w"> </span>pandoc
+</pre></div>
+</div>
+<p>If you encounter <code class="docutils literal notranslate"><span class="pre">nbsphinx.NotebookError:</span> <span class="pre">PandocMissing</span></code>, check that the
+directory containing the Pandoc executable is on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. Run
+<code class="docutils literal notranslate"><span class="pre">pandoc</span> <span class="pre">--version</span></code> in the same terminal you use to build the docs.</p>
+<p>The quickest way to build the documentation is with <code class="docutils literal notranslate"><span class="pre">tox</span></code>, from the main <code class="docutils literal notranslate"><span class="pre">stingray</span></code> folder:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ tox -e build_docs
+</pre></div>
+</div>
+<p>Alternatively, use the <code class="docutils literal notranslate"><span class="pre">Makefile</span></code> in the <code class="docutils literal notranslate"><span class="pre">docs</span></code> folder:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ cd docs
+$ make html
+</pre></div>
+</div>
+<p>In both cases, open <code class="docutils literal notranslate"><span class="pre">docs/_build/html/index.html</span></code> in your browser to see the result.</p>
+</section>
+<section id="how-the-documentation-is-organized">
+<h2>How the documentation is organized<a class="headerlink" href="#how-the-documentation-is-organized" title="Link to this heading">¶</a></h2>
+<p>The front page (<code class="docutils literal notranslate"><span class="pre">docs/index.rst</span></code>) lists all the pages, in five groups:</p>
+<ul class="simple">
+<li><p><strong>Getting started</strong>: installation, a first analysis, and what changed in the last version.</p></li>
+<li><p><strong>Tutorials</strong>: how to do things. Each page covers a type of data or analysis: it has a short
+introduction and a list of notebooks, without repeating what is in the notebooks.</p></li>
+<li><p><strong>Methods explained</strong>: why the numbers are what they are. These pages contain the formulas, the
+references, and the tests that show how well a method works.</p></li>
+<li><p><strong>Reference</strong>: the description of all classes and functions, created from their docstrings, and the
+changelog.</p></li>
+<li><p><strong>The project</strong>: how to contribute and how to cite Stingray.</p></li>
+</ul>
+<p>When you add a page, put it in one of these lists. When you add a notebook, put it in the list of
+the right tutorial page. The title of the page and the entries in the menus come from the headings of
+the notebook: the <a class="reference external" href="https://github.com/StingraySoftware/notebooks#writing-a-tutorial">README of the notebooks repository</a> explains how to write them.</p>
+<p>Tutorials and methods should link to each other. For example, the tutorials about cross spectra show how
+to calculate the coherence, and <a class="reference internal" href="coherence.html"><span class="doc">Coherence and its uncertainty</span></a> explains how its error bars are estimated.</p>
+</section>
+<section id="animations">
+<h2>Animations<a class="headerlink" href="#animations" title="Link to this heading">¶</a></h2>
+<p>Some pages contain an animation that explains the basics of a method. Each one is a JavaScript file in
+<code class="docutils literal notranslate"><span class="pre">docs/_static/animations</span></code>, that runs in the browser of the reader and does not need any external
+library. All of them share the style in <code class="docutils literal notranslate"><span class="pre">animations.css</span></code> and the drawing functions in <code class="docutils literal notranslate"><span class="pre">common.js</span></code>. To
+add one, start from the <code class="docutils literal notranslate"><span class="pre">raw::</span> <span class="pre">html</span></code> block and the JavaScript file of <a class="reference internal" href="core.html"><span class="doc">Fourier analysis</span></a> or <a class="reference internal" href="pulsar.html"><span class="doc">Pulsars</span></a>, and
+follow these rules:</p>
+<ul class="simple">
+<li><p>the animation <em>calculates</em> what it shows, with the same definitions as Stingray. Keep the calculations at
+the top of the file, in functions that also work without a browser, and compare their results with those
+of Stingray. For example, the powers of <code class="docutils literal notranslate"><span class="pre">fourier_transform.js</span></code> were compared with
+<code class="docutils literal notranslate"><span class="pre">Powerspectrum(lc,</span> <span class="pre">norm=&quot;leahy&quot;)</span></code> (the differences are only due to rounding), and the profiles of
+<code class="docutils literal notranslate"><span class="pre">pulsar.js</span></code> with <code class="docutils literal notranslate"><span class="pre">fold_events</span></code> (they are identical);</p></li>
+<li><p>nothing moves until the reader presses a button, and there is always a way to stop;</p></li>
+<li><p>the text of the page explains the method also to those who cannot see the animation. Readers without
+JavaScript see a still image: a screenshot, with the same name as the script.</p></li>
+</ul>
+<p>Add each new animation to the list in <a class="reference internal" href="basics.html"><span class="doc">The basics, with animations</span></a>, and link it from the one before. Put the animations in
+the <code class="docutils literal notranslate"><span class="pre">.rst</span></code> pages, not in the notebooks: GitHub and Jupyter often block scripts in notebooks.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Setting up for development</a><ul>
+<li><a class="reference internal" href="#installing-the-development-version">Installing the development version</a></li>
+<li><a class="reference internal" href="#running-the-tests">Running the tests</a></li>
+<li><a class="reference internal" href="#building-the-documentation">Building the documentation</a></li>
+<li><a class="reference internal" href="#how-the-documentation-is-organized">How the documentation is organized</a></li>
+<li><a class="reference internal" href="#animations">Animations</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/development.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Simulations &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Simulating light curves with the Simulator" href="notebooks/Simulator/Simulator%20Tutorial.html" />
+    <link rel="prev" title="Phase dispersion minimization" href="notebooks/Pulsar/Phase%20Dispersion%20Minimization.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="notebooks/Simulator/Simulator%20Tutorial.html" title="Simulating light curves with the Simulator">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="notebooks/Pulsar/Phase%20Dispersion%20Minimization.html" title="Phase dispersion minimization">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+      <li>Simulations</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="simulations">
+<h1>Simulations<a class="headerlink" href="#simulations" title="Link to this heading">¶</a></h1>
+<p>Simulated light curves are useful to test a method, or to know how uncertain a result is: simulate many
+observations of the same source, analyze them all in the same way, and see how much the results change.
+<code class="docutils literal notranslate"><span class="pre">stingray.simulator</span></code> creates light curves and event lists from a power spectrum, or from the response of
+the source to another signal (<em>impulse response</em>).</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Simulator%20Tutorial.html">Simulating light curves with the <code class="docutils literal notranslate"><span class="pre">Simulator</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Power%20Spectral%20Models.html">Power spectral models for simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Lag%20Analysis.html">Lag analysis of simulated light curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Transfer%20Functions/TransferFunction%20Tutorial.html">Transfer functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Transfer%20Functions/Data%20Preparation.html">Digitizing a transfer function from a figure</a></li>
+</ul>
+</div>
+<p>These notebooks explain step by step how the simulator works:</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Concepts/PowerLaw%20Spectrum.html">Light curves from power-law power spectra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Concepts/Simulator.html">Lags from impulse responses, step by step</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Concepts/Inverse%20Transform%20Sampling.html">Inverse transform sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Simulator/Concepts/Simulate%20Event%20Lists%20With%20Inverse%20CDF.html">Event lists from light curves: the inverse CDF method</a></li>
+</ul>
+</div>
+<p class="rubric">Choosing the rms and the red noise</p>
+<p>To simulate a light curve with a power-law power spectrum of index 2:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">stingray.simulator</span><span class="w"> </span><span class="kn">import</span> <span class="n">simulator</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">sim</span> <span class="o">=</span> <span class="n">simulator</span><span class="o">.</span><span class="n">Simulator</span><span class="p">(</span><span class="n">N</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span> <span class="n">mean</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.125</span><span class="p">,</span> <span class="n">rms</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">lc</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">simulate</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Here, <code class="docutils literal notranslate"><span class="pre">N</span></code> is the number of bins of the light curve, <code class="docutils literal notranslate"><span class="pre">mean</span></code> its mean value, <code class="docutils literal notranslate"><span class="pre">dt</span></code> the time
+resolution, and <code class="docutils literal notranslate"><span class="pre">rms</span></code> the fractional rms amplitude, defined as the ratio of the standard deviation to
+the mean. The rms is an <em>expected</em> value: like real light curves, each simulated one has its own random
+variance, and the requested rms is recovered on average over many simulations.</p>
+<p>By default, the simulated light curve is periodic, with no variability slower than the
+light curve itself. A real observation is a short piece of a much longer signal, whose
+slow variations appear in it as trends and leak into its power spectrum (red noise
+leakage). To include them, use <code class="docutils literal notranslate"><span class="pre">red_noise</span></code>: the simulator produces a light curve
+<code class="docutils literal notranslate"><span class="pre">red_noise</span></code> times longer and extracts a random piece of length <code class="docutils literal notranslate"><span class="pre">N</span></code>, whose mean now
+varies from one simulation to the next. A user-defined power spectrum must then be given
+at the frequencies <code class="docutils literal notranslate"><span class="pre">np.fft.rfftfreq(N</span> <span class="pre">*</span> <span class="pre">red_noise,</span> <span class="pre">d=dt)[1:]</span></code>. For steep spectra,
+these variations of the mean can be large: for a power law with index 2 and
+<code class="docutils literal notranslate"><span class="pre">red_noise=50</span></code>, they are as large as the mean itself.</p>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Simulations</a><ul>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/simulator.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

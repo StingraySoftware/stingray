@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>stingray.spectroscopy &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=306be629"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li>
+	<a href="../../index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      <li><a href="../index.html" accesskey="U">Module code</a> &#187;</li>
+      
+       
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <h1>Source code for stingray.spectroscopy</h1><div class="highlight"><pre>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">binned_statistic</span>
+
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">astropy.table</span><span class="w"> </span><span class="kn">import</span> <span class="n">Table</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">astropy.modeling.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lorentz1D</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray</span><span class="w"> </span><span class="kn">import</span> <span class="n">Lightcurve</span><span class="p">,</span> <span class="n">Crossspectrum</span><span class="p">,</span> <span class="n">AveragedCrossspectrum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.fourier</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_flux_iterable_from_segments</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">standard_error</span><span class="p">,</span> <span class="n">find_nearest</span><span class="p">,</span> <span class="n">fft</span><span class="p">,</span> <span class="n">ifft</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stingray.filters</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optimal1D</span><span class="p">,</span> <span class="n">Window1D</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"load_lc_fits"</span><span class="p">,</span>
+    <span class="s2">"get_new_df"</span><span class="p">,</span>
+    <span class="s2">"ccf"</span><span class="p">,</span>
+    <span class="s2">"ccf_error"</span><span class="p">,</span>
+    <span class="s2">"get_parameters"</span><span class="p">,</span>
+    <span class="s2">"waveform"</span><span class="p">,</span>
+    <span class="s2">"psi_distance"</span><span class="p">,</span>
+    <span class="s2">"x_2_function"</span><span class="p">,</span>
+    <span class="s2">"get_mean_phase_difference"</span><span class="p">,</span>
+    <span class="s2">"get_phase_lag"</span><span class="p">,</span>
+    <span class="s2">"compute_rms"</span><span class="p">,</span>
+<span class="p">]</span>
+
+
+<div class="viewcode-block" id="load_lc_fits">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.load_lc_fits">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_lc_fits</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">counts_type</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Function to load FITS file having reference band and channel of interest</span>
+<span class="sd">    bands.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    file : string</span>
+<span class="sd">        Path of the FITS file.</span>
+
+<span class="sd">    counts_type : bool, optional, default True</span>
+<span class="sd">        Set this parameter to False if the unit is ct/s.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    ref : 1-d float array</span>
+<span class="sd">        Reference band counts array</span>
+
+<span class="sd">    ci : 1-d float array</span>
+<span class="sd">        Channel of Interest band counts array</span>
+
+<span class="sd">    meta : dict</span>
+<span class="sd">        metadata</span>
+
+<span class="sd">    """</span>
+    <span class="n">lc_fits</span> <span class="o">=</span> <span class="n">Table</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+    <span class="n">meta</span> <span class="o">=</span> <span class="n">lc_fits</span><span class="o">.</span><span class="n">meta</span>
+    <span class="n">dt</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"DT"</span><span class="p">]</span>
+
+    <span class="n">ref</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">lc_fits</span><span class="p">[</span><span class="s2">"REF"</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">ci</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">lc_fits</span><span class="p">[</span><span class="s2">"CI"</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">counts_type</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span>
+        <span class="n">ref</span> <span class="o">*=</span> <span class="n">dt</span>
+        <span class="n">ci</span> <span class="o">*=</span> <span class="n">dt</span>
+
+    <span class="k">return</span> <span class="n">ref</span><span class="p">,</span> <span class="n">ci</span><span class="p">,</span> <span class="n">meta</span></div>
+
+
+
+<div class="viewcode-block" id="get_new_df">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.get_new_df">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_new_df</span><span class="p">(</span><span class="n">spectrum</span><span class="p">,</span> <span class="n">n_bins</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the new df used to re-bin the spectrum.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    spectrum : Powerspectrum or Crossspectrum class instance</span>
+
+<span class="sd">    n_bins : int</span>
+<span class="sd">        New bin size.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    new_df : float</span>
+
+<span class="sd">    """</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">f_bin_edges</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">binned_statistic</span><span class="p">(</span>
+        <span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">spectrum</span><span class="o">.</span><span class="n">power</span><span class="p">,</span> <span class="n">statistic</span><span class="o">=</span><span class="s2">"mean"</span><span class="p">,</span> <span class="n">bins</span><span class="o">=</span><span class="n">n_bins</span>
+    <span class="p">)</span>
+    <span class="n">new_df</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">f_bin_edges</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">new_df</span></div>
+
+
+
+<div class="viewcode-block" id="ccf">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.ccf">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ccf</span><span class="p">(</span><span class="n">cs_power</span><span class="p">,</span> <span class="n">ps_rms</span><span class="p">,</span> <span class="n">n_bins</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the normalised cross-correlation function of the cross spectrum. It</span>
+<span class="sd">    is normalised using the average RMS of power spectrum.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    cs_power : 1-d float array</span>
+<span class="sd">        Power of cross spectrum.</span>
+
+<span class="sd">    ps_rms : 1-d float array</span>
+<span class="sd">        RMS of power spectrum.</span>
+
+<span class="sd">    n_bins : int</span>
+<span class="sd">        Number of buns.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    ccf_real_norm : 1-d float array</span>
+<span class="sd">        Real part of normalised ccf.</span>
+<span class="sd">    """</span>
+    <span class="n">ccf</span> <span class="o">=</span> <span class="n">ifft</span><span class="p">(</span><span class="n">cs_power</span><span class="p">)</span>  <span class="c1"># inverse fast fourier transformation</span>
+    <span class="n">ccf_real</span> <span class="o">=</span> <span class="n">ccf</span><span class="o">.</span><span class="n">real</span>  <span class="c1"># real part of ccf</span>
+    <span class="n">ccf_real_norm</span> <span class="o">=</span> <span class="n">ccf_real</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">n_bins</span> <span class="o">/</span> <span class="n">ps_rms</span><span class="p">)</span>  <span class="c1"># normalisation</span>
+    <span class="k">return</span> <span class="n">ccf_real_norm</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">ccf_error</span><span class="p">(</span>
+    <span class="n">ref_counts</span><span class="p">,</span> <span class="n">ci_counts_0</span><span class="p">,</span> <span class="n">cs_res_model</span><span class="p">,</span> <span class="n">rebin_log_factor</span><span class="p">,</span> <span class="n">meta</span><span class="p">,</span> <span class="n">ps_rms</span><span class="p">,</span> <span class="n">filter_type</span><span class="o">=</span><span class="s2">"optimal"</span>
+<span class="p">):</span>
+    <span class="n">n_seg</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"N_SEG"</span><span class="p">]</span>
+    <span class="n">n_seconds</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"NSECONDS"</span><span class="p">]</span>
+    <span class="n">dt</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"DT"</span><span class="p">]</span>
+    <span class="n">n_bins</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"N_BINS"</span><span class="p">]</span>
+
+    <span class="n">seg_ref_counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">ref_counts</span><span class="p">,</span> <span class="n">n_seg</span><span class="p">))</span>
+    <span class="n">seg_ci_counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">ci_counts_0</span><span class="p">,</span> <span class="n">n_seg</span><span class="p">))</span>
+    <span class="n">seg_css</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([])</span>
+    <span class="n">seg_ccfs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([])</span>
+    <span class="n">seg_times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n_seconds</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span>  <span class="c1"># light curve time bins</span>
+
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_seg</span><span class="p">):</span>  <span class="c1"># for each segment</span>
+        <span class="c1"># Creating cross spectrum</span>
+        <span class="n">seg_ci_lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">seg_times</span><span class="p">,</span> <span class="n">seg_ci_counts</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">dt</span><span class="o">=</span><span class="n">dt</span><span class="p">)</span>  <span class="c1"># CoI light curve</span>
+        <span class="n">seg_ref_lc</span> <span class="o">=</span> <span class="n">Lightcurve</span><span class="p">(</span><span class="n">seg_times</span><span class="p">,</span> <span class="n">seg_ref_counts</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">dt</span><span class="o">=</span><span class="n">dt</span><span class="p">)</span>  <span class="c1"># reference band light curve</span>
+        <span class="n">seg_cs</span> <span class="o">=</span> <span class="n">Crossspectrum</span><span class="p">(</span>
+            <span class="n">data2</span><span class="o">=</span><span class="n">seg_ci_lc</span><span class="p">,</span> <span class="n">data1</span><span class="o">=</span><span class="n">seg_ref_lc</span><span class="p">,</span> <span class="n">norm</span><span class="o">=</span><span class="s2">"leahy"</span><span class="p">,</span> <span class="n">power_type</span><span class="o">=</span><span class="s2">"absolute"</span>
+        <span class="p">)</span>  <span class="c1"># cross spectrum</span>
+        <span class="n">seg_cs</span> <span class="o">=</span> <span class="n">seg_cs</span><span class="o">.</span><span class="n">rebin_log</span><span class="p">(</span><span class="n">rebin_log_factor</span><span class="p">)</span>  <span class="c1"># cross spectrum rebinning</span>
+
+        <span class="c1"># applying filter</span>
+        <span class="k">if</span> <span class="n">filter_type</span> <span class="o">==</span> <span class="s2">"optimal"</span><span class="p">:</span>
+            <span class="n">cs_filter</span> <span class="o">=</span> <span class="n">Optimal1D</span><span class="p">(</span><span class="n">cs_res_model</span><span class="p">)</span>
+            <span class="n">filter_freq</span> <span class="o">=</span> <span class="n">cs_filter</span><span class="p">(</span><span class="n">seg_cs</span><span class="o">.</span><span class="n">freq</span><span class="p">)</span>
+            <span class="n">filtered_seg_cs_power</span> <span class="o">=</span> <span class="n">filter_freq</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">seg_cs</span><span class="o">.</span><span class="n">power</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">cs_filter</span> <span class="o">=</span> <span class="n">Window1D</span><span class="p">(</span><span class="n">cs_res_model</span><span class="p">)</span>
+            <span class="n">filter_freq</span> <span class="o">=</span> <span class="n">cs_filter</span><span class="p">(</span><span class="n">seg_cs</span><span class="o">.</span><span class="n">freq</span><span class="p">)</span>
+            <span class="n">filtered_seg_cs_power</span> <span class="o">=</span> <span class="n">filter_freq</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">seg_cs</span><span class="o">.</span><span class="n">power</span><span class="p">)</span>
+
+        <span class="c1"># calculating normalized ccf</span>
+        <span class="n">seg_ccf</span> <span class="o">=</span> <span class="n">ifft</span><span class="p">(</span><span class="n">filtered_seg_cs_power</span><span class="p">)</span>  <span class="c1"># inverse FFT</span>
+        <span class="n">seg_ccf_real</span> <span class="o">=</span> <span class="n">seg_ccf</span><span class="o">.</span><span class="n">real</span>  <span class="c1"># real part of ccf</span>
+        <span class="n">seg_ccf_real_norm</span> <span class="o">=</span> <span class="n">seg_ccf_real</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">n_bins</span> <span class="o">/</span> <span class="n">ps_rms</span><span class="p">)</span>  <span class="c1"># normalisation</span>
+
+        <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">seg_css</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">((</span><span class="n">seg_css</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">filtered_seg_cs_power</span><span class="p">)))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">seg_css</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">seg_css</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">filtered_seg_cs_power</span><span class="p">)))</span>
+        <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">seg_ccfs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">((</span><span class="n">seg_ccfs</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">seg_ccf_real_norm</span><span class="p">)))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">seg_ccfs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">((</span><span class="n">seg_ccfs</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">seg_ccf_real_norm</span><span class="p">)))</span>
+
+    <span class="c1"># ccf after taking avg</span>
+    <span class="n">avg_seg_css</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">average</span><span class="p">(</span><span class="n">seg_css</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>  <span class="c1"># average of cross spectrum</span>
+    <span class="n">avg_seg_ccf</span> <span class="o">=</span> <span class="n">ccf</span><span class="p">(</span><span class="n">avg_seg_css</span><span class="p">,</span> <span class="n">ps_rms</span><span class="p">,</span> <span class="n">n_bins</span><span class="p">)</span>
+
+    <span class="n">error</span> <span class="o">=</span> <span class="n">standard_error</span><span class="p">(</span><span class="n">seg_ccfs</span><span class="p">,</span> <span class="n">avg_seg_ccf</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">error</span><span class="p">,</span> <span class="n">avg_seg_ccf</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_harmonic_bins</span><span class="p">(</span><span class="n">n_bin</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the Fourier bins used to compare the phases of the two QPO harmonics.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    n_bin : int</span>
+<span class="sd">        Number of time bins in the light curve, or in each segment.</span>
+
+<span class="sd">    dt : float</span>
+<span class="sd">        Time resolution of the light curve.</span>
+
+<span class="sd">    model : astropy.modeling.models class instance</span>
+<span class="sd">        The model of the QPO. The first component is the fundamental.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    idx_1, idx_2 : int</span>
+<span class="sd">        Indices of the first and second harmonic in the FFT.</span>
+<span class="sd">    """</span>
+    <span class="c1"># find_nearest needs sorted frequencies: leave out the negative ones, which come last</span>
+    <span class="n">freq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">fft</span><span class="o">.</span><span class="n">fftfreq</span><span class="p">(</span><span class="n">n_bin</span><span class="p">,</span> <span class="n">d</span><span class="o">=</span><span class="n">dt</span><span class="p">)[:</span> <span class="p">(</span><span class="n">n_bin</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span><span class="p">]</span>
+    <span class="n">fundamental</span> <span class="o">=</span> <span class="n">model</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">x_0</span><span class="o">.</span><span class="n">value</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">idx</span> <span class="o">=</span> <span class="n">find_nearest</span><span class="p">(</span><span class="n">freq</span><span class="p">,</span> <span class="n">fundamental</span><span class="p">)</span>
+    <span class="c1"># The second harmonic must be at exactly twice the first bin, not at the bin nearest to its</span>
+    <span class="c1"># centroid. In a segment of length T, a sine wave of frequency f has phase</span>
+    <span class="c1"># phi + pi * (f * T - k) in the bin k, so with the bins q and l the phase difference is wrong</span>
+    <span class="c1"># by pi * (l / 2 - q): this is pi / 2 if l = 2 * q + 1, and zero only if l = 2 * q.</span>
+    <span class="k">if</span> <span class="n">idx</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">idx</span> <span class="o">&gt;=</span> <span class="n">freq</span><span class="o">.</span><span class="n">size</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"The QPO harmonics (</span><span class="si">{</span><span class="n">fundamental</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="mi">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">fundamental</span><span class="si">}</span><span class="s2"> Hz) must fall between zero "</span>
+            <span class="sa">f</span><span class="s2">"and the Nyquist frequency (</span><span class="si">{</span><span class="mf">0.5</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">dt</span><span class="si">}</span><span class="s2"> Hz), and the light curve or its segments "</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">n_bin</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dt</span><span class="si">}</span><span class="s2"> s) must contain at least one cycle."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">idx</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">idx</span>
+
+
+<div class="viewcode-block" id="get_parameters">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.get_parameters">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_parameters</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Function to calculate mean count rate, phase offset and phase difference</span>
+<span class="sd">    between the harmonics.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    counts : np.array of ints or floats</span>
+<span class="sd">        Counts in each time bin (not count rates), uniformly sampled and in time order.</span>
+
+<span class="sd">    dt : float</span>
+<span class="sd">        Time resolution of the light curve.</span>
+
+<span class="sd">    model: astropy.modeling.models class instance</span>
+<span class="sd">        The parametric model supposed to represent the data. For details</span>
+<span class="sd">        see the astropy.modeling documentation. It assumes the first model</span>
+<span class="sd">        is Lorentzian model fit at QPO component (fundamental) and the</span>
+<span class="sd">        next Lorentzian model fit at the second harmonic.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    mu : float</span>
+<span class="sd">        Mean count rate of light curve, in counts per second.</span>
+
+<span class="sd">    cap_phi_1 : float</span>
+<span class="sd">        Phase offset of the first harmonic, in radians.</span>
+
+<span class="sd">    cap_phi_2 : float</span>
+<span class="sd">        Phase offset of the second harmonic, in radians.</span>
+
+<span class="sd">    small_psi : float</span>
+<span class="sd">        Phase difference between the first and second harmonics,</span>
+<span class="sd">        ``cap_phi_2 / 2 - cap_phi_1``, in radians. It is only known modulo pi.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    The counts are divided by ``dt`` before the calculation. This only changes ``mu``: the phases</span>
+<span class="sd">    do not depend on the normalization of the light curve.</span>
+
+<span class="sd">    The phase offsets are those of :func:`waveform`, where the harmonic ``j`` is</span>
+<span class="sd">    ``cos(j * x - cap_phi_j)``, as in Ingram &amp; van der Klis (2015).</span>
+
+<span class="sd">    The first harmonic is measured in the Fourier bin nearest to the centroid of the first</span>
+<span class="sd">    Lorentzian, and the second harmonic at exactly twice that frequency. The centroid of the</span>
+<span class="sd">    second Lorentzian is not used: if the two frequencies are not one the double of the other,</span>
+<span class="sd">    the phase difference depends on where the light curve starts.</span>
+
+<span class="sd">    """</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">counts</span> <span class="o">/</span> <span class="n">dt</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">fft</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>  <span class="c1"># fourier transform of count rate</span>
+
+    <span class="n">idx_0</span><span class="p">,</span> <span class="n">idx_1</span> <span class="o">=</span> <span class="n">_harmonic_bins</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">size</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
+
+    <span class="n">dft_X_1</span> <span class="o">=</span> <span class="n">X</span><span class="p">[</span><span class="n">idx_0</span><span class="p">]</span>  <span class="c1"># 1st harmonic</span>
+    <span class="n">dft_X_2</span> <span class="o">=</span> <span class="n">X</span><span class="p">[</span><span class="n">idx_1</span><span class="p">]</span>  <span class="c1"># 2nd harmonic</span>
+
+    <span class="c1"># The FFT gives cos(j * x + phase), but the harmonics in ``waveform`` are cos(j * x - Phi_j)</span>
+    <span class="n">cap_phi_1</span> <span class="o">=</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">dft_X_1</span><span class="p">)</span>
+    <span class="n">cap_phi_2</span> <span class="o">=</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">dft_X_2</span><span class="p">)</span>
+
+    <span class="n">mu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="n">small_psi</span> <span class="o">=</span> <span class="p">(</span><span class="n">cap_phi_2</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">-</span> <span class="n">cap_phi_1</span><span class="p">)</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span>
+
+    <span class="k">return</span> <span class="n">mu</span><span class="p">,</span> <span class="n">cap_phi_1</span><span class="p">,</span> <span class="n">cap_phi_2</span><span class="p">,</span> <span class="n">small_psi</span></div>
+
+
+
+<div class="viewcode-block" id="waveform">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.waveform">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">waveform</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">mu</span><span class="p">,</span> <span class="n">avg_sigma_1</span><span class="p">,</span> <span class="n">avg_sigma_2</span><span class="p">,</span> <span class="n">cap_phi_1</span><span class="p">,</span> <span class="n">cap_phi_2</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the QPO waveform (periodic function of QPO phase).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    x : np.array of ints or floats</span>
+<span class="sd">        QPO phase, in radians.</span>
+
+<span class="sd">    mu : float</span>
+<span class="sd">        Mean count rate of light curve.</span>
+
+<span class="sd">    avg_sigma_1 : float</span>
+<span class="sd">        Average fractional rms of the first harmonic (e.g. 0.1 for 10%).</span>
+
+<span class="sd">    avg_sigma_2 : float</span>
+<span class="sd">        Average fractional rms of the second harmonic.</span>
+
+<span class="sd">    cap_phi_1 : float</span>
+<span class="sd">        Phase offset of the first harmonic, in radians.</span>
+
+<span class="sd">    cap_phi_2 : float</span>
+<span class="sd">        Phase offset of the second harmonic, in radians.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    y : np.array</span>
+<span class="sd">        QPO waveform, in the same units as ``mu``.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    A sine wave with fractional rms ``sigma`` has a peak amplitude of ``sqrt(2) * sigma * mu``. The</span>
+<span class="sd">    standard deviation of the waveform over a cycle, divided by ``mu``, is</span>
+<span class="sd">    ``sqrt(avg_sigma_1**2 + avg_sigma_2**2)``.</span>
+
+<span class="sd">    """</span>
+    <span class="n">y</span> <span class="o">=</span> <span class="n">mu</span> <span class="o">*</span> <span class="p">(</span>
+        <span class="mi">1</span>
+        <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+        <span class="o">*</span> <span class="p">(</span><span class="n">avg_sigma_1</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">cap_phi_1</span><span class="p">)</span> <span class="o">+</span> <span class="n">avg_sigma_2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">x</span> <span class="o">-</span> <span class="n">cap_phi_2</span><span class="p">))</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">y</span></div>
+
+
+
+<div class="viewcode-block" id="psi_distance">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.psi_distance">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">psi_distance</span><span class="p">(</span><span class="n">avg_psi</span><span class="p">,</span> <span class="n">psi</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the distance between array of phase differences of the segments</span>
+<span class="sd">    and the mean phase difference.</span>
+
+<span class="sd">    Phase differences between harmonics repeat every pi, so the distance is</span>
+<span class="sd">    measured along the shortest way and is never larger than pi / 2.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    avg_psi : float</span>
+<span class="sd">        Mean phase difference between the first and second harmonics.</span>
+
+<span class="sd">    psi: np.array of list of floats</span>
+<span class="sd">        Phase difference of the segments.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    dm : np.array</span>
+
+<span class="sd">    """</span>
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">psi</span> <span class="o">-</span> <span class="n">avg_psi</span><span class="p">)</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">-</span> <span class="n">delta</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="x_2_function">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.x_2_function">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">x_2_function</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Function to minimise to find the average phase difference of the segments.</span>
+<span class="sd">    """</span>
+    <span class="n">psi_m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">args</span><span class="p">)</span>
+    <span class="n">X_2</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">psi_distance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">psi_m</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">X_2</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_means_of_sorted_phases</span><span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="n">counts</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the means of phases that repeat every pi, for one or more samples.</span>
+
+<span class="sd">    See :func:`_circular_mean` for the method.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    delta : np.array</span>
+<span class="sd">        Phases between -pi/2 and pi/2, sorted.</span>
+
+<span class="sd">    counts : 2-d np.array of int</span>
+<span class="sd">        How many times each phase appears (columns) in each sample (rows).</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    means : np.array</span>
+<span class="sd">        Mean of each sample. It can be above pi/2.</span>
+<span class="sd">    """</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">weighted</span> <span class="o">=</span> <span class="n">counts</span> <span class="o">*</span> <span class="n">delta</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">weighted</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="c1"># Number and sum of the phases before each cut, that are moved up by pi</span>
+    <span class="n">n_moved</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="n">counts</span>
+    <span class="n">sum_moved</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">weighted</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="n">weighted</span>
+
+    <span class="n">means</span> <span class="o">=</span> <span class="p">(</span><span class="n">total</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">n_moved</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span>
+    <span class="c1"># Sum of the squared distances, without the sum of delta**2, which is the same for all cuts</span>
+    <span class="n">loss</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">sum_moved</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="o">**</span><span class="mi">2</span> <span class="o">*</span> <span class="n">n_moved</span> <span class="o">-</span> <span class="n">n</span> <span class="o">*</span> <span class="n">means</span><span class="o">**</span><span class="mi">2</span>
+    <span class="k">return</span> <span class="n">means</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">counts</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">argmin</span><span class="p">(</span><span class="n">loss</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_circular_mean</span><span class="p">(</span><span class="n">psi</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the mean of phase differences that repeat every pi.</span>
+
+<span class="sd">    The mean is the value with the lowest sum of squared distances (:func:`x_2_function`), as in</span>
+<span class="sd">    Ingram &amp; van der Klis (2015). This sum can have many local minima, so a numerical search can</span>
+<span class="sd">    stop at the wrong one. Instead, we try all the possible solutions: cut the circle between two</span>
+<span class="sd">    phases, move the phases before the cut up by pi, and take the normal mean. The solution</span>
+<span class="sd">    is the mean for the cut that gives the smallest variance. After sorting the</span>
+<span class="sd">    phases, the sums for all cuts can be calculated in one go.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    psi : array-like of floats</span>
+<span class="sd">        Phase differences, in radians.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    mean : float</span>
+<span class="sd">        Mean phase difference, between 0 and pi. If more values are equally good, always the same</span>
+<span class="sd">        one is returned.</span>
+<span class="sd">    """</span>
+    <span class="n">psi</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">psi</span><span class="o">.</span><span class="n">size</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">psi</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The mean phase difference needs at least one, and only finite phases"</span><span class="p">)</span>
+
+    <span class="c1"># Start from an approximate mean, to avoid rounding errors if all phases are very close</span>
+    <span class="n">center</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">2</span><span class="n">j</span> <span class="o">*</span> <span class="n">psi</span><span class="p">)))</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">((</span><span class="n">psi</span> <span class="o">-</span> <span class="n">center</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+
+    <span class="n">mean</span> <span class="o">=</span> <span class="n">_means_of_sorted_phases</span><span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="n">delta</span><span class="o">.</span><span class="n">size</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">))[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">center</span> <span class="o">+</span> <span class="n">mean</span><span class="p">)</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_circular_mean_error</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="n">mean</span><span class="p">,</span> <span class="n">n_bootstrap</span><span class="o">=</span><span class="mi">1000</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the error on the mean of phase differences that repeat every pi.</span>
+
+<span class="sd">    The usual error on the mean is too small if some phases are almost pi / 2 away from the mean:</span>
+<span class="sd">    a small change of the mean makes them jump to the other side, and this moves the mean further.</span>
+<span class="sd">    To include this effect, we calculate the mean of many random samples of the same phases</span>
+<span class="sd">    (bootstrap), and take the scatter of these means.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    psi : np.array of floats</span>
+<span class="sd">        Phase differences, in radians.</span>
+
+<span class="sd">    mean : float</span>
+<span class="sd">        Their mean, from :func:`_circular_mean`.</span>
+
+<span class="sd">    n_bootstrap : int, default 1000</span>
+<span class="sd">        Number of random samples. If 0, return the usual error on the mean.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    error : float</span>
+<span class="sd">        Error on the mean, or NaN if there is only one phase.</span>
+<span class="sd">    """</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="n">psi</span><span class="o">.</span><span class="n">size</span>
+    <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span>
+
+    <span class="n">delta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">((</span><span class="n">psi</span> <span class="o">-</span> <span class="n">mean</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">%</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="c1"># If all phases are within pi / 2 of each other none can jump, and the usual error is right</span>
+    <span class="k">if</span> <span class="n">n_bootstrap</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">delta</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">delta</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">delta</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
+
+    <span class="c1"># Always the same random numbers, so that the same data give the same error</span>
+    <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="mi">1234</span><span class="p">)</span>
+    <span class="n">sum_squares</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">n_left</span> <span class="o">=</span> <span class="n">n_bootstrap</span>
+    <span class="k">while</span> <span class="n">n_left</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># A few samples at a time, to limit the memory</span>
+        <span class="n">n_samples</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">n_left</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">200000</span> <span class="o">//</span> <span class="n">n</span><span class="p">))</span>
+        <span class="n">n_left</span> <span class="o">-=</span> <span class="n">n_samples</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n_samples</span><span class="p">)[:,</span> <span class="n">np</span><span class="o">.</span><span class="n">newaxis</span><span class="p">]</span> <span class="o">*</span> <span class="n">n</span>
+        <span class="n">drawn</span> <span class="o">=</span> <span class="n">rows</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="p">(</span><span class="n">n_samples</span><span class="p">,</span> <span class="n">n</span><span class="p">))</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">drawn</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">minlength</span><span class="o">=</span><span class="n">n_samples</span> <span class="o">*</span> <span class="n">n</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">n_samples</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+        <span class="n">means</span> <span class="o">=</span> <span class="n">_means_of_sorted_phases</span><span class="p">(</span><span class="n">delta</span><span class="p">,</span> <span class="n">counts</span><span class="p">)</span>
+        <span class="n">sum_squares</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">psi_distance</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">means</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+
+    <span class="c1"># The factor n / (n - 1) is the same as in the usual error</span>
+    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">sum_squares</span> <span class="o">/</span> <span class="n">n_bootstrap</span> <span class="o">*</span> <span class="n">n</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_reference_segments</span><span class="p">(</span><span class="n">cs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Iterate over the reference-band segments that were averaged in a cross spectrum.</span>
+
+<span class="sd">    The segments are selected again with the function used to calculate the spectrum, and not</span>
+<span class="sd">    from their number ``cs.m``, which does not tell where they start and changes with rebinning.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    cs : Crossspectrum or AveragedCrossspectrum</span>
+<span class="sd">        A cross spectrum made from two light curves, with the reference band in ``lc2``.</span>
+
+<span class="sd">    Yields</span>
+<span class="sd">    ------</span>
+<span class="sd">    counts : np.array</span>
+<span class="sd">        Counts per bin in the reference band, in one segment.</span>
+<span class="sd">    """</span>
+    <span class="n">subject</span><span class="p">,</span> <span class="n">reference</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="s2">"lc1"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="s2">"lc2"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">Lightcurve</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">reference</span><span class="p">,</span> <span class="n">Lightcurve</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"The phase difference between harmonics needs the light curves of the segments: "</span>
+            <span class="s2">"please create the cross spectrum from two light curves, not from events or lists."</span>
+        <span class="p">)</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="n">AveragedCrossspectrum</span><span class="p">):</span>
+        <span class="k">yield</span> <span class="n">reference</span><span class="o">.</span><span class="n">counts</span>
+        <span class="k">return</span>
+
+    <span class="n">segments</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">get_flux_iterable_from_segments</span><span class="p">(</span>
+            <span class="n">lc</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asanyarray</span><span class="p">(</span><span class="n">cs</span><span class="o">.</span><span class="n">gti</span><span class="p">),</span> <span class="n">cs</span><span class="o">.</span><span class="n">segment_size</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="n">lc</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">fluxes</span><span class="o">=</span><span class="n">lc</span><span class="o">.</span><span class="n">counts</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">lc</span> <span class="ow">in</span> <span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">reference</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">for</span> <span class="n">subject_counts</span><span class="p">,</span> <span class="n">counts</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">segments</span><span class="p">):</span>
+        <span class="c1"># The cross spectrum leaves out the segments that are empty in either band</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">c</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="p">(</span><span class="n">subject_counts</span><span class="p">,</span> <span class="n">counts</span><span class="p">)):</span>
+            <span class="k">continue</span>
+        <span class="k">yield</span> <span class="n">counts</span>
+
+
+<div class="viewcode-block" id="get_mean_phase_difference">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.get_mean_phase_difference">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_mean_phase_difference</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">n_bootstrap</span><span class="o">=</span><span class="mi">1000</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the reference band's mean phase difference between harmonics.</span>
+
+<span class="sd">    The phase difference is measured in each of the segments averaged in the cross spectrum.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    cs : Crossspectrum</span>
+<span class="sd">        A Crossspectrum instance made from two light curves, with the reference band in ``lc2``.</span>
+
+<span class="sd">    model : astropy.modeling.models class instance</span>
+<span class="sd">        The parametric model supposed to represent the data. For details</span>
+<span class="sd">        see the astropy.modeling documentation. It assumes the first model</span>
+<span class="sd">        is Lorentzian model fit at QPO component (fundamental) and the</span>
+<span class="sd">        next Lorentzian model fit at the second harmonic.</span>
+
+<span class="sd">    Other Parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    n_bootstrap : int, default 1000</span>
+<span class="sd">        Number of random samples of the segments used to calculate the error (bootstrap). With 0, use</span>
+<span class="sd">        the formula of Ingram &amp; van der Klis (2015) instead (see Notes).</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    avg_psi : float</span>
+<span class="sd">        Mean phase difference, between 0 and pi. It is the value with the lowest sum of squared</span>
+<span class="sd">        distances from the phase differences of the segments (see :func:`x_2_function`).</span>
+
+<span class="sd">    stddev : float</span>
+<span class="sd">        Error on the mean, from the scatter of the segments. It is NaN if there is only one segment.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    Ingram &amp; van der Klis (2015) calculate the error as ``sqrt(S) / M``, where ``S`` is the sum of</span>
+<span class="sd">    the squared distances of the ``M`` segments from the mean. With ``n_bootstrap=0`` we use</span>
+<span class="sd">    ``sqrt(S / (M * (M - 1)))``, the same for many segments. This is too small if the phase</span>
+<span class="sd">    differences scatter by more than about 0.5 radians, because they are only known modulo</span>
+<span class="sd">    pi. In simulations with 600 segments, it is 2 times too small for a scatter of 0.85 radians, and</span>
+<span class="sd">    almost 10 times for 1.2 radians, while the bootstrap error agrees with the real scatter within</span>
+<span class="sd">    about 5%. With less than about 20 segments and a large scatter, also the bootstrap error is</span>
+<span class="sd">    too small.</span>
+
+<span class="sd">    The bootstrap assumes that the segments are independent of each other.</span>
+<span class="sd">    """</span>
+    <span class="n">small_psis</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span>
+        <span class="p">[</span><span class="n">get_parameters</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">cs</span><span class="o">.</span><span class="n">lc2</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="n">model</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">counts</span> <span class="ow">in</span> <span class="n">_reference_segments</span><span class="p">(</span><span class="n">cs</span><span class="p">)]</span>
+    <span class="p">)</span>
+    <span class="n">avg_psi</span> <span class="o">=</span> <span class="n">_circular_mean</span><span class="p">(</span><span class="n">small_psis</span><span class="p">)</span>
+    <span class="n">stddev</span> <span class="o">=</span> <span class="n">_circular_mean_error</span><span class="p">(</span><span class="n">small_psis</span><span class="p">,</span> <span class="n">avg_psi</span><span class="p">,</span> <span class="n">n_bootstrap</span><span class="o">=</span><span class="n">n_bootstrap</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">avg_psi</span><span class="p">,</span> <span class="n">stddev</span></div>
+
+
+
+<div class="viewcode-block" id="get_phase_lag">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.get_phase_lag">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_phase_lag</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mean_phase_difference</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the phase offsets of the QPO harmonics in the subject band of a cross spectrum.</span>
+
+<span class="sd">    They can be passed to :func:`waveform` to reconstruct the QPO waveform in this band.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    cs : Crossspectrum</span>
+<span class="sd">        A Crossspectrum instance with the band of interest as first input, and the reference band</span>
+<span class="sd">        as second input. The reference band should not contain the photons of the band of interest.</span>
+
+<span class="sd">    model: astropy.modeling.models class instance</span>
+<span class="sd">        The parametric model supposed to represent the data. For details</span>
+<span class="sd">        see the astropy.modeling documentation. It assumes the first model</span>
+<span class="sd">        is Lorentzian model fit at QPO component (fundamental) and the</span>
+<span class="sd">        next Lorentzian model fit at the second harmonic.</span>
+
+<span class="sd">    Other Parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    mean_phase_difference : float, default None</span>
+<span class="sd">        Mean phase difference between the harmonics, in radians, from</span>
+<span class="sd">        :func:`get_mean_phase_difference`. By default, it is measured in the reference band of</span>
+<span class="sd">        ``cs``. To compare the waveforms in different energy bands, measure it once</span>
+<span class="sd">        in the full energy band, and use the same value for all bands. This is also faster.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    cap_phi_1 : float</span>
+<span class="sd">        Phase offset of the first harmonic, in radians.</span>
+
+<span class="sd">    cap_phi_2 : float</span>
+<span class="sd">        Phase offset of the second harmonic, in radians.</span>
+
+<span class="sd">    small_psi : float</span>
+<span class="sd">        Phase difference between the first and second harmonics, in radians.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    The second harmonic uses the reference phase ``pi/2``, not the</span>
+<span class="sd">    energy-dependent first-harmonic phase, following equation (3) of</span>
+<span class="sd">    Ingram et al. (2016), which corrects equation (8) of Ingram &amp; van der Klis (2015).</span>
+<span class="sd">    With the corrected equation, a delay moves the waveform in time and does not change its shape.</span>
+
+<span class="sd">    The lags are measured in the frequency bins nearest to the centroids of the two Lorentzians. They</span>
+<span class="sd">    are positive if the band of interest comes after the reference band.</span>
+
+<span class="sd">    References</span>
+<span class="sd">    ----------</span>
+<span class="sd">    Ingram &amp; van der Klis 2015, MNRAS, 446, 3516</span>
+
+<span class="sd">    Ingram et al. 2016, MNRAS, 461, 1967</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    We simulate a QPO at 2 Hz. In the hard band it comes 0.05 s later than in the soft band.</span>
+
+<span class="sd">    &gt;&gt;&gt; from stingray import Lightcurve, AveragedCrossspectrum</span>
+<span class="sd">    &gt;&gt;&gt; from astropy.modeling.models import Lorentz1D</span>
+<span class="sd">    &gt;&gt;&gt; dt = 1 / 64</span>
+<span class="sd">    &gt;&gt;&gt; time = (np.arange(64 * 64) + 0.5) * dt</span>
+<span class="sd">    &gt;&gt;&gt; phi_1, phi_2 = np.pi / 2, np.pi + 2 * 0.3  # The phase difference is 0.3</span>
+<span class="sd">    &gt;&gt;&gt; def qpo(t):</span>
+<span class="sd">    ...     return waveform(2 * np.pi * 2 * t, 100, 0.1, 0.05, phi_1, phi_2)</span>
+<span class="sd">    &gt;&gt;&gt; soft = Lightcurve(time, qpo(time), dt=dt, gti=[[0, 64]])</span>
+<span class="sd">    &gt;&gt;&gt; hard = Lightcurve(time, qpo(time - 0.05), dt=dt, gti=[[0, 64]])</span>
+<span class="sd">    &gt;&gt;&gt; full = Lightcurve(time, soft.counts + hard.counts, dt=dt, gti=[[0, 64]])</span>
+<span class="sd">    &gt;&gt;&gt; model = Lorentz1D(x_0=2) + Lorentz1D(x_0=4)</span>
+
+<span class="sd">    First, we measure the phase difference between harmonics in the full energy band:</span>
+
+<span class="sd">    &gt;&gt;&gt; cs_full = AveragedCrossspectrum(full, full, segment_size=8, silent=True)</span>
+<span class="sd">    &gt;&gt;&gt; psi, psi_err = get_mean_phase_difference(cs_full, model)</span>
+
+<span class="sd">    Then, the phase offsets in the hard band, with the soft band as reference:</span>
+
+<span class="sd">    &gt;&gt;&gt; cs = AveragedCrossspectrum(hard, soft, segment_size=8, silent=True)</span>
+<span class="sd">    &gt;&gt;&gt; hard_phi_1, hard_phi_2, _ = get_phase_lag(cs, model, mean_phase_difference=psi)</span>
+<span class="sd">    &gt;&gt;&gt; assert np.isclose(hard_phi_1 - np.pi / 2, 2 * np.pi * 2 * 0.05)</span>
+
+<span class="sd">    The waveform is the simulated one, delayed by 0.05 s:</span>
+
+<span class="sd">    &gt;&gt;&gt; t = np.arange(0, 0.5, 0.01)</span>
+<span class="sd">    &gt;&gt;&gt; measured = waveform(2 * np.pi * 2 * t, 100, 0.1, 0.05, hard_phi_1, hard_phi_2)</span>
+<span class="sd">    &gt;&gt;&gt; assert np.allclose(measured, qpo(t - 0.05))</span>
+
+<span class="sd">    """</span>
+    <span class="n">x_0_0</span> <span class="o">=</span> <span class="n">model</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">x_0</span><span class="o">.</span><span class="n">value</span>
+    <span class="n">x_0_1</span> <span class="o">=</span> <span class="n">model</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">x_0</span><span class="o">.</span><span class="n">value</span>
+
+    <span class="n">_</span><span class="p">,</span> <span class="n">idx_0</span> <span class="o">=</span> <span class="n">find_nearest</span><span class="p">(</span><span class="n">cs</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">x_0_0</span><span class="p">)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">idx_1</span> <span class="o">=</span> <span class="n">find_nearest</span><span class="p">(</span><span class="n">cs</span><span class="o">.</span><span class="n">freq</span><span class="p">,</span> <span class="n">x_0_1</span><span class="p">)</span>
+
+    <span class="n">C_E_1</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">power</span><span class="p">[</span><span class="n">idx_0</span><span class="p">]</span>  <span class="c1"># 1st harmonic</span>
+    <span class="n">C_E_2</span> <span class="o">=</span> <span class="n">cs</span><span class="o">.</span><span class="n">power</span><span class="p">[</span><span class="n">idx_1</span><span class="p">]</span>  <span class="c1"># 2nd harmonic</span>
+
+    <span class="n">delta_E_1</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">C_E_1</span><span class="p">)</span>
+    <span class="n">delta_E_2</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">C_E_2</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">mean_phase_difference</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The error is not used here, so skip the bootstrap</span>
+        <span class="n">mean_phase_difference</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">get_mean_phase_difference</span><span class="p">(</span><span class="n">cs</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">n_bootstrap</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">reference_phase</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="n">cap_phi_1</span> <span class="o">=</span> <span class="n">reference_phase</span> <span class="o">+</span> <span class="n">delta_E_1</span>
+    <span class="n">cap_phi_2</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">reference_phase</span> <span class="o">+</span> <span class="n">mean_phase_difference</span><span class="p">)</span> <span class="o">+</span> <span class="n">delta_E_2</span>
+
+    <span class="k">return</span> <span class="n">cap_phi_1</span><span class="p">,</span> <span class="n">cap_phi_2</span><span class="p">,</span> <span class="n">mean_phase_difference</span></div>
+
+
+
+<div class="viewcode-block" id="compute_rms">
+<a class="viewcode-back" href="../../api.html#stingray.spectroscopy.compute_rms">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">compute_rms</span><span class="p">(</span><span class="n">spectrum</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">criteria</span><span class="o">=</span><span class="s2">"all"</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the rms of a model of the power spectrum, in a given frequency range.</span>
+
+<span class="sd">    The rms is the square root of the area below the model: the sum of the model at the frequencies of</span>
+<span class="sd">    the spectrum, multiplied by the frequency resolution ``spectrum.df``.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    spectrum : Powerspectrum or Crossspectrum class instance</span>
+<span class="sd">        Only its frequencies are used, not its powers.</span>
+
+<span class="sd">    model: astropy.modeling.models class instance</span>
+<span class="sd">        The parametric model supposed to represent the data. For details</span>
+<span class="sd">        see the astropy.modeling documentation. All its components are added up, so leave out</span>
+<span class="sd">        the noise level and the components that are not part of the signal.</span>
+
+<span class="sd">    criteria : str, optional, default "all"</span>
+<span class="sd">        The frequencies to use:</span>
+
+<span class="sd">        - ``"all"``: all the frequencies of the spectrum;</span>
+<span class="sd">        - ``"posfreq"`` or ``"optimal"``: only the positive frequencies;</span>
+<span class="sd">        - ``"window"``: only the frequencies closer than half of the full width at half maximum</span>
+<span class="sd">          (FWHM) to the centroid of the first component, which must be a Lorentzian.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    rms : float</span>
+<span class="sd">        The rms, in the units of the model. It is the fractional rms, as needed by</span>
+<span class="sd">        :func:`waveform`, if the model was fitted to a spectrum with ``norm="frac"`` that only has</span>
+<span class="sd">        positive frequencies.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    The ``amplitude`` of a Lorentzian is the power at its peak, not its rms. The area of the full</span>
+<span class="sd">    Lorentzian is ``pi / 2 * amplitude * fwhm``, and half of it is within the FWHM. Therefore,</span>
+<span class="sd">    the rms from ``"window"`` is lower than the total one, by a factor ``sqrt(2)`` if the peak is</span>
+<span class="sd">    narrow and well sampled. Published values can use either convention: check which one before comparing.</span>
+
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="n">criteria</span> <span class="o">==</span> <span class="s2">"all"</span><span class="p">:</span>
+        <span class="n">model_output</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">criteria</span> <span class="o">==</span> <span class="s2">"posfreq"</span> <span class="ow">or</span> <span class="n">criteria</span> <span class="o">==</span> <span class="s2">"optimal"</span><span class="p">:</span>
+        <span class="n">model_output</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">])</span>
+    <span class="k">elif</span> <span class="n">criteria</span> <span class="o">==</span> <span class="s2">"window"</span><span class="p">:</span>
+        <span class="n">model_output</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">Lorentz1D</span><span class="p">)</span>
+        <span class="n">x_0</span> <span class="o">=</span> <span class="n">model</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">x_0</span><span class="o">.</span><span class="n">value</span>
+        <span class="n">fwhm</span> <span class="o">=</span> <span class="n">model</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">fwhm</span><span class="o">.</span><span class="n">value</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">spectrum</span><span class="o">.</span><span class="n">freq</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="n">x_0</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="n">fwhm</span> <span class="o">/</span> <span class="mi">2</span><span class="p">):</span>
+                <span class="n">model_output</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Incorrect frequency selection criteria."</span><span class="p">)</span>
+
+    <span class="n">rms</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">model_output</span> <span class="o">*</span> <span class="n">spectrum</span><span class="o">.</span><span class="n">df</span><span class="p">))</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">rms</span></div>
+
+</pre></div>
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right"> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

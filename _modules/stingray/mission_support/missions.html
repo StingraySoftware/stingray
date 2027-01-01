@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>stingray.mission_support.missions &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../../_static/documentation_options.js?v=306be629"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="../../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li>
+	<a href="../../../index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      <li><a href="../../index.html" accesskey="U">Module code</a> &#187;</li>
+      
+       
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <h1>Source code for stingray.mission_support.missions</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""This module contains functions to interpret data from different missions.</span>
+
+<span class="sd">The key functions are:</span>
+
+<span class="sd">- `get_instrument_info`: Get all that is needed to read the events of an instrument.</span>
+<span class="sd">- `read_mission_info`: Search the relevant information about a mission in xselect.mdb.</span>
+<span class="sd">- `get_rough_conversion_function`: Get a rough PI-Energy conversion function for a mission.</span>
+<span class="sd">- `mission_specific_event_interpretation`: Get the mission-specific FITS interpretation</span>
+<span class="sd">  function. This function will take a FITS :class:`astropy.io.fits.HDUList` object and</span>
+<span class="sd">  return a modified copy that is easier to read into Stingray.</span>
+<span class="sd">- `rough_calibration` (obsolete): Make a rough conversion between PI channel and energy.</span>
+
+<span class="sd">Whenever a given mission needs complicate processing, its functions can be made available</span>
+<span class="sd">for specific missions in their own separate modules. For example, the RXTE mission has its</span>
+<span class="sd">own module, ``rxte.py``, which contains functions to interpret RXTE data.</span>
+
+<span class="sd">The facts about each instrument (columns, channel width, special functions...) are in</span>
+<span class="sd">``stingray/datasets/instruments.toml``; see :mod:`stingray.mission_support.instruments`.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_dictionary_lowercase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.instruments</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ENERGY_KEYS</span><span class="p">,</span>
+    <span class="n">LINEAR_KEYS</span><span class="p">,</span>
+    <span class="n">InstrumentInfo</span><span class="p">,</span>
+    <span class="n">add_records_to_xselect</span><span class="p">,</span>
+    <span class="n">get_own_record</span><span class="p">,</span>
+    <span class="n">get_recorded_missions</span><span class="p">,</span>
+    <span class="n">import_function</span><span class="p">,</span>
+    <span class="n">resolve_alias</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"get_instrument_info"</span><span class="p">,</span>
+    <span class="s2">"get_instrument_info_from_header"</span><span class="p">,</span>
+    <span class="s2">"get_key_from_mission_info"</span><span class="p">,</span>
+    <span class="s2">"rough_calibration"</span><span class="p">,</span>
+    <span class="s2">"read_mission_info"</span><span class="p">,</span>
+    <span class="s2">"get_rough_conversion_function"</span><span class="p">,</span>
+    <span class="s2">"mission_specific_event_interpretation"</span><span class="p">,</span>
+<span class="p">]</span>
+
+
+<div class="viewcode-block" id="rough_calibration">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.rough_calibration">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">rough_calibration</span><span class="p">(</span><span class="n">pis</span><span class="p">,</span> <span class="n">mission</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Make a rough conversion between PI channel and energy of its center.</span>
+
+<span class="sd">    Only works for the missions whose energy is proportional to the channel, plus a constant.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    pis: float or array of floats</span>
+<span class="sd">        PI channels in data</span>
+<span class="sd">    mission: str</span>
+<span class="sd">        Mission name</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    energies : float or array of floats</span>
+<span class="sd">        Energy values</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; rough_calibration(0, 'nustar')</span>
+<span class="sd">    1.62</span>
+<span class="sd">    &gt;&gt;&gt; rough_calibration(0.0, 'ixpe')</span>
+<span class="sd">    0.02</span>
+<span class="sd">    &gt;&gt;&gt; # It's case-insensitive</span>
+<span class="sd">    &gt;&gt;&gt; rough_calibration(1200, 'XMm')</span>
+<span class="sd">    1.2005</span>
+<span class="sd">    &gt;&gt;&gt; rough_calibration(10, 'asDf')</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">        ...</span>
+<span class="sd">    ValueError: Mission asdf not recognized</span>
+<span class="sd">    &gt;&gt;&gt; rough_calibration(100, 'nicer')</span>
+<span class="sd">    1.005</span>
+<span class="sd">    """</span>
+    <span class="n">info</span> <span class="o">=</span> <span class="n">InstrumentInfo</span><span class="p">(</span><span class="n">mission</span><span class="o">=</span><span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="o">**</span><span class="n">_energy_settings</span><span class="p">(</span><span class="n">mission</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">info</span><span class="o">.</span><span class="n">kev_per_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mission </span><span class="si">{</span><span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="si">}</span><span class="s2"> not recognized"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">info</span><span class="o">.</span><span class="n">get_energy_converter</span><span class="p">()(</span><span class="n">pis</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_energy_settings</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get the part of our record that describes the energy conversion."""</span>
+    <span class="n">keys</span> <span class="o">=</span> <span class="p">(</span><span class="o">*</span><span class="n">LINEAR_KEYS</span><span class="p">,</span> <span class="o">*</span><span class="n">ENERGY_KEYS</span><span class="p">)</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="n">get_own_record</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">record</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">record</span><span class="p">}</span>
+
+
+<div class="viewcode-block" id="read_mission_info">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.read_mission_info">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_mission_info</span><span class="p">(</span><span class="n">mission</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Search the relevant information about a mission in xselect.mdb.</span>
+
+<span class="sd">    The records in our configuration files are added to those of the HEASARC database.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mission : str</span>
+<span class="sd">        Mission name, in upper or lower case. If ``None``, read all missions.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    info : dict</span>
+<span class="sd">        Nested dictionary, to be read with :func:`get_key_from_mission_info`. It is empty if</span>
+<span class="sd">        the mission is unknown.</span>
+<span class="sd">    """</span>
+    <span class="n">curdir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="vm">__file__</span><span class="p">))</span>
+    <span class="n">fname</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">curdir</span><span class="p">,</span> <span class="s2">".."</span><span class="p">,</span> <span class="s2">"datasets"</span><span class="p">,</span> <span class="s2">"xselect.mdb"</span><span class="p">)</span>
+
+    <span class="c1"># If HEADAS is defined, search for the most up-to-date version of the</span>
+    <span class="c1"># mission database</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">"HEADAS"</span><span class="p">):</span>
+        <span class="n">hea_fname</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="s2">"HEADAS"</span><span class="p">),</span> <span class="s2">"bin"</span><span class="p">,</span> <span class="s2">"xselect.mdb"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">hea_fname</span><span class="p">):</span>
+            <span class="n">fname</span> <span class="o">=</span> <span class="n">hea_fname</span>
+    <span class="k">if</span> <span class="n">mission</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">mission</span> <span class="o">=</span> <span class="n">resolve_alias</span><span class="p">(</span><span class="n">mission</span><span class="p">)</span>
+
+    <span class="n">db</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">fname</span><span class="p">)</span> <span class="k">as</span> <span class="n">fobj</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">fobj</span><span class="o">.</span><span class="n">readlines</span><span class="p">():</span>
+            <span class="n">line</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"!"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">line</span> <span class="o">==</span> <span class="s2">""</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">allvals</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+            <span class="n">string</span> <span class="o">=</span> <span class="n">allvals</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">allvals</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+            <span class="n">data</span> <span class="o">=</span> <span class="n">string</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[:]</span>
+            <span class="k">if</span> <span class="n">mission</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">db</span><span class="p">:</span>
+                    <span class="n">db</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
+                <span class="n">previous_db_step</span> <span class="o">=</span> <span class="n">db</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+            <span class="k">elif</span> <span class="n">data</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">!=</span> <span class="n">mission</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">previous_db_step</span> <span class="o">=</span> <span class="n">db</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">data</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+                <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">previous_db_step</span><span class="p">:</span>
+                    <span class="n">previous_db_step</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+                <span class="n">previous_db_step</span> <span class="o">=</span> <span class="n">previous_db_step</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="n">previous_db_step</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="k">if</span> <span class="n">mission</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">add_records_to_xselect</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">mission</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">get_recorded_missions</span><span class="p">()</span> <span class="o">-</span> <span class="p">{</span><span class="n">resolve_alias</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">db</span><span class="p">}:</span>
+        <span class="n">db</span><span class="p">[</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">info</span> <span class="ow">in</span> <span class="n">db</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">add_records_to_xselect</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">db</span></div>
+
+
+
+<div class="viewcode-block" id="get_key_from_mission_info">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.get_key_from_mission_info">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_key_from_mission_info</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">default</span><span class="p">,</span> <span class="n">inst</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get the name of a header key or table column from the mission database.</span>
+
+<span class="sd">    Many entries in the mission database have default values that can be</span>
+<span class="sd">    altered for specific instruments or observing modes. Here, if there is a</span>
+<span class="sd">    definition for a given instrument and mode, we take that, otherwise we use</span>
+<span class="sd">    the default).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    info : dict</span>
+<span class="sd">        Nested dictionary containing all the information for a given mission.</span>
+<span class="sd">        It can be nested, e.g. contain some info for a given instrument, and</span>
+<span class="sd">        for each observing mode of that instrument.</span>
+<span class="sd">    key : str</span>
+<span class="sd">        The key to read from the info dictionary</span>
+<span class="sd">    default : object</span>
+<span class="sd">        The default value. It can be of any type, depending on the expected</span>
+<span class="sd">        type for the entry.</span>
+
+<span class="sd">    Other parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    inst : str</span>
+<span class="sd">        Instrument</span>
+<span class="sd">    mode : str</span>
+<span class="sd">        Observing mode</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    retval : object</span>
+<span class="sd">        The wanted entry from the info dictionary</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; info = {'ecol': 'PI', "A": {"ecol": "BLA"}, "C": {"M1": {"ecol": "X"}}}</span>
+<span class="sd">    &gt;&gt;&gt; get_key_from_mission_info(info, "ecol", "BU", inst="A", mode=None)</span>
+<span class="sd">    'BLA'</span>
+<span class="sd">    &gt;&gt;&gt; get_key_from_mission_info(info, "ecol", "BU", inst="B", mode=None)</span>
+<span class="sd">    'PI'</span>
+<span class="sd">    &gt;&gt;&gt; get_key_from_mission_info(info, "ecol", "BU", inst="A", mode="M1")</span>
+<span class="sd">    'BLA'</span>
+<span class="sd">    &gt;&gt;&gt; get_key_from_mission_info(info, "ecol", "BU", inst="C", mode="M1")</span>
+<span class="sd">    'X'</span>
+<span class="sd">    &gt;&gt;&gt; get_key_from_mission_info(info, "ghghg", "BU", inst="C", mode="M1")</span>
+<span class="sd">    'BU'</span>
+<span class="sd">    """</span>
+    <span class="n">filt_info</span> <span class="o">=</span> <span class="n">make_dictionary_lowercase</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="n">recursive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">inst</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">inst</span> <span class="o">=</span> <span class="n">inst</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">inst</span> <span class="ow">in</span> <span class="n">filt_info</span><span class="p">:</span>
+            <span class="n">filt_info</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">filt_info</span><span class="p">[</span><span class="n">inst</span><span class="p">])</span>
+            <span class="n">filt_info</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">inst</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">mode</span> <span class="o">=</span> <span class="n">mode</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">mode</span> <span class="ow">in</span> <span class="n">filt_info</span><span class="p">:</span>
+            <span class="n">filt_info</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">filt_info</span><span class="p">[</span><span class="n">mode</span><span class="p">])</span>
+            <span class="n">filt_info</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">mode</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">filt_info</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">filt_info</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">default</span></div>
+
+
+
+<div class="viewcode-block" id="get_instrument_info">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.get_instrument_info">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_instrument_info</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get all that is needed to read the events of an instrument.</span>
+
+<span class="sd">    The information comes from our configuration files and from the HEASARC database</span>
+<span class="sd">    (``xselect.mdb``). The most specific entry wins: first the observing mode, then the</span>
+<span class="sd">    instrument, then the mission. If both sources have it, ours wins.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mission : str</span>
+<span class="sd">        Mission name, in upper or lower case</span>
+
+<span class="sd">    Other parameters</span>
+<span class="sd">    ----------------</span>
+<span class="sd">    instrument : str</span>
+<span class="sd">        Instrument</span>
+<span class="sd">    mode : str</span>
+<span class="sd">        Observing mode</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    info : :class:`stingray.mission_support.instruments.InstrumentInfo`</span>
+<span class="sd">        The description of the instrument</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; info = get_instrument_info("NuSTAR", "FPMA")</span>
+<span class="sd">    &gt;&gt;&gt; info.channel_column</span>
+<span class="sd">    'PI'</span>
+<span class="sd">    &gt;&gt;&gt; info.get_energy_converter()(0)</span>
+<span class="sd">    1.62</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_get_instrument_info</span><span class="p">(</span><span class="n">read_mission_info</span><span class="p">(</span><span class="n">mission</span><span class="p">),</span> <span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_get_instrument_info</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Do the job of :func:`get_instrument_info`, with the output of :func:`read_mission_info`."""</span>
+    <span class="n">settings</span> <span class="o">=</span> <span class="n">_energy_settings</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">db</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">settings</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"Mission </span><span class="si">{</span><span class="n">mission</span><span class="si">}</span><span class="s2"> is unknown: using standard names for columns and extensions, "</span>
+            <span class="s2">"and no energy conversion. You can describe it in a file, see "</span>
+            <span class="s2">"`stingray.mission_support.load_instrument_file`."</span>
+        <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">default</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">get_key_from_mission_info</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">default</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">InstrumentInfo</span><span class="p">(</span>
+        <span class="n">mission</span><span class="o">=</span><span class="n">resolve_alias</span><span class="p">(</span><span class="n">mission</span><span class="p">),</span>
+        <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">instrument</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">instrument</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span>
+        <span class="n">mode</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">mode</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">mode</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span>
+        <span class="n">known</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">db</span> <span class="ow">or</span> <span class="n">settings</span><span class="p">),</span>
+        <span class="n">time_column</span><span class="o">=</span><span class="n">get</span><span class="p">(</span><span class="s2">"time"</span><span class="p">,</span> <span class="s2">"TIME"</span><span class="p">),</span>
+        <span class="n">events_extension</span><span class="o">=</span><span class="n">get</span><span class="p">(</span><span class="s2">"events"</span><span class="p">,</span> <span class="s2">"EVENTS"</span><span class="p">),</span>
+        <span class="n">gti_extensions</span><span class="o">=</span><span class="n">get</span><span class="p">(</span><span class="s2">"gti"</span><span class="p">,</span> <span class="s2">"GTI,STDGTI"</span><span class="p">),</span>
+        <span class="n">channel_column</span><span class="o">=</span><span class="n">get</span><span class="p">(</span><span class="s2">"ecol"</span><span class="p">,</span> <span class="s2">"PI"</span><span class="p">),</span>
+        <span class="n">detector_column</span><span class="o">=</span><span class="n">get</span><span class="p">(</span><span class="s2">"ccol"</span><span class="p">,</span> <span class="s2">"NONE"</span><span class="p">),</span>
+        <span class="o">**</span><span class="n">settings</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="get_instrument_info_from_header">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.get_instrument_info_from_header">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_instrument_info_from_header</span><span class="p">(</span><span class="n">header</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Find mission, instrument and mode in a FITS header, and get their description.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    header : :class:`astropy.io.fits.Header`</span>
+<span class="sd">        Header containing the keyword ``MISSION`` or ``TELESCOP``</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    info : :class:`stingray.mission_support.instruments.InstrumentInfo`</span>
+<span class="sd">        The description of the instrument</span>
+<span class="sd">    mission, instrument, mode : str</span>
+<span class="sd">        The names as written in the header, with the mission in lower case. Instrument and mode</span>
+<span class="sd">        are ``None`` if they are not in the header.</span>
+<span class="sd">    """</span>
+    <span class="n">mission_key</span> <span class="o">=</span> <span class="s2">"MISSION"</span> <span class="k">if</span> <span class="s2">"MISSION"</span> <span class="ow">in</span> <span class="n">header</span> <span class="k">else</span> <span class="s2">"TELESCOP"</span>
+    <span class="n">mission</span> <span class="o">=</span> <span class="n">header</span><span class="p">[</span><span class="n">mission_key</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+
+    <span class="c1"># The keywords containing the instrument and the mode depend on the mission</span>
+    <span class="n">db</span> <span class="o">=</span> <span class="n">read_mission_info</span><span class="p">(</span><span class="n">mission</span><span class="p">)</span>
+    <span class="n">instrument</span> <span class="o">=</span> <span class="n">mode</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">instkey</span> <span class="o">=</span> <span class="n">get_key_from_mission_info</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"instkey"</span><span class="p">,</span> <span class="s2">"INSTRUME"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">instkey</span> <span class="ow">in</span> <span class="n">header</span><span class="p">:</span>
+        <span class="n">instrument</span> <span class="o">=</span> <span class="n">header</span><span class="p">[</span><span class="n">instkey</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="n">modekey</span> <span class="o">=</span> <span class="n">get_key_from_mission_info</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="s2">"dmodekey"</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">instrument</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">modekey</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">modekey</span> <span class="ow">in</span> <span class="n">header</span><span class="p">:</span>
+        <span class="n">mode</span> <span class="o">=</span> <span class="n">header</span><span class="p">[</span><span class="n">modekey</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">_get_instrument_info</span><span class="p">(</span><span class="n">db</span><span class="p">,</span> <span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">),</span> <span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span></div>
+
+
+
+<div class="viewcode-block" id="get_rough_conversion_function">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.get_rough_conversion_function">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_rough_conversion_function</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">epoch</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get a rough PI-Energy conversion function for a mission.</span>
+
+<span class="sd">    The function should accept a PI channel and return the energy of its center.</span>
+<span class="sd">    Additional keyword arguments (e.g. epoch, detector) can be passed to the function.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mission : str</span>
+<span class="sd">        Mission name</span>
+<span class="sd">    instrument : str</span>
+<span class="sd">        Instrument onboard the mission</span>
+<span class="sd">    epoch : float</span>
+<span class="sd">        Epoch of the observation in MJD (important for missions updating their calibration).</span>
+<span class="sd">    mode : str</span>
+<span class="sd">        Observing mode of the instrument</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    function</span>
+<span class="sd">        Conversion function</span>
+<span class="sd">    """</span>
+    <span class="n">settings</span> <span class="o">=</span> <span class="n">_energy_settings</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">settings</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mission </span><span class="si">{</span><span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="si">}</span><span class="s2"> not recognized"</span><span class="p">)</span>
+    <span class="n">info</span> <span class="o">=</span> <span class="n">InstrumentInfo</span><span class="p">(</span><span class="n">mission</span><span class="o">=</span><span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="n">instrument</span><span class="o">=</span><span class="n">instrument</span><span class="p">,</span> <span class="o">**</span><span class="n">settings</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">info</span><span class="o">.</span><span class="n">get_energy_converter</span><span class="p">(</span><span class="n">epoch</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="mission_specific_event_interpretation">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.missions.mission_specific_event_interpretation">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mission_specific_event_interpretation</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get the mission-specific FITS interpretation function.</span>
+
+<span class="sd">    This function will read a file name or a FITS :class:`astropy.io.fits.HDUList`</span>
+<span class="sd">    object and return a modified copy (see, e.g., :func:`~stingray.mission_support.rxte.rxte_pca_event_file_interpretation` for an</span>
+<span class="sd">    example)</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mission : str</span>
+<span class="sd">        Mission name</span>
+<span class="sd">    instrument : str</span>
+<span class="sd">        Instrument onboard the mission</span>
+<span class="sd">    mode : str</span>
+<span class="sd">        Observing mode of the instrument</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    function</span>
+<span class="sd">        Interpretation function, or ``None`` if the files need none</span>
+<span class="sd">    """</span>
+
+    <span class="n">name</span> <span class="o">=</span> <span class="n">get_own_record</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event_function"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">import_function</span><span class="p">(</span><span class="n">name</span><span class="p">)</span></div>
+
+</pre></div>
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right"> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>stingray.mission_support.instruments &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=17ab1725" />
+    
+    <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../../_static/documentation_options.js?v=306be629"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script type="text/javascript" src="../../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../../_static/copybutton.js"></script>
+    <link rel="icon" href="../../../_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../../index.html"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li>
+	<a href="../../../index.html">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      <li><a href="../../index.html" accesskey="U">Module code</a> &#187;</li>
+      
+       
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <h1>Source code for stingray.mission_support.instruments</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Records describing missions and instruments, read from configuration files.</span>
+
+<span class="sd">The records shipped with Stingray are in ``stingray/datasets/instruments.toml``. Users can</span>
+<span class="sd">add their own, or change the existing ones, with :func:`load_instrument_file` or by listing</span>
+<span class="sd">their files in the environment variable ``STINGRAY_INSTRUMENTS``.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">difflib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">importlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tomllib</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">..loggingconfig</span><span class="w"> </span><span class="kn">import</span> <span class="n">setup_logger</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"InstrumentInfo"</span><span class="p">,</span> <span class="s2">"load_instrument_file"</span><span class="p">,</span> <span class="s2">"reset_instrument_records"</span><span class="p">]</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">setup_logger</span><span class="p">()</span>
+
+<span class="n">BUILTIN_FILE</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="vm">__file__</span><span class="p">),</span> <span class="s2">".."</span><span class="p">,</span> <span class="s2">"datasets"</span><span class="p">,</span> <span class="s2">"instruments.toml"</span><span class="p">)</span>
+<span class="n">ENVIRONMENT_VARIABLE</span> <span class="o">=</span> <span class="s2">"STINGRAY_INSTRUMENTS"</span>
+
+<span class="c1"># Names used in the records, and the corresponding names in ``xselect.mdb``</span>
+<span class="n">XSELECT_KEYS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"time_column"</span><span class="p">:</span> <span class="s2">"time"</span><span class="p">,</span>
+    <span class="s2">"events_extension"</span><span class="p">:</span> <span class="s2">"events"</span><span class="p">,</span>
+    <span class="s2">"gti_extensions"</span><span class="p">:</span> <span class="s2">"gti"</span><span class="p">,</span>
+    <span class="s2">"channel_column"</span><span class="p">:</span> <span class="s2">"ecol"</span><span class="p">,</span>
+    <span class="s2">"detector_column"</span><span class="p">:</span> <span class="s2">"ccol"</span><span class="p">,</span>
+    <span class="s2">"instrument_keyword"</span><span class="p">:</span> <span class="s2">"instkey"</span><span class="p">,</span>
+    <span class="s2">"mode_keyword"</span><span class="p">:</span> <span class="s2">"dmodekey"</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="n">NUMBER_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"n_channels"</span><span class="p">,)</span>
+<span class="n">LINEAR_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"kev_per_channel"</span><span class="p">,</span> <span class="s2">"energy_offset_kev"</span><span class="p">,</span> <span class="s2">"first_channel"</span><span class="p">)</span>
+<span class="n">FUNCTION_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"energy_function"</span><span class="p">,</span> <span class="s2">"event_function"</span><span class="p">)</span>
+<span class="c1"># Alternative ways to calculate the energy: only one can be used</span>
+<span class="n">ENERGY_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"kev_per_channel"</span><span class="p">,</span> <span class="s2">"energy_function"</span><span class="p">,</span> <span class="s2">"energy_extension"</span><span class="p">)</span>
+<span class="n">LIST_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"aliases"</span><span class="p">,</span> <span class="s2">"gti_extensions"</span><span class="p">)</span>
+<span class="n">ALL_KEYS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"aliases"</span><span class="p">,</span>
+    <span class="o">*</span><span class="n">XSELECT_KEYS</span><span class="p">,</span>
+    <span class="o">*</span><span class="n">NUMBER_KEYS</span><span class="p">,</span>
+    <span class="o">*</span><span class="n">LINEAR_KEYS</span><span class="p">,</span>
+    <span class="o">*</span><span class="n">FUNCTION_KEYS</span><span class="p">,</span>
+    <span class="s2">"energy_extension"</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># Filled the first time that a record is needed</span>
+<span class="n">_records</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="n">_aliases</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="InstrumentInfo">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.instruments.InstrumentInfo">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">InstrumentInfo</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What is needed to read the events of an instrument.</span>
+
+<span class="sd">    Attributes</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mission, instrument, mode : str</span>
+<span class="sd">        Names, in lower case. Instrument and mode can be ``None``.</span>
+<span class="sd">    known : bool</span>
+<span class="sd">        Whether the mission is in our records or in the HEASARC database.</span>
+<span class="sd">    time_column, channel_column, detector_column : str</span>
+<span class="sd">        Columns with the times, the energy channels and the detector numbers.</span>
+<span class="sd">        ``detector_column`` is ``"NONE"`` if there is no such column.</span>
+<span class="sd">    events_extension : str</span>
+<span class="sd">        Extension of the FITS file containing the events.</span>
+<span class="sd">    gti_extensions : str</span>
+<span class="sd">        Extensions that can contain the good time intervals, separated by commas.</span>
+<span class="sd">    kev_per_channel, energy_offset_kev, first_channel : float</span>
+<span class="sd">        The energy in keV is</span>
+<span class="sd">        ``energy_offset_kev + kev_per_channel * (channel - first_channel)``, the center of the</span>
+<span class="sd">        channel. If ``energy_offset_kev`` is ``None``, the first channel starts at 0 keV, and</span>
+<span class="sd">        so its center is at half the width of a channel.</span>
+<span class="sd">        ``kev_per_channel`` is ``None`` if there is no such relation.</span>
+<span class="sd">    energy_function : str</span>
+<span class="sd">        For more complicated conversions, a function written as ``"module:function"``.</span>
+<span class="sd">    energy_extension : str</span>
+<span class="sd">        If the energies of the channels are in the event file, the extension containing them.</span>
+<span class="sd">    """</span>
+
+    <span class="n">mission</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">instrument</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">mode</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">known</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">time_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"TIME"</span>
+    <span class="n">events_extension</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"EVENTS"</span>
+    <span class="n">gti_extensions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"GTI,STDGTI"</span>
+    <span class="n">channel_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PI"</span>
+    <span class="n">detector_column</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"NONE"</span>
+    <span class="n">kev_per_channel</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">energy_offset_kev</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">first_channel</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">energy_function</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">energy_extension</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+<div class="viewcode-block" id="InstrumentInfo.get_energy_converter">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.instruments.InstrumentInfo.get_energy_converter">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_energy_converter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">epoch</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Get the function that converts channels to the energies of their centers, in keV.</span>
+
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        epoch : float</span>
+<span class="sd">            Date of the observation (MJD), for the instruments whose conversion changes in time.</span>
+
+<span class="sd">        Returns</span>
+<span class="sd">        -------</span>
+<span class="sd">        func : function</span>
+<span class="sd">            Function of the channel. It also accepts keyword arguments such as ``detector_id``,</span>
+<span class="sd">            that are ignored if the conversion does not need them.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy_function</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">import_function</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">energy_function</span><span class="p">)(</span><span class="bp">self</span><span class="o">.</span><span class="n">instrument</span><span class="p">,</span> <span class="n">epoch</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy_extension</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"The energies of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">mission</span><span class="si">}</span><span class="s2"> channels are in the </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">energy_extension</span><span class="si">}</span><span class="s2"> "</span>
+                <span class="s2">"extension of each event file"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">kev_per_channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No energy conversion is known for mission </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">mission</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="n">offset</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy_offset_kev</span>
+        <span class="k">if</span> <span class="n">offset</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">offset</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">kev_per_channel</span> <span class="o">/</span> <span class="mi">2</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">convert</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">first_channel</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">channel</span> <span class="o">=</span> <span class="n">channel</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">first_channel</span>
+            <span class="k">return</span> <span class="n">channel</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">kev_per_channel</span> <span class="o">+</span> <span class="n">offset</span>
+
+        <span class="k">return</span> <span class="n">convert</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">import_function</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Import a function from its name, written as ``"module:function"``.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; import_function("math:sqrt")(4)</span>
+<span class="sd">    2.0</span>
+<span class="sd">    """</span>
+    <span class="n">module</span><span class="p">,</span> <span class="n">function</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">importlib</span><span class="o">.</span><span class="n">import_module</span><span class="p">(</span><span class="n">module</span><span class="p">),</span> <span class="n">function</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_value</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">where</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raise an error if the value of a key is not of the right kind."""</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ALL_KEYS</span><span class="p">:</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Unknown key </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">."</span>
+        <span class="n">close</span> <span class="o">=</span> <span class="n">difflib</span><span class="o">.</span><span class="n">get_close_matches</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">ALL_KEYS</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">close</span><span class="p">:</span>
+            <span class="n">message</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" Did you mean </span><span class="si">{</span><span class="n">close</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2">?"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">message</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">" The valid keys are: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ALL_KEYS</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">NUMBER_KEYS</span><span class="p">,</span> <span class="o">*</span><span class="n">LINEAR_KEYS</span><span class="p">):</span>
+        <span class="n">valid</span><span class="p">,</span> <span class="n">kind</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">),</span> <span class="s2">"a number"</span>
+    <span class="k">elif</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">LIST_KEYS</span><span class="p">:</span>
+        <span class="n">valid</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">)</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="s2">"a list of names"</span>
+    <span class="k">elif</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">FUNCTION_KEYS</span><span class="p">:</span>
+        <span class="n">valid</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">))</span> <span class="o">==</span> <span class="mi">2</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">))</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="s2">"text like 'module:function'"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">valid</span><span class="p">,</span> <span class="n">kind</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">),</span> <span class="s2">"text"</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">valid</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> should be </span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_table</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">names</span><span class="p">,</span> <span class="n">fname</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Check a table of a configuration file, and return it with lower-case names."""</span>
+    <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="s1">'.'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="si">}</span><span class="s2">] of </span><span class="si">{</span><span class="n">fname</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">names</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> in </span><span class="si">{</span><span class="n">fname</span><span class="si">}</span><span class="s2"> should be a table, like [</span><span class="si">{</span><span class="n">names</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">]"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">3</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Too many levels in </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: use [mission.instrument.mode] at most"</span><span class="p">)</span>
+    <span class="n">checked</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">checked</span><span class="p">[</span><span class="n">key</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="o">=</span> <span class="n">_check_table</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">[</span><span class="o">*</span><span class="n">names</span><span class="p">,</span> <span class="n">key</span><span class="p">],</span> <span class="n">fname</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="n">_check_value</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"aliases"</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"'aliases' in </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> is only allowed in the table of a mission"</span><span class="p">)</span>
+        <span class="n">checked</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="n">linear</span> <span class="o">=</span> <span class="p">[</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">LINEAR_KEYS</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">table</span><span class="p">][:</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">used</span> <span class="o">=</span> <span class="n">linear</span> <span class="o">+</span> <span class="p">[</span><span class="n">key</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"energy_function"</span><span class="p">,</span> <span class="s2">"energy_extension"</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">table</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">used</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2"> has both </span><span class="si">{</span><span class="n">used</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">!r}</span><span class="s2"> and </span><span class="si">{</span><span class="n">used</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">!r}</span><span class="s2">: choose one"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">checked</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_merge</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Update a table with another one, in place.</span>
+
+<span class="sd">    The keys giving the energy are replaced together, because an offset makes no sense with</span>
+<span class="sd">    the channel width of another conversion.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; old = {"kev_per_channel": 2, "energy_offset_kev": 1, "time_column": "T"}</span>
+<span class="sd">    &gt;&gt;&gt; _merge(old, {"kev_per_channel": 3})</span>
+<span class="sd">    {'time_column': 'T', 'kev_per_channel': 3}</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">key</span> <span class="ow">in</span> <span class="n">new</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">ENERGY_KEYS</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">LINEAR_KEYS</span><span class="p">,</span> <span class="o">*</span><span class="n">ENERGY_KEYS</span><span class="p">):</span>
+            <span class="n">old</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">new</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="n">_merge</span><span class="p">(</span><span class="n">old</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">{}),</span> <span class="n">value</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">old</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="k">return</span> <span class="n">old</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_add_file</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Add the content of a configuration file to ``records`` and ``aliases``."""</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fobj</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">fobj</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">tomllib</span><span class="o">.</span><span class="n">TOMLDecodeError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">fname</span><span class="si">}</span><span class="s2"> is not a valid TOML file: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">table</span> <span class="ow">in</span> <span class="n">content</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">table</span> <span class="o">=</span> <span class="n">_check_table</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">fname</span><span class="p">)</span>
+        <span class="n">mission</span> <span class="o">=</span> <span class="n">aliases</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+        <span class="k">for</span> <span class="n">alias</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"aliases"</span><span class="p">,</span> <span class="p">[]):</span>
+            <span class="n">aliases</span><span class="p">[</span><span class="n">alias</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="o">=</span> <span class="n">mission</span>
+        <span class="n">_merge</span><span class="p">(</span><span class="n">records</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="p">{}),</span> <span class="n">table</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_get_records</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Get all records and aliases, reading the files the first time."""</span>
+    <span class="k">global</span> <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span>
+    <span class="k">if</span> <span class="n">_records</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
+        <span class="n">user_files</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">getenv</span><span class="p">(</span><span class="n">ENVIRONMENT_VARIABLE</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">pathsep</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">fname</span> <span class="ow">in</span> <span class="p">[</span><span class="n">BUILTIN_FILE</span><span class="p">,</span> <span class="o">*</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">user_files</span><span class="p">)]:</span>
+            <span class="n">_add_file</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="n">fname</span><span class="p">),</span> <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span><span class="p">)</span>
+        <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span> <span class="o">=</span> <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span>
+    <span class="k">return</span> <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span>
+
+
+<div class="viewcode-block" id="load_instrument_file">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.instruments.load_instrument_file">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_instrument_file</span><span class="p">(</span><span class="n">fname</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Add missions and instruments from a configuration file, or change the known ones.</span>
+
+<span class="sd">    The file only needs to contain what is new. It is valid until Python is closed. To load a</span>
+<span class="sd">    file every time, write its name in the environment variable ``STINGRAY_INSTRUMENTS``.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    fname : str</span>
+<span class="sd">        Name of the file, in TOML format. The valid keys are described in the documentation.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; import os, tempfile</span>
+<span class="sd">    &gt;&gt;&gt; from stingray.mission_support import get_rough_conversion_function</span>
+<span class="sd">    &gt;&gt;&gt; with tempfile.TemporaryDirectory() as folder:</span>
+<span class="sd">    ...     fname = os.path.join(folder, "my_missions.toml")</span>
+<span class="sd">    ...     with open(fname, "w") as fobj:</span>
+<span class="sd">    ...         _ = fobj.write("[mymission]\\nkev_per_channel = 0.5")</span>
+<span class="sd">    ...     load_instrument_file(fname)</span>
+<span class="sd">    &gt;&gt;&gt; get_rough_conversion_function("MyMission")(4)</span>
+<span class="sd">    2.25</span>
+<span class="sd">    &gt;&gt;&gt; reset_instrument_records()</span>
+<span class="sd">    """</span>
+    <span class="k">global</span> <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span>
+    <span class="c1"># Work on copies, so that a mistake in the file leaves everything as it was.</span>
+    <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">_get_records</span><span class="p">())</span>
+    <span class="n">_add_file</span><span class="p">(</span><span class="n">fname</span><span class="p">,</span> <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span><span class="p">)</span>
+    <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span> <span class="o">=</span> <span class="n">records</span><span class="p">,</span> <span class="n">aliases</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loaded instrument records from </span><span class="si">{</span><span class="n">fname</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="reset_instrument_records">
+<a class="viewcode-back" href="../../../api.html#stingray.mission_support.instruments.reset_instrument_records">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">reset_instrument_records</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Forget the files loaded with :func:`load_instrument_file`."""</span>
+    <span class="k">global</span> <span class="n">_records</span><span class="p">,</span> <span class="n">_aliases</span>
+    <span class="n">_records</span> <span class="o">=</span> <span class="n">_aliases</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">resolve_alias</span><span class="p">(</span><span class="n">mission</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get the main name of a mission, in lower case.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; resolve_alias("Chandra")</span>
+<span class="sd">    'axaf'</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_get_records</span><span class="p">()[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="n">mission</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_recorded_missions</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Get the main names of all missions in our records, in lower case."""</span>
+    <span class="k">return</span> <span class="nb">set</span><span class="p">(</span><span class="n">_get_records</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">get_own_record</span><span class="p">(</span><span class="n">mission</span><span class="p">,</span> <span class="n">instrument</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Get our record, joining the tables of the mission, the instrument and the mode."""</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">_get_records</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">resolve_alias</span><span class="p">(</span><span class="n">mission</span><span class="p">),</span> <span class="p">{})</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">instrument</span><span class="p">,</span> <span class="n">mode</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="n">_merge</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)})</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">table</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="p">{})</span>
+    <span class="k">return</span> <span class="n">record</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">add_records_to_xselect</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="n">mission</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Add our record of a mission to its entry in the HEASARC database, in place."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="n">entry</span><span class="p">,</span> <span class="n">table</span><span class="p">):</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">}</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">add</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">key</span><span class="o">.</span><span class="n">upper</span><span class="p">()),</span> <span class="p">{}),</span> <span class="n">value</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">XSELECT_KEYS</span><span class="p">:</span>
+                <span class="n">entry</span><span class="p">[</span><span class="n">XSELECT_KEYS</span><span class="p">[</span><span class="n">key</span><span class="p">]]</span> <span class="o">=</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="n">value</span>
+
+    <span class="n">add</span><span class="p">(</span><span class="n">info</span><span class="p">,</span> <span class="n">_get_records</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">resolve_alias</span><span class="p">(</span><span class="n">mission</span><span class="p">),</span> <span class="p">{}))</span>
+    <span class="k">return</span> <span class="n">info</span>
+</pre></div>
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right"> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>

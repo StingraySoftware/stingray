@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Stingray: Next-Generation Spectral Timing &#8212; stingray v3.0.0rc5.dev57+ge9a494cdb</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="_static/css/custom.css?v=17ab1725" />
+    
+    <script src="_static/jquery.js?v=5d32c60e"></script>
+    <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="_static/documentation_options.js?v=306be629"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script type="text/javascript" src="_static/sidebar.js"></script>
+    <script type="text/javascript" src="_static/copybutton.js"></script>
+    <link rel="icon" href="_static/stingray_logo.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Installation" href="install.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="#"><span id="logotext1">Sting</span><span id="logotext2">ray</span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="genindex.html">Index</a></li>
+    <li><a title="Module Index" href="py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="install.html" title="Installation">
+	  next &raquo;
+	</a>
+      </li>
+      <li>
+	<a href="#">stingray v3.0.0rc5.dev57+ge9a494cdb</a>
+	 &#187;
+      </li>
+      
+       
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="stingray-next-generation-spectral-timing">
+<h1>Stingray: Next-Generation Spectral Timing<a class="headerlink" href="#stingray-next-generation-spectral-timing" title="Link to this heading">¶</a></h1>
+<a class="reference internal image-reference" href="_images/stingray_logo.png"><img alt="Stingray logo, outline of a stingray on top of a graph of the power spectrum of an X-ray binary" class="align-center" height="279" src="_images/stingray_logo.png" width="280" />
+</a>
+<table class="docutils align-center">
+<thead>
+<tr class="row-odd"><th class="head"><p>Usage</p></th>
+<th class="head"><p>Release</p></th>
+<th class="head"><p>Development</p></th>
+<th class="head"><p>Community</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><img alt="Python Version from PEP 621 TOML" src="https://img.shields.io/python/required-version-toml?tomlFilePath=https://raw.githubusercontent.com/stingraysoftware/stingray/main/pyproject.toml" /></p></td>
+<td><p><a class="reference external" href="https://github.com/StingraySoftware/stingray/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/StingraySoftware/stingray" /></a></p></td>
+<td><p><a class="reference external" href="https://github.com/StingraySoftware/stingray/actions/"><img alt="Build Status Master" src="https://github.com/StingraySoftware/stingray/workflows/CI%20Tests/badge.svg" /></a></p></td>
+<td><p><a class="reference external" href="https://join.slack.com/t/stingraysoftware/shared_invite/zt-49kv4kba-mD1Y~s~rlrOOmvqM7mZugQ"><img alt="Slack" src="https://img.shields.io/badge/Join%20Our%20Community-Slack-blue" /></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference external" href="https://docs.stingray.science/"><img alt="Docs" src="https://img.shields.io/badge/docs-latest-brightgreen.svg?style=flat" /></a></p></td>
+<td><p><a class="reference external" href="https://doi.org/10.21105/joss.07389"><img alt="joss" src="https://joss.theoj.org/papers/10.21105/joss.07389/status.svg" /></a></p></td>
+<td><p><a class="reference external" href="https://www.repostatus.org/#active"><img alt="Project Status: Active – The project has reached a stable, usable state and is being actively developed." src="https://www.repostatus.org/badges/latest/active.svg" /></a></p></td>
+<td><p><a class="reference external" href="https://github.com/pyOpenSci/software-submission/issues/201"><img alt="pyOpenSci Peer-Reviewed" src="https://pyopensci.org/badges/peer-reviewed.svg" /></a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://opensource.org/licenses/MIT"><img alt="License" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a></p></td>
+<td><p><a class="reference external" href="https://doi.org/10.5281/zenodo.1490116"><img alt="doi" src="https://zenodo.org/badge/DOI/10.5281/zenodo.1490116.svg" /></a></p></td>
+<td><p><a class="reference external" href="https://codecov.io/gh/StingraySoftware/stingray"><img alt="Coverage Status Master" src="https://codecov.io/gh/StingraySoftware/stingray/branch/master/graph/badge.svg?token=FjWeFfhU9F" /></a></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Stingray is a Python library designed to perform time series analysis and related tasks on astronomical light curves.
+It supports a range of commonly-used Fourier analysis techniques, as well as extensions for analyzing pulsar data, simulating data sets, and statistical modeling.
+Stingray is designed to be easy to extend, and easy to incorporate into data analysis workflows and pipelines.</p>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>If you use Stingray for work presented in a publication or talk, please help the project by providing a proper <a class="reference internal" href="citing.html"><span class="doc">citation</span></a>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Are you upgrading from Stingray 2? Some scripts need small changes, and some results are
+different: see <a class="reference internal" href="whats_new_3.0.html"><span class="doc">What’s new in Stingray 3.0 and how to migrate</span></a>.</p>
+</div>
+<section id="installation">
+<h2>Installation<a class="headerlink" href="#installation" title="Link to this heading">¶</a></h2>
+<p>Install Stingray with <code class="docutils literal notranslate"><span class="pre">pip</span></code> or <code class="docutils literal notranslate"><span class="pre">conda</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install stingray
+</pre></div>
+</div>
+<p>or:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ conda install -c conda-forge stingray
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="install.html"><span class="doc">installation page</span></a> lists the optional packages that make Stingray faster or
+add features, and explains how to test your installation.</p>
+</section>
+<section id="where-to-start">
+<h2>Where to start<a class="headerlink" href="#where-to-start" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>New to these methods?</strong> The <a class="reference internal" href="basics.html"><span class="doc">animations on the basics</span></a> show what Fourier transforms,
+cross spectra and bispectra do, without any code.</p></li>
+<li><p><strong>New to Stingray?</strong> The <a class="reference internal" href="notebooks/Spectral%20Timing/Spectral%20Timing%20Exploration.html"><span class="doc">first tutorial</span></a> goes through the analysis of a
+black hole binary observed with NICER, from the event file to power spectra, time lags and
+covariance spectra.</p></li>
+<li><p><strong>Looking for how to do something?</strong> Each page of the <a class="reference internal" href="#tutorials"><span class="std std-ref">Tutorials</span></a> covers a type of data
+or of analysis, with examples that you can copy.</p></li>
+<li><p><strong>Want to know where the numbers come from?</strong> The pages under <a class="reference internal" href="#methods"><span class="std std-ref">Methods explained</span></a> explain how
+Stingray calculates noise levels, error bars, coherence and time lags, and how far you can
+trust them.</p></li>
+<li><p><strong>Looking for a function or a class?</strong> See the <a class="reference internal" href="api.html"><span class="doc">Stingray API</span></a>.</p></li>
+</ul>
+<p>All tutorials are Jupyter notebooks. To run them on your computer, clone the <a class="reference external" href="https://github.com/StingraySoftware/notebooks">notebooks repository</a>.</p>
+</section>
+<section id="features">
+<h2>Features<a class="headerlink" href="#features" title="Link to this heading">¶</a></h2>
+<p><strong>Data handling and simulation</strong></p>
+<ul class="simple">
+<li><p>loading event lists from FITS files of many X-ray missions (e.g. RXTE/PCA, NuSTAR/FPM, XMM-Newton/EPIC, NICER/XTI), and from <a class="reference internal" href="instruments.html"><span class="doc">missions that you describe</span></a></p></li>
+<li><p>constructing light curves and time series from event data</p></li>
+<li><p>various operations on time series (e.g. addition, subtraction, joining, and truncation)</p></li>
+<li><p>Good Time Interval operations</p></li>
+<li><p>filling gaps in light curves with statistically sound fake data</p></li>
+<li><p>simulating a light curve with a given power spectrum</p></li>
+<li><p>simulating a light curve from another light curve and a 1-d (time) or 2-d (time-energy) impulse response</p></li>
+<li><p>simulating an event list from a given light curve <em>and</em> with a given energy spectrum</p></li>
+</ul>
+<p><strong>Fourier methods</strong></p>
+<ul class="simple">
+<li><p>power spectra and cross spectra, also averaged, in Leahy, fractional rms, absolute rms and no normalization</p></li>
+<li><p>dynamical power spectra and cross spectra</p></li>
+<li><p>Lomb-Scargle power spectra and cross spectra, for data with gaps</p></li>
+<li><p>multitaper periodograms, that have less noise</p></li>
+<li><p>coherence, time lags and phase lags</p></li>
+<li><p>variability as a function of energy: rms, covariance and lag spectra</p></li>
+<li><p>bispectra and bicoherence</p></li>
+<li><p>power colors</p></li>
+<li><p>maximum likelihood and Bayesian fitting of power spectra, and searches for quasi-periodic oscillations</p></li>
+<li><p>corrections for dead time</p></li>
+</ul>
+<p><strong>Other time series methods</strong></p>
+<ul class="simple">
+<li><p>pulsar searches with epoch folding, phase dispersion minimization, the <span class="math notranslate nohighlight">\(Z^2_n\)</span> test and the <span class="math notranslate nohighlight">\(H\)</span> test</p></li>
+<li><p>Gaussian Processes for QPO studies</p></li>
+<li><p>cross-correlation and autocorrelation functions</p></li>
+<li><p>Bayesian excess variance</p></li>
+</ul>
+<p><strong>Future plans</strong></p>
+<ul class="simple">
+<li><p>phase-resolved spectroscopy of quasi-periodic oscillations</p></li>
+<li><p>Fourier-frequency-resolved spectroscopy</p></li>
+<li><p>full HEASARC-compatible mission support</p></li>
+<li><p>binary pulsar searches</p></li>
+</ul>
+<p>We welcome feature requests: if you need a particular tool that’s currently not available or have a new method you think might be usefully implemented in Stingray, please <a class="reference internal" href="contributing.html"><span class="doc">get in touch</span></a>!</p>
+</section>
+<section id="getting-started">
+<h2>Getting started<a class="headerlink" href="#getting-started" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="basics.html">The basics, with animations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/Spectral%20Timing/Spectral%20Timing%20Exploration.html">Spectral timing of a black hole binary with NICER</a></li>
+<li class="toctree-l1"><a class="reference internal" href="whats_new_3.0.html">What’s new in Stingray 3.0 and how to migrate</a></li>
+</ul>
+</div>
+</section>
+<section id="tutorials">
+<span id="id1"></span><h2>Tutorials<a class="headerlink" href="#tutorials" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="timeseries.html">Event lists, light curves and time series</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/EventList/EventList%20Tutorial.html">Event lists</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Lightcurve/Lightcurve%20tutorial.html">Light curves</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Lightcurve/Analyze%20light%20curves%20chunk%20by%20chunk%20-%20an%20example.html">Analyzing light curves in segments: the rms-intensity diagram</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/StingrayTimeseries/StingrayTimeseries%20Tutorial.html">Generic time series</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/StingrayTimeseries/Working%20with%20weights%20and%20polarization.html">Weighted events and polarization</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Performance/Dealing%20with%20large%20data%20files.html">Working with very large data files</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="core.html">Fourier analysis</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Powerspectrum/Powerspectrum_tutorial.html">Power spectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Crossspectrum/Crossspectrum_tutorial.html">Cross spectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/DynamicalPowerspectrum/DynamicalPowerspectrum_tutorial_%5Bfake_data%5D.html">Dynamical power spectra: simulated data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/DynamicalPowerspectrum/DynamicalPowerspectrum_tutorial_%5Breal_data%5D.html">Dynamical power spectra: following a QPO in RXTE data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Bispectrum/bispectrum_tutorial.html">Bispectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Multitaper/multitaper_example.html">Multitaper periodograms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Window%20Functions/window_functions.html">Window functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/CrossCorrelation/cross_correlation_notebook.html">Cross-correlation and autocorrelation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Bexvar/Bexvar%20tutorial.html">Bayesian excess variance (bexvar)</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="gaps.html">Data with gaps</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/GappyObservations/Treating%20gappy%20observations%20with%20Lomb-Scargle%20and%20GtiCorrPowerspectrum.html">Observations with gaps: Lomb-Scargle and <code class="docutils literal notranslate"><span class="pre">GtiCorrPowerspectrum</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/LombScargle/LombScarglePowerspectrum_tutorial.html">Lomb-Scargle power spectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/LombScargle/LombScargleCrossspectrum_tutorial.html">Lomb-Scargle cross spectra</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="modeling.html">Modeling</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Modeling/ModelingExamples.html">Fitting power spectra and cross spectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Modeling/GP_Modeling/GP_modeling_tutorial.html">Gaussian processes</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="pulsar.html">Pulsars</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Pulsar/Pulsar%20search%20with%20epoch%20folding%20and%20Z%20squared.html">Pulsation searches: epoch folding and Z-squared</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Pulsar/Phase%20Dispersion%20Minimization.html">Phase dispersion minimization</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="simulator.html">Simulations</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Simulator%20Tutorial.html">Simulating light curves with the <code class="docutils literal notranslate"><span class="pre">Simulator</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Power%20Spectral%20Models.html">Power spectral models for simulations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Lag%20Analysis.html">Lag analysis of simulated light curves</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Transfer%20Functions/TransferFunction%20Tutorial.html">Transfer functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Transfer%20Functions/Data%20Preparation.html">Digitizing a transfer function from a figure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Concepts/PowerLaw%20Spectrum.html">Light curves from power-law power spectra</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Concepts/Simulator.html">Lags from impulse responses, step by step</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Concepts/Inverse%20Transform%20Sampling.html">Inverse transform sampling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/Simulator/Concepts/Simulate%20Event%20Lists%20With%20Inverse%20CDF.html">Event lists from light curves: the inverse CDF method</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="dataexplo.html">Examples with real data</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/DataQuickLook/Quicklook%20NuSTAR%20data%20with%20Stingray.html">A quick look at a NuSTAR observation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="notebooks/LAXPC%20analysis/laxpc_analysis.html">AstroSat/LAXPC data of the Crab pulsar</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+<section id="methods-explained">
+<span id="methods"></span><h2>Methods explained<a class="headerlink" href="#methods-explained" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="ft_method.html">Choosing the Fourier transform method for event data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="error_bars.html">Poisson noise, Gaussian noise and error bars</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cross_spectrum.html">Cross spectrum and lags</a></li>
+<li class="toctree-l1"><a class="reference internal" href="coherence.html">Coherence and its uncertainty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="lag_energy.html">Time lags as a function of energy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="bispectrum.html">Bispectrum and bicoherence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="lombscargle_lags.html">Time lags from Lomb-Scargle cross spectra</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deadtime.html">Dealing with dead time</a></li>
+<li class="toctree-l1"><a class="reference internal" href="instruments.html">Using data from other missions</a></li>
+</ul>
+</div>
+</section>
+<section id="reference">
+<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api.html">Stingray API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="history.html">History and changelog</a></li>
+</ul>
+</div>
+<ul class="simple">
+<li><p><a class="reference internal" href="genindex.html"><span class="std std-ref">Index</span></a></p></li>
+<li><p><a class="reference internal" href="py-modindex.html"><span class="std std-ref">Module Index</span></a></p></li>
+<li><p><a class="reference internal" href="search.html"><span class="std std-ref">Search Page</span></a></p></li>
+</ul>
+</section>
+<section id="the-project">
+<h2>The project<a class="headerlink" href="#the-project" title="Link to this heading">¶</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="contributing.html">Get Help, Report Bugs or Contribute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Setting up for development</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ai_policy.html">Using AI tools to contribute (policy)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="citing.html">Citing Stingray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acknowledgements.html">Acknowledgements</a></li>
+</ul>
+</div>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Page Contents</h3>
+<ul>
+<li><a class="reference internal" href="#">Stingray: Next-Generation Spectral Timing</a><ul>
+<li><a class="reference internal" href="#installation">Installation</a></li>
+<li><a class="reference internal" href="#where-to-start">Where to start</a></li>
+<li><a class="reference internal" href="#features">Features</a></li>
+<li><a class="reference internal" href="#getting-started">Getting started</a></li>
+<li><a class="reference internal" href="#tutorials">Tutorials</a></li>
+<li><a class="reference internal" href="#methods-explained">Methods explained</a></li>
+<li><a class="reference internal" href="#reference">Reference</a></li>
+<li><a class="reference internal" href="#the-project">The project</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="_sources/index.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2027, Stingray Developers.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+    Last built 01 Jan 2027. <br/>
+  </p>
+</footer>
+  </body>
+</html>
