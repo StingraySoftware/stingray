@@ -1462,6 +1462,17 @@ class TestLightcurve(object):
         assert plt.fignum_exists(1)
         plt.close("all")
 
+    def test_plot_btis_on_given_axes(self):
+        """this test checks if the red band is on the correct (bad time interval) graph"""
+        time = np.arange(0, 50)
+        counts = time + 30
+        bad = Lightcurve(time, counts, gti=[[-0.5, 10], [30, 49.5]], dt=1)
+        fig, (top, bottom) = plt.subplots(2, 1)
+        bad.plot(ax=top)
+        assert len(top.patches) == 1
+        assert len(bottom.patches) == 0
+        plt.close("all")
+
     def test_plot_title(self):
         lc = Lightcurve(self.times, self.counts)
         with warnings.catch_warnings():
