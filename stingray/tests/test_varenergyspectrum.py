@@ -200,6 +200,30 @@ class TestCountSpectrum(object):
         ctsspec = CountSpectrum(self.events, [1.5, 3.5, 6.5], use_pi=use_pi)
         assert np.allclose(ctsspec.spectrum, 2)
 
+    def test_counts_only_inside_gtis(self):
+        """Events outside the GTIs are not counted, as with light curves."""
+        rng = np.random.default_rng(1)
+        times = np.sort(rng.uniform(0, 100, 1000))
+        energy = rng.uniform(1, 10, 1000)
+        events = EventList(time=times, energy=energy, gti=[[0, 40], [60, 100]])
+        edges = [1, 4, 10]
+        good = (times < 40) | (times > 60)
+        expected = np.histogram(energy[good], bins=edges)[0]
+
+        spec = CountSpectrum(events, edges)
+        assert np.array_equal(spec.spectrum, expected)
+        assert np.allclose(spec.spectrum_error, np.sqrt(expected))
+
+        bands = [events.filter_energy_range([e0, e1]) for e0, e1 in zip(edges[:-1], edges[1:])]
+        from_lcs = CountSpectrum([band.to_lc(1.0) for band in bands], edges)
+        assert np.array_equal(from_lcs.spectrum, expected)
+
+    def test_counts_with_default_gti_and_empty_band(self):
+        """The first and last event are counted, and a band can have no events."""
+        events = EventList(time=self.times, energy=self.energy)
+        spec = CountSpectrum(events, [1.5, 3.5, 6.5, 8])
+        assert np.array_equal(spec.spectrum, [2, 2, 0])
+
 
 @pytest.mark.parametrize("two_detectors", [False, True])
 @pytest.mark.parametrize("func", [RmsSpectrum, LagSpectrum, CovarianceSpectrum])

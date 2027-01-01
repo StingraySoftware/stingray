@@ -1061,7 +1061,7 @@ class ExcessVarianceSpectrum(VarEnergySpectrum):
 class CountSpectrum(VarEnergySpectrum):
     """Calculate the energy spectrum.
 
-    For each energy interval, compute the counts.
+    For each energy interval, compute the counts inside the good time intervals.
 
     Parameters
     ----------
@@ -1114,7 +1114,11 @@ class CountSpectrum(VarEnergySpectrum):
                 self.spectrum_error[i] = np.sqrt(np.sum(sub_band.variance[good]))
                 continue
 
-            sp = sub_band.time.size
+            times = sub_band.time
+            if times.size > 0:
+                times = times[create_gti_mask(times, self.gti, dt=0)]
+
+            sp = times.size
             self.spectrum[i] = sp
             self.spectrum_error[i] = np.sqrt(sp)
 
