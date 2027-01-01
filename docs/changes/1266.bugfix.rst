@@ -1,0 +1,1 @@
+``CountSpectrum`` counts only the events inside the GTIs. It counted all the events of an event list, while with light curves it already used the GTIs.
