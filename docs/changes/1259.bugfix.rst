@@ -1,0 +1,1 @@
+Fixed ``phaseogram`` shifting ``pepoch`` by ``-mjdref * 86400`` seconds when ``mjdref`` is set and ``pepoch`` is ``None``.
