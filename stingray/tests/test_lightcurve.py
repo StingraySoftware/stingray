@@ -719,6 +719,36 @@ class TestLightcurve(object):
         assert np.allclose(lc.countrate, lc1.countrate + lc2.countrate)
         assert lc1.mjdref == lc.mjdref
 
+    @pytest.mark.parametrize("inplace", [False, True])
+    def test_add_poisson_errors(self, inplace):
+        """Adding Poisson light curves gives the same errors as binning the combined photons."""
+        rng = np.random.default_rng(1)
+        photons1 = np.sort(rng.uniform(0, 100, 150))
+        photons2 = np.sort(rng.uniform(0, 100, 150))
+        lc1 = Lightcurve.make_lightcurve(photons1, dt=1, tstart=0, tseg=100)
+        lc2 = Lightcurve.make_lightcurve(photons2, dt=1, tstart=0, tseg=100)
+        expected = Lightcurve.make_lightcurve(
+            np.sort(np.concatenate([photons1, photons2])), dt=1, tstart=0, tseg=100
+        )
+
+        total = lc1.add(lc2, inplace=inplace) if inplace else lc1 + lc2
+        assert total.err_dist == "poisson"
+        assert np.allclose(total.counts, expected.counts)
+        assert np.allclose(total.counts_err, expected.counts_err)
+        assert np.allclose(total.countrate_err, expected.countrate_err)
+
+        # Chaining rebin() on the summed light curve must keep Poisson errors too
+        expected_rebinned = expected.rebin(10)
+        total_rebinned = total.rebin(10)
+        assert np.allclose(total_rebinned.counts_err, expected_rebinned.counts_err)
+
+    def test_add_keeps_input_errors(self):
+        """Error bars given by the user are still added in quadrature."""
+        lc1 = Lightcurve(self.times, [1, 0, 2, 3], err=[2.0] * 4, dt=1)
+        lc2 = Lightcurve(self.times, [0, 1, 1, 0], err=[3.0] * 4, dt=1)
+        total = lc1 + lc2
+        assert np.allclose(total.counts_err, np.sqrt(13))
+
     def test_sub_with_diff_time_arrays(self):
         _times = [1.1, 2.1, 3.1, 4.1, 5.1]
         _counts = [2, 2, 2, 2, 2]

@@ -743,7 +743,16 @@ class Lightcurve(StingrayTimeseries):
         err_dist, (err_self, err_other) = _errors_to_combine(
             [self, other], keep_poisson=operation is np.add
         )
-        new_counts_err = utils.sqsum(err_self[mask_self], err_other[mask_other])
+        # Adding the squares of symmetrical Poisson errors overestimates the error bars.
+        if (
+            operation is np.add
+            and err_dist == "poisson"
+            and self._has_default_poisson_errors()
+            and other._has_default_poisson_errors()
+        ):
+            new_counts_err = None
+        else:
+            new_counts_err = utils.sqsum(err_self[mask_self], err_other[mask_other])
 
         lc_new = Lightcurve(
             new_time,
