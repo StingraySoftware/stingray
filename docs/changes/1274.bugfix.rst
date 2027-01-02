@@ -1,0 +1,1 @@
+``Lightcurve.meancounts`` and ``Lightcurve.meanrate`` now return updated values when good time intervals are changed or cleared.
