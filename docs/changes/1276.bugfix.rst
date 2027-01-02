@@ -1,0 +1,1 @@
+Fixed ``StingrayTimeseries.fill_bad_time_intervals`` indexing unmasked arrays with masked buffer indices, which could sample out-of-GTI values into filled gaps.
