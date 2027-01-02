@@ -322,9 +322,10 @@ class EventList(StingrayTimeseries):
             array_attrs = self.array_attrs()
 
         ranges = [self.gti[0, 0], self.gti[-1, 1]]
-        nbins = int((ranges[1] - ranges[0]) / dt)
+        # As in ``Lightcurve.make_lightcurve``: if we are missing the last bin by just 1%, round up
+        nbins = int((ranges[1] - ranges[0]) / dt + 0.01)
         ranges = [ranges[0], ranges[0] + nbins * dt]
-        times = np.arange(ranges[0] + dt * 0.5, ranges[1], dt)
+        times = ranges[0] + (np.arange(nbins) + 0.5) * dt
 
         counts = histogram(self.time, range=ranges, bins=nbins)
 
