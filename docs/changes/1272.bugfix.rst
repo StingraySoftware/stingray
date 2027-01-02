@@ -1,0 +1,1 @@
+Fixed the timestamps of impulse-response simulated light curves so they align with the input grid and recover delays accurately.
