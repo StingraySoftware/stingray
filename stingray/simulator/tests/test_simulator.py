@@ -1,11 +1,13 @@
 import numpy as np
+from contextlib import nullcontext
 import os
 import warnings
 
 from scipy.interpolate import interp1d
 import pytest
 import astropy.modeling.models
-from stingray import Lightcurve, Crossspectrum, sampledata, Powerspectrum
+from stingray import Lightcurve, Crossspectrum, AveragedCrossspectrum, sampledata, Powerspectrum
+from stingray.exceptions import StingrayWarning
 from stingray.simulator import Simulator
 from stingray.simulator import models
 
@@ -810,6 +812,79 @@ class TestSimulator(object):
 
         assert np.abs(5 - h_cutoffs[0]) < np.sqrt(5)
         assert np.abs(5 - h_cutoffs[1]) < np.sqrt(5)
+
+    @pytest.mark.parametrize("mode", ["same", "filtered", "full"])
+    def test_impulse_response_timestamps_and_addition(self, mode):
+        """Output timestamps from impulse-response simulation match the input grid
+        (shifted by ``len(h) - 1`` bins in ``'filtered'`` mode) so light curves can
+        be added directly without manual shifting."""
+        dt = 0.1
+        sim = Simulator(N=64, mean=10.0, dt=dt, rms=0.2, tstart=10.0, random_state=1)
+        h = np.zeros(6)
+        h[2] = 1.0
+        lc_in = sim.simulate(0)
+
+        out = sim.simulate(lc_in, h, mode)
+        start = len(h) - 1 if mode == "filtered" else 0
+        expected_time = dt * np.arange(start, start + len(out)) + lc_in.time[0]
+        np.testing.assert_allclose(out.time, expected_time)
+
+        gti_warn = (
+            pytest.warns(UserWarning, match="good time intervals")
+            if mode == "filtered"
+            else nullcontext()
+        )
+        with gti_warn:
+            summed = lc_in + out
+        expected_len = len(lc_in) - start
+        assert len(summed) == expected_len
+        np.testing.assert_allclose(summed.time, lc_in.time[start : start + expected_len])
+
+        # Raw array input uses Simulator.tstart
+        out_arr = sim.simulate(lc_in.counts, h, mode)
+        np.testing.assert_allclose(out_arr.time, expected_time)
+
+        # Lightcurve input preserves its own tstart and mjdref
+        lc_ext = Lightcurve(
+            dt * np.arange(64) + 50.0,
+            lc_in.counts,
+            err=np.zeros(64),
+            err_dist="gauss",
+            dt=dt,
+            mjdref=58000.0,
+            skip_checks=True,
+        )
+        out_ext = sim.simulate(lc_ext, h, mode)
+        assert out_ext.mjdref == 58000.0
+        np.testing.assert_allclose(out_ext.time, dt * np.arange(start, start + len(out_ext)) + 50.0)
+        gti_warn_ext = (
+            pytest.warns(UserWarning, match="good time intervals")
+            if mode == "filtered"
+            else nullcontext()
+        )
+        with gti_warn_ext:
+            assert len(lc_ext + out_ext) == expected_len
+
+    @pytest.mark.parametrize("mode", ["same", "filtered", "full"])
+    def test_impulse_response_lag_recovery(self, mode):
+        """Cross spectrum between an input light curve and its impulse-response
+        output recovers the injected delay without manual time shifting."""
+        dt = 0.1
+        delay_bins = 5
+        sim = Simulator(N=4096, mean=100.0, dt=dt, rms=0.2, red_noise=1, random_state=1)
+        h = np.zeros(20)
+        h[delay_bins] = 1.0
+        lc_in = sim.simulate(0)
+        lc_out = sim.simulate(lc_in, h, mode)
+
+        tseg_warn = (
+            pytest.warns(StingrayWarning, match="same tseg") if mode != "same" else nullcontext()
+        )
+        with tseg_warn:
+            cs = AveragedCrossspectrum(lc_in, lc_out, segment_size=8)
+        tl, _ = cs.time_lag()
+        fmask = (cs.freq > 0.15) & (cs.freq < 0.8)
+        assert np.isclose(np.median(tl[fmask]), -delay_bins * dt, atol=0.02)
 
     def test_io(self):
         sim = Simulator(N=self.N, dt=self.dt, rms=self.rms, mean=self.mean)

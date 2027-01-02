@@ -578,17 +578,30 @@ class Simulator(object):
         -------
         lightCurve : :class:`~stingray.Lightcurve` object
         """
-        lc = signal.fftconvolve(s, h)
+        if isinstance(s, Lightcurve):
+            tstart = s.time[0]
+            mjdref = s.mjdref
+            counts = s.counts
+        else:
+            tstart = self.tstart
+            mjdref = 0.0
+            counts = s
 
+        lc = signal.fftconvolve(counts, h)
+
+        start_bin = 0
         if mode == "same":
-            lc = lc[: len(s)]
+            lc = lc[: len(counts)]
 
         elif mode == "filtered":
-            lc = lc[len(h) - 1 : len(s)]
+            start_bin = len(h) - 1
+            lc = lc[start_bin : len(counts)]
 
-        time = self.dt * np.arange(0.5, len(lc)) + self.tstart
+        time = self.dt * np.arange(start_bin, start_bin + len(lc)) + tstart
         err = np.zeros_like(time)
-        return Lightcurve(time, lc, err_dist="gauss", dt=self.dt, err=err, skip_checks=True)
+        return Lightcurve(
+            time, lc, err_dist="gauss", dt=self.dt, err=err, mjdref=mjdref, skip_checks=True
+        )
 
     def _extract_and_scale(self, long_lc):
         """
