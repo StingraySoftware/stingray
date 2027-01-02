@@ -2685,7 +2685,7 @@ class StingrayTimeseries(StingrayObject):
             tend = max(self.time[-1] + self.dt / 2, self.gti[-1, 1])
             btis = get_btis(self.gti, tstart, tend)
             for bti in btis:
-                plt.axvspan(
+                ax.axvspan(
                     bti[0],
                     bti[1],
                     alpha=0.5,
