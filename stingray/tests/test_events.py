@@ -333,6 +333,13 @@ class TestEvents(object):
         assert ((ev.filter_detector_id(detector_id=1)).main_array_length) == 453
         assert ((ev.filter_detector_id(detector_id=[1])).main_array_length) == 453
 
+    def test_filter_detector_id_numpy_integer(self):
+        """this test checks for the number of outputs of .filter_detector_id when a numpy number is used instead of python int"""
+        events = EventList(np.arange(10) + 0.5)
+        events.detector_id = np.array([0, 1] * 5)
+        detector = np.unique(events.detector_id)[0]
+        assert events.filter_detector_id(detector).time.shape == (5,)
+
     def test_fits_with_additional(self):
         """Test that fits works with a standard event list
         file.
