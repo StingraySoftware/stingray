@@ -567,6 +567,23 @@ class TestLightcurve(object):
         lc = Lightcurve(times, counts)
         assert lc.meanrate == 6
 
+    @pytest.mark.parametrize("reset", [False, True])
+    def test_mean_cache_after_gti_change(self, reset):
+        """Changing or clearing GTIs must refresh both cached averages."""
+        times = np.arange(4) * 0.5 + 0.25
+        first_half = np.array([[0.0, 1.0]])
+
+        lc = Lightcurve(times, [10, 10, 100, 100], dt=0.5, gti=first_half if reset else None)
+
+        before = (10, 20) if reset else (55, 110)
+        after = (55, 110) if reset else (10, 20)
+
+        assert (lc.meancounts, lc.meanrate) == before
+
+        lc.gti = None if reset else first_half
+
+        assert (lc.meancounts, lc.meanrate) == after
+
     def test_meanrate_cache_invalidation_on_update(self):
         times = [0.5, 1.0, 1.5, 2.0]
         lc = Lightcurve(times, [2, 3, 3, 4])

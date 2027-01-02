@@ -441,6 +441,15 @@ class Lightcurve(StingrayTimeseries):
         (time_first, dt_first), (time_last, dt_last) = self._first_and_last_bin()
         return time_last - time_first + 0.5 * (dt_first + dt_last)
 
+    @StingrayTimeseries.gti.setter
+    def gti(self, value):
+        StingrayTimeseries.gti.fset(self, value)
+        if value is None:
+            # The base setter returns before clearing the mask on reset.
+            self._mask = None
+        self._meancounts = None
+        self._meanrate = None
+
     @property
     def meanrate(self):
         if self._meanrate is None:
