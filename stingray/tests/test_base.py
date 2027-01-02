@@ -1705,6 +1705,19 @@ class TestFillBTI(object):
         assert np.isclose(new_ctrate, self.ctrate, rtol=0.1)
         assert np.allclose(lc_new.blublus[mask], 100, atol=0.1)
 
+    def test_fill_bti_ignores_out_of_gti_values(self):
+        """Ensure filled gaps only sample from valid in-GTI neighbors when earlier BTIs exist."""
+        times = np.arange(0.5, 200.5, 1.0)
+        counts = np.full(200, 100.0)
+        counts[10:60] = 0.0
+        counts[100:103] = 0.0
+        gti = [[0, 10], [60, 100], [103, 200]]
+        ts = StingrayTimeseries(times, counts=counts, dt=1.0, gti=gti)
+
+        filled = ts.fill_bad_time_intervals(max_length=5, buffer_size=5, seed=0)
+        mask = (filled.time > 100) & (filled.time < 103)
+        assert np.allclose(filled.counts[mask], 100.0)
+
 
 class TestAnalyzeChunks(object):
     @classmethod

@@ -2426,7 +2426,7 @@ class StingrayTimeseries(StingrayObject):
         new_attrs = {}
 
         # Get Bad Time Intervals (BTIs) - the gaps between GTIs that we might fill
-        btis = get_btis(gti, self.time[0], self.time[-1])
+        btis = get_btis(gti, filtered_times[0], filtered_times[-1])
 
         # Track which new GTIs we're adding (one for each filled gap)
         added_gtis = []
@@ -2506,17 +2506,16 @@ class StingrayTimeseries(StingrayObject):
             new_times.append(local_new_times)
 
             # ---------- Fill array attributes with random samples from buffer ----------
+            valid_mask = new_ts.mask
             for attr in attrs_to_randomize:
-                # Get attribute values from buffer before the gap
-                # Note: the indexing here seems to have a bug - should probably be:
-                # getattr(self, attr)[max(filt_low_idx - buffer_size, 0) : filt_low_idx]
-                low_arr = getattr(new_ts, attr)[max(filt_low_idx - buffer_size, 0) : filt_low_idx]
-                # Get attribute values from buffer after the gap
-                high_arr = getattr(new_ts, attr)[filt_hig_idx : buffer_size + filt_hig_idx]
+                # filt_low_idx / filt_hig_idx index into filtered_times (= new_ts.time[valid_mask])
+                valid_values = getattr(new_ts, attr)[valid_mask]
+                low_arr = valid_values[max(filt_low_idx - buffer_size, 0) : filt_low_idx]
+                high_arr = valid_values[filt_hig_idx : buffer_size + filt_hig_idx]
 
                 # Initialize the output list with the original valid data (only once)
                 if attr not in new_attrs:
-                    new_attrs[attr] = [getattr(new_ts, attr)[new_ts.mask]]
+                    new_attrs[attr] = [valid_values]
 
                 # Randomly sample from the combined buffer to fill the gap.
                 # This preserves the empirical distribution of values near the gap.
