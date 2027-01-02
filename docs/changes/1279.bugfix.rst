@@ -1,0 +1,1 @@
+``EventList.filter_detector_id`` now filters the events correctly when the detector is given as a NumPy integer.

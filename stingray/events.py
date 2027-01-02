@@ -919,16 +919,7 @@ class EventList(StingrayTimeseries):
         Args:
             value: The value for which the mask returns 1
         """
-        if isinstance(value, int):
-            col = self.detector_id
-            return col == value
-        elif isinstance(value, list) and all(isinstance(i, int) for i in value):
-            col = self.detector_id
-            full_mask = col == value[0]
-            for i in range(1, len(value)):
-                mask = col == value[i]
-                full_mask = full_mask | mask
-            return full_mask
+        return np.isin(self.detector_id, value)
 
     def filter_detector_id(self, detector_id, inplace=False):
         """Filters the data selecting only a selected detector or a list of detectors.
