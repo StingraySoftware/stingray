@@ -1,0 +1,1 @@
+``Lightcurve.plot()`` now draws the red bands for bad time intervals on the axes passed with ``ax``, instead of on the last subplot created.
